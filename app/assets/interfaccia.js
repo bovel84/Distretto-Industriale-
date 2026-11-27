@@ -81,7 +81,7 @@ globalThis.UI = (() => {
     const changes = {};
     const filters = {
         zona:0,luogo:0,prodotto:0,settore:'',ricerca:'',reparto:'tutte',book:'TSP',banca:'valle',giornale:0,
-        bando:'aperti',mercato:'dettaglio',gruppo:'gruppo',azioni:'trading',quantita:1,finanza:'credito'
+        bando:'aperti',mercato:'dettaglio',gruppo:'gruppo',azioni:'trading',quantita:25,finanza:'credito'
     };
     const own = () => datiVista.societa[azienda];
     const parent = () => datiVista.societa[D.CAPOGRUPPO];

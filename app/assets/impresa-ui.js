@@ -14,7 +14,7 @@
         const copertina=['grano','farina','pasta'].includes(p.id) ? p.id : p.settoreId==='imball' ? 'imballaggi' : 'fabbrica';
         const avanzamento=stima.piano ? Math.min(1,prodotte/stima.piano):0;
         return '<article class="card linea-industriale"><img class="linea-copertina" src="arte/'+copertina+'.webp" alt="" width="175" height="94"><div class="row between"><div><h3>'+E(p.nome)+'</h3><small>'+E(city(x))+' · Stadio '+p.livello+' · Livello '+x.livello+'</small></div>'+pill(state(x),!x.aperta||x.ultimo.causa?'warm':'')+'</div>'+
-            '<div class="industrial-flow"><div><small>INPUT / unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>PROCESSO</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>OUTPUT</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scorta(U.own(),x.luogo,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span></div></div>'+
+            '<div class="industrial-flow"><div><small>Materiali per unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>Produzione</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>Prodotto</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scorta(U.own(),x.luogo,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span></div></div>'+
             '<div class="row between"><small>Avanzamento mensile</small><b>'+P(avanzamento)+'</b></div><progress max="1" value="'+avanzamento+'" aria-label="Avanzamento mensile"></progress>'+
             (stima.collo && x.aperta?'<small class="down">'+E(stima.collo)+' · stima '+N(stima.possibile)+' u.</small>':'')+
             '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Filiera','filiera',x.p)+'</div></article>';
@@ -26,7 +26,7 @@
         const bottoni={
             cassa:()=>[t.allarme.titolo,t.allarme.nota,btn('Controlla i conti','go',t.allarme.pagina,'primary')],
             negozio:()=>['Apri un negozio','Scegli un prodotto da vendere. Il preventivo mostra quanto spenderai per aprire.',btn('Apri il primo negozio','build-guidato','negozio:'+t.luogo+':'+t.p,'primary')],
-            fabbrica:()=>['Produci ciò che vendi','Apri una fabbrica di '+bene+' nello stesso comune del negozio per usare le scorte locali.',btn('Vedi il preventivo','build-guidato','impianto:'+t.luogo+':'+t.p,'primary')],
+            fabbrica:()=>['Produci ciò che vendi','Apri una fabbrica di '+bene+' nello stesso comune del negozio per usare le scorte locali.',btn('Costruisci la filiera','filiera',t.p+':'+t.luogo,'primary')],
             riattiva:()=>['Rimetti in funzione la sede',name(sede)+' · '+city(sede)+'. Controlla apertura, addetti e ritmo.',btn('Gestisci la sede','sede-guidata',sede.id,'primary')],
             attendi:()=>['La merce è in viaggio',bene+' · '+D.citta[t.luogo].nome+'. Avanza un giorno per far proseguire la consegna.',btn('Avanza un giorno','passo','giorno','primary')],
             compra:()=>['Rifornisci le scorte',bene+' · '+D.citta[t.luogo].nome+'. Rivedi quantità e prezzo prima di acquistare.',btn('Vedi l’acquisto','acquisto-guidato',t.luogo+':'+t.p+':'+t.richiesto,'primary')],
@@ -37,7 +37,7 @@
         };
         const [titolo,nota,azione]=bottoni[t.tipo]();
         return `<section class="guida-prossimo card" aria-label="Prossimo passo"><small>Prossimo passo</small>
-            <h2>${E(titolo)}</h2><p>${E(nota)}</p><div class="row">${azione}${U.last(c)?link('Ultimo bilancio','bilancio'):''}</div></section>`;
+            <h2>${E(titolo)}</h2><p>${E(nota)}</p><div class="row">${azione}${sede?.tipo==='negozio'?btn('Esplora la filiera','filiera',sede.p+':'+sede.luogo):''}${U.last(c)?link('Ultimo bilancio','bilancio'):''}</div></section>`;
     }
 
     U.actions['portale-logistica']=()=>{U.filters.mappaLayer='logistica';U.go('mappa');};
@@ -61,6 +61,7 @@
         const portali=[
             ['Produzione','produzione','fabbrica','salvia'],
             ['Stabilimenti','sedi','deposito','azzurro'],
+            ['Filiere','filiere','farina','albicocca'],
             ['Mercato','mercato','negozio','terra'],
             ['Logistica','mappa','trasporto','azzurro'],
             ['Finanza','bilancio','ufficio','lavanda'],
@@ -94,7 +95,7 @@
             E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+m.sedi+' linee</small>',
             N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),U.valore(-m.scoperto,()=>N(m.scoperto)),btn('Forniture','piano-mercato',m.luogo+':'+m.p)]));
         return heading(c.nome,'Controllo produzione','Pianifica volumi, turni, priorità e approvvigionamenti per ogni impianto.',btn('Nuovo impianto','build-tipo','impianto:'+U.filters.luogo+':'+U.filters.prodotto,'primary')+link('Filiere','filiere'))+
-            '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Unità pianificate (beni diversi)',N(sum(all.map(l=>l.stima.piano))))+stat('Unità prodotte (beni diversi)',N(sum(all.map(l=>l.prodotte))))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
+            '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Linee in produzione',N(all.filter(l=>l.prodotte).length))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
             card('Materiali da coprire',(scoperti.length?tableMateriali(scoperti):no('Nessun fabbisogno scoperto.'))+
                 (materiali.length?'<details><summary>Tutti i materiali</summary>'+tableMateriali(materiali)+'</details>':''))+
             '<div class="row between">'+label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',''+(f.prodCritici?'active':''))+'</div>'+

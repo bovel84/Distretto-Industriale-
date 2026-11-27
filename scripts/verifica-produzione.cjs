@@ -49,3 +49,26 @@ assert.equal(D.prossimoPasso(guidata,gruppo).tipo,'produci');
 D.passaGiorni(guidata,1);
 assert.ok(forno.ultimo.prodotte>0);
 console.log('Guida iniziale, scorte della nuova fabbrica e prima produzione: OK');
+
+// La farina disponibile interrompe solo la parte della richiesta di grano già coperta.
+const filiera=D.nuovaPartita({...D.impostazioniIniziali,seme:'PANE-55'});
+const societa=filiera.societa[D.CAPOGRUPPO], grano=D.indice.grano;
+const nodo=(pianificati,prodotto)=>pianificati.find(n=>n.p===prodotto);
+const acquisto=D.pianoFiliera(filiera,societa,pane,0,25);
+assert.equal(nodo(acquisto,pane).manca,0);
+assert.equal(nodo(acquisto,farina).richiesta,0);
+const produzione=()=>D.pianoFiliera(filiera,societa,pane,0,25,true);
+assert.equal(nodo(produzione(),grano).richiesta,50);
+assert.equal(D.importa(filiera,societa,0,farina,10,'cassa','standard'),'');
+assert.equal(nodo(produzione(),farina).manca,15);
+assert.equal(nodo(produzione(),grano).richiesta,30);
+const qCampo=D.comuneFiliera(filiera,societa,grano,13);
+assert.ok(qCampo && filiera.riserve[qCampo.luogo][grano]>0);
+for(const p of D.prodotti.keys()){
+    const piano=D.pianoFiliera(filiera,societa,p,0,25,true);
+    assert.equal(new Set(piano.map(n=>n.p)).size,piano.length);
+    assert.equal(nodo(piano,p).completa,25);
+    assert.ok(piano.every(n=>Number.isSafeInteger(n.completa) && n.completa>=n.richiesta && n.richiesta>=n.manca));
+}
+assert.ok(D.pianoFiliera(filiera,societa,D.indice['data-room'],0,25,true).length>=49);
+console.log('Filiera pane, acquisti alternativi, campo e ricette di tutti i prodotti: OK');

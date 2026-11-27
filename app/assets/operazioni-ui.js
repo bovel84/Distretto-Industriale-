@@ -52,7 +52,7 @@
         }
         U.apri('Apri una sede',`
             <p>${E(c.nome)} finanzia l’investimento e assume l’organico iniziale.</p>
-            <form class="grid-form" data-form="build" data-guidato="${guidato}">
+            <form class="grid-form" data-form="build" data-ritorno="${guidato === true ? 'impresa' : guidato || 'sedi'}">
                 ${label('Tipo di attività',`<select name="tipo" data-change="build">${Object.entries(D.TIPI).map(([id,x]) => option(id,x,tipo)).join('')}</select>`)}
                 ${label('Prodotto',`<select name="prodotto" data-change="build">${U.prodotti(p)}</select>`)}
                 ${label('Località',`<select name="luogo" data-change="build">${U.luoghi(luogo)}</select>`)}
@@ -153,20 +153,20 @@
                 ${imp ? flussoImpianto(s,c,x) : `<div class="stats">${stat('Scorte',N(mag ? D.pesoStoccato(c,x.luogo) : D.scorta(c,x.luogo,x.p)))}
                     ${stat('In arrivo',N(D.inArrivo(c,x.luogo,mag ? undefined : x.p)))}
                     ${stat(mag ? 'Spazio' : 'Vendute',N(mag ? D.spazio(c,x.luogo) : r.vendute || 0))}</div>`}
-                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : ''}${!mag ? btn('Ricetta','filiera',x.p) : ''}</div>
+                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
             </section>
             <section class="gapped" data-unita="prezzi"${pannello==='prezzi'?'':' hidden'}>
                 ${mercato}
             ${!mag ? `<form class="grid-form line" data-form="sede-config" data-id="${E(x.id)}">
-                ${label('Ritmo di lavoro',`<select name="ritmo" data-change="proiezione">${percento(x.ritmo,[...new Set([0,20,40,60,75,90,100,x.ritmo])].sort((a,b) => a-b))}</select>`)}
-                ${imp ? label('Turni giornalieri',`<select name="turni" data-change="proiezione">${[1,2,3].map(t => option(t,t,x.turni || 1)).join('')}</select>`) : ''}
+                ${label('Ritmo',`<select name="ritmo" data-change="proiezione">${percento(x.ritmo,[...new Set([0,20,40,60,75,90,100,x.ritmo])].sort((a,b) => a-b))}</select>`)}
+                ${imp ? label('Turni',`<select name="turni" data-change="proiezione">${[1,2,3].map(t => option(t,t,x.turni || 1)).join('')}</select>`) : ''}
                 ${negozio ? cursore('Prezzo (€)','prezzo',x.prezzo,1,Math.max(x.prezzo,bene.prezzo*4))+passi('prezzo') : ''}
                 ${xConsegna}${xApprovv}
-                ${label('Qualità acquisti automatici',`<select name="grado" data-change="proiezione">${opzioniGrado(x.qualitaAcquisti)}</select>`)}
+                ${label('Qualità acquisti',`<select name="grado" data-change="proiezione">${opzioniGrado(x.qualitaAcquisti)}</select>`)}
                 ${imp ? cursore('Limite produzione (0 = capacità piena)','obiettivo',x.obiettivo || 0,0,20000,
                     Math.max(x.obiettivo || 0,60,Math.min(20000,D.capacita(c,{...x,ritmo:100,turni:3})*2)))+passi('obiettivo') : ''}
                 ${imp ? label('Esporta eccedenze',selectName('exportAuto',percento(x.exportAuto,[0,25,50,100]))) : ''}
-                ${imp ? label('Scorta da conservare (u.)',inputNum('riserva',x.riservaScorta,0,5000)) : ''}
+                ${imp ? label('Scorta minima (u.)',inputNum('riserva',x.riservaScorta,0,5000)) : ''}
                 <div class="projection full" aria-live="polite">${proiezioneSede(null,x)}</div>
                 <div class="row">${send('Applica attività')}${btn('Apri filiera','filiera',x.p)}</div>
             </form>` : ''}
@@ -298,15 +298,14 @@
             : E(s.archivioSocieta[id] || id),N(r.q),M(r.totale/r.q),r.qualita ? N(r.qualita/r.q)+'/100' : '—',P(r.q/Math.max(1,used))]);
         if (quot.esterno) tabella.push(['Dettaglio esterno',N(quot.esterno),M(prezzo),'—',P(quot.esterno/Math.max(1,used))]);
         return `<div class="grid">
-            ${card('Prezzi a ' + D.citta[loc].nome,`<p>Prezzo spot ${M(mercato.prezzo)} · domanda mensile stimata ${N(mercato.domanda)} u.</p>
-                ${U.spark(d.prezzi,'Storico prezzo al dettaglio',M)}
-                <div class="row">${pill('Marchio della società '+P(c.marchio[p] || .03))}
-                ${pill('Scorte locali '+N(D.scorta(c,loc,p))+' u.','blue')}</div>`)}
+            ${card('Prezzi a ' + D.citta[loc].nome,`<div class="row">${pill('Prezzo '+M(mercato.prezzo))}
+                ${pill('Domanda '+N(mercato.domanda)+' u./mese')}${pill('Scorte '+N(D.scorta(c,loc,p))+' u.','blue')}</div>
+                <details><summary>Storico del prezzo</summary>${U.spark(d.prezzi,'Storico prezzo al dettaglio',M)}</details>`)}
             ${card('Quote e domanda inevasa',domanda ? table(['Operatore','Unità','Prezzo medio','Qualità','Quota vendite'],tabella)+
                 `<small>${corrente ? 'Mese in corso' : d.mese ? U.date(d.mese) : 'Ultimo consuntivo'} · ${N(used)} u. vendute su ${N(domanda)} · ${N(Math.max(0,domanda-used))} u. inevase.</small>` :
                 no('Avanza un giorno per vedere vendite e prezzi effettivi.'))}
         </div>
-        ${card('Noi, mercato e leader',barreMercato(s,c,loc,p))}
+        <details class="card"><summary>Confronta prezzo, qualità e marchio</summary>${barreMercato(s,c,loc,p)}</details>
         <div class="grid">
             ${card('Clienti del comune',`<p>Reddito medio ${M(v.reddito)}/mese · occupazione ${P(v.occupazione)}.</p>
                 <div class="row">${v.fasce.map((q,i) => pill(['Economica','Media','Alta'][i]+' '+P(q))).join('')}</div>
@@ -324,7 +323,7 @@
         const p = F.prodotto;
         const m = D.quotazione(s,loc,p);
         const x = D.prodotti[p];
-        return heading('Commercio','Mercati locali','Confronta domanda, quote e listini. Compra a pronti o a credito e sposta la merce tra depositi.') +
+        return heading('Commercio','Mercati locali','') +
             `${card('',`<div class="row controls">${label('Località',`<select data-change="mercato-luogo">${U.luoghi(loc)}</select>`)}
                 ${label('Prodotto',`<select data-change="mercato-prodotto">${U.prodotti(p)}</select>`)}</div>
                 <div class="row">${pill(x.settore)}${pill(N(D.scorta(c,loc,p))+' u. nel deposito locale','blue')}${pill(N(s.pop[loc])+' abitanti')}</div>`)}
@@ -381,6 +380,7 @@
         build:() => apriBuild(),
         'build-tipo':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo);},
         'build-guidato':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo,true);},
+        'build-filiera':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo,'filiere');},
         'build-local':i => {
             const luogo = Number(i);
             apriBuild(F.prodotto,luogo,undefined,true);
@@ -449,7 +449,7 @@
             const p = n(form,'prodotto');
             const luogo = n(form,'luogo');
             const ritmo = n(form,'ritmo') || 75;
-            U.comando('apriSede',{tipo,p,luogo,ritmo,lotto:form.get('lotto')},'Sede operativa a '+D.citta[luogo].nome,() => U.go(el.dataset.guidato==='true'?'impresa':'sedi'));
+            U.comando('apriSede',{tipo,p,luogo,ritmo,lotto:form.get('lotto')},'Sede operativa a '+D.citta[luogo].nome,() => U.go(el.dataset.ritorno));
         },
         'sede-config':(form,el) => cambiaXSede(el.dataset.id,'impostaSede','Configurazione salvata',{
             ritmo:n(form,'ritmo'),prezzo:n(form,'prezzo'),approvv:form.get('approvv'),consegna:form.get('consegna'),

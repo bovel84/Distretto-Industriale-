@@ -244,5 +244,41 @@
         return {tipo:'mese'};
     }
 
-    Object.assign(D,{prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    function pianoFiliera(s,c,p,luogo,quantita,produzione=false) {
+        const componenti=new Set();
+        function visita(i) {
+            if (componenti.has(i)) return;
+            componenti.add(i);
+            for (const [k] of D.prodotti[i].input) visita(k);
+        }
+        visita(p);
+        const ordine=[...componenti].sort((a,b)=>D.prodotti[b].livello-D.prodotti[a].livello || a-b);
+        const lordo=new Map([[p,quantita]]), richieste=new Map([[p,quantita]]);
+        return ordine.map(i=>{
+            const scorte=D.scorta(c,luogo,i), arrivi=D.inArrivo(c,luogo,i);
+            const richiesta=richieste.get(i) || 0, completa=lordo.get(i) || 0;
+            const manca=produzione && i===p ? richiesta : Math.max(0,richiesta-scorte-arrivi);
+            for (const [k,dose] of D.prodotti[i].input) {
+                lordo.set(k,(lordo.get(k)||0)+completa*dose);
+                richieste.set(k,(richieste.get(k)||0)+manca*dose);
+            }
+            const sedi=c.sedi.filter(x=>x.tipo==='impianto' && x.p===i).sort((a,b)=>
+                Number(b.aperta && !!b.personale)-Number(a.aperta && !!a.personale) || D.distanza(s,luogo,a.luogo)-D.distanza(s,luogo,b.luogo));
+            const deposito=D.connessi(s,luogo).find(k=>k!==luogo && D.scorta(c,k,i)>0);
+            return {p:i,completa,richiesta,scorte,arrivi,manca,sede:sedi[0],deposito};
+        }).sort((a,b)=>D.prodotti[a.p].livello-D.prodotti[b.p].livello || a.p-b.p);
+    }
+
+    function comuneFiliera(s,c,p,luogo) {
+        let alternativa=null;
+        for (const i of D.connessi(s,luogo)) {
+            if (D.prodotti[p].risorsa && !s.riserve[i][p]) continue;
+            const preventivo=D.preventivoSede(s,c,'impianto',p,i);
+            if (!preventivo.errore) return {luogo:i,preventivo};
+            if (!alternativa && preventivo.totale) alternativa={luogo:i,preventivo};
+        }
+        return alternativa;
+    }
+
+    Object.assign(D,{pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

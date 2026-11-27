@@ -485,3 +485,14 @@ body[data-vista=home] #main{display:block}
  .home-ultima{gap:7px;grid-template-columns:65px minmax(0,1fr)}
  .home-ultima dl div{flex-wrap:wrap}
 }
+
+.filiera-percorso{font-family:var(--serif);font-weight:700;color:#3b5036;font-size:clamp(.95rem,2vw,1.2rem)}
+.filiera-stadio{border-top:1px solid var(--line)}
+.filiera-stadio summary{color:#4b6548}
+.filiera-elenco{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:8px}
+.filiera-fase{display:grid;align-content:start;gap:5px;min-width:0;padding:9px;background:#faf0db;border:1px solid var(--line);border-radius:8px}
+.filiera-fase .row{gap:4px}
+.filiera-fase button{min-height:40px;padding:5px 7px;font-size:.8rem}
+.filiera-aiuto{font-size:.82rem}
+.filiera-sbocco{background:#edf0da}
+@media(max-width:540px){.filiera-controlli>label:first-child{flex:1 0 100%}.filiera-controlli>label{min-width:0}}
