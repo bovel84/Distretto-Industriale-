@@ -1010,7 +1010,18 @@
             .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
         spedizioniPrioritarie(s,linee);
         pianificaMateriali(s,linee);
-        for (const {c,x} of linee) lineaGiornaliera(s,c,x);
+        // Telemetria giornaliera delle società amministrate. Nessun dato simulato a posteriori.
+        for (const {c,x} of linee) {
+            const r=x.ultimo, prima=r.prodotte||0, costo=r.costo||0, cap=r.cap||0;
+            const piano=quotaGiorno(obiettivoProduzione(c,x),s.giorno);
+            lineaGiornaliera(s,c,x);
+            if(DI.controllo(s,c.id)){
+                const q=(r.prodotte||0)-prima;
+                (r.diario??=[]).push({g:s.giorno,q,piano,cap:(r.cap||0)-cap,costo:(r.costo||0)-costo});
+            }
+        }
+        for(const c of aziende)if(DI.controllo(s,c.id))for(const x of c.sedi)if(x.tipo==='impianto'&&!x.aperta)
+            (x.ultimo.diario??=[]).push({g:s.giorno,q:0,piano:0,cap:0,costo:0});
         eseguiCommesse(s);
         mercatiGiornalieri(s,aziende);
         for (const c of aziende) maturaCostiStruttura(s,c);

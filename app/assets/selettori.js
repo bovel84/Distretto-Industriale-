@@ -213,5 +213,22 @@
         return {linee,fabbisogni};
     }
 
-    Object.assign(D,{pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    // Collegamenti configurati e possibili, senza attribuire stock condiviso a una singola fabbrica.
+    function reteIndustriale(s,c,id){
+        const x=c.sedi.find(x=>x.id===id&&x.tipo==='impianto');
+        if(!x)return null;
+        const ingressi=D.prodotti[x.p].input.map(([p,dose])=>{
+            const possibili=c.sedi.filter(y=>y.tipo==='impianto'&&y.p===p);
+            const fonte=possibili.find(y=>y.id===x.fonti?.[p]&&y.luogo!==x.luogo)||null;
+            return {p,dose,fonte,locali:possibili.filter(y=>y.luogo===x.luogo),remote:possibili.filter(y=>y.luogo!==x.luogo),
+                scorte:D.scorta(c,x.luogo,p),arrivi:D.inArrivo(c,x.luogo,p),impostata:x.fonti?.[p]||''};
+        });
+        const uscite=c.sedi.filter(y=>y.id!==x.id&&((y.tipo==='impianto'&&D.prodotti[y.p].input.some(([p])=>p===x.p))||(y.tipo==='negozio'&&y.p===x.p)))
+            .map(y=>({x:y,esplicita:y.tipo==='impianto'&&y.fonti?.[x.p]===x.id,locale:y.luogo===x.luogo}));
+        const materiali=new Set(ingressi.map(m=>m.p));
+        const viaggi=c.transito.filter(t=>(t.b===x.luogo&&materiali.has(t.p))||(t.a===x.luogo&&t.p===x.p))
+            .map(t=>({id:t.id,p:t.p,a:t.a,b:t.b,q:D.quantitaLotti(t.lotti),arriva:t.arriva,parte:t.parte,costo:t.costo}));
+        return {x,ingressi,uscite,viaggi};
+    }
+    Object.assign(D,{reteIndustriale,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

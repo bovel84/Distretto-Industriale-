@@ -44,3 +44,7 @@ Operazioni → Stabilimenti raggruppa le linee per comune senza fondere i lotti.
 Impresa mostra le azioni da compiere, gli allarmi, i risultati e gli accessi alle funzioni. Industria → Produzione offre le schede delle linee, ricerca, filtri per comune e criticità, piano materiali e filiera guidata multilivello. Aprendo una fabbrica si accede a panoramica, materiali, macchinari, costi e personale. La società selezionata rimane visibile in ogni schermata e il pulsante Indietro ripercorre la navigazione. Le azioni restano collegate ai comandi validati del motore.
 
 Verifica statica delle viste e delle azioni: `node scripts/verifica-interfaccia.cjs` (non sostituisce il test su WebView Android).
+
+## Fabbrica visuale e rete industriale
+
+La scheda Fabbrica include Pianta (reparti cliccabili) e Andamento (telemetria giornaliera realmente registrata e consuntivi). Industria → Rete industriale mostra fonti configurate, scorte condivise, destinazioni compatibili e spedizioni; permette di salvare i collegamenti. Impresa → Organizzazione aggrega i dati per funzione senza simulare manager autonomi. La telemetria è limitata a 30 giorni per linea e non ricostruisce periodi precedenti all'aggiornamento.

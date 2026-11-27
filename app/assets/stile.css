@@ -430,3 +430,24 @@ progress.bassa{accent-color:var(--down)}
 @media(max-width:360px){.ux-dash-grid{grid-template-columns:1fr}}
 
 .ux-search{display:flex;align-items:end;gap:6px;flex:2;min-width:min(100%,230px)}.ux-search label{min-width:0}.ux-search button{flex:none}
+
+/* Fabbrica visuale: schema cliccabile, rete delle forniture, andamento e organizzazione */
+.plant-floor{display:flex;align-items:stretch;gap:5px;overflow-x:auto;padding:5px 0}
+.plant-node{flex:1;min-width:105px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;justify-content:center;padding:12px 8px;background:linear-gradient(150deg,#22384c,var(--paper))}
+.plant-node svg,.network-center svg{width:48px;height:48px;stroke:var(--blue);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.plant-node b{line-height:1.15;font-size:.86rem}.plant-node small{font-size:.74rem;line-height:1.2}.plant-node progress{height:7px}
+.plant-node.plant-limit{border-color:var(--amber)}.plant-node.plant-fault{border-color:var(--down);background:#402731}
+.plant-arrow{display:grid;place-items:center;color:var(--muted);font-size:1.3rem;flex:none}
+.ux-bars{display:flex;gap:3px;align-items:end;overflow-x:auto;padding:8px 0}
+.ux-day{display:grid;gap:4px;min-width:15px;flex:1;text-align:center}.ux-day small{font-size:.62rem}
+.ux-bar-pair{height:116px;display:flex;align-items:end;gap:1px;border-bottom:1px solid var(--line)}
+.ux-bar-pair i{flex:1;min-width:4px;display:block;background:var(--muted);border-radius:2px 2px 0 0}.ux-bar-pair .actual-bar{background:var(--blue)}
+.ux-chart-legend{font-size:.78rem;color:var(--muted)}.ux-chart-legend span+span{color:var(--blue)}
+.network-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.85fr) minmax(0,1.1fr);gap:12px;align-items:start}
+.network-grid>div{display:grid;gap:8px;min-width:0}.network-card,.network-center{display:grid;gap:7px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--ground)}
+.network-connection{display:grid;gap:4px;padding:7px;border-left:2px solid var(--muted)}.network-connection.explicit{border-left-color:var(--blue)}
+.network-center{align-items:center;justify-items:center;text-align:center;border-color:var(--blue);background:var(--head2)}
+.network-card .grid-form{grid-template-columns:1fr}.network-card .grid-form label{min-width:0}.network-card button{width:100%}
+.org-root{display:grid;justify-items:center;gap:8px;padding:18px;border:1px solid var(--blue);background:var(--head2);border-radius:12px;text-align:center}
+.org-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+@media(max-width:800px){.network-grid{grid-template-columns:1fr}.network-middle{order:-1}.plant-floor{flex-direction:column;overflow:visible}.plant-node{min-width:0;display:grid;grid-template-columns:48px minmax(0,1fr);justify-items:start;text-align:left}.plant-node svg{grid-row:span 4}.plant-node>*:not(svg){grid-column:2}.plant-arrow{transform:rotate(90deg);height:18px}}
