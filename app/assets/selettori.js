@@ -188,10 +188,7 @@
     function pianoProduzione(s,c) {
         const linee = c.sedi.filter(x=>x.tipo==='impianto').map(x=>{
             const stima=stimaImpianto(s,c,x);
-            const prodotte=s.aperto ? x.ultimo.prodotte || 0 : 0;
-            const residuo=Math.max(0,stima.piano-prodotte);
-            const orizzonte=Math.min(residuo,Math.max(1,Math.ceil(stima.piano/30*(x.giorniScorta ?? 6))));
-            return {x,stima,prodotte,residuo,orizzonte};
+            return {x,stima,...D.fabbisognoLinea(s,c,x)};
         });
         const materiali=new Map();
         for(const l of linee) {

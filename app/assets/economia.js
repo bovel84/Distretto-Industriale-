@@ -316,12 +316,18 @@
         return '';
     }
 
-    function rifornisci(s,c,x,p,target) {
+    function rifornisci(s,c,x,p,target,limiti) {
         const luogo = x.luogo;
         const grado = x.qualitaAcquisti || 'standard';
-        let mancanti = x.consegna === 'locale' ? Math.max(0,target-scorta(c,luogo,p)-DI.inArrivo(c,luogo,p)) :
-            DI.prelevaDaRete(s,c,p,luogo,target);
-        if (!mancanti || x.approvv !== 'misto') return;
+        const disponibili=scorta(c,luogo,p)+DI.inArrivo(c,luogo,p);
+        let mancanti=Math.max(0,target-disponibili);
+        if (mancanti && x.consegna==='rete') {
+            const rete=Math.min(mancanti,limiti?.rete ?? mancanti);
+            mancanti-=rete-DI.prelevaDaRete(s,c,p,luogo,disponibili+rete);
+        }
+        if (x.approvv!=='misto') return;
+        mancanti=Math.min(mancanti,limiti?.mercato ?? mancanti);
+        if (!mancanti) return;
         const d = quotazione(s,luogo,p);
         const prezzo = prezzoGrado(d,grado);
         const soglia = grado === 'scelta' ? 73 : 0;
@@ -400,27 +406,38 @@
         return x.obiettivo > 0 ? Math.min(capienza,x.obiettivo) : capienza;
     }
 
+    function fabbisognoLinea(s,c,x) {
+        const piano=obiettivoProduzione(c,x);
+        const prodotte=s.aperto ? x.ultimo.prodotte || 0 : 0;
+        const residuo=Math.max(0,piano-prodotte);
+        const orizzonte=Math.min(residuo,Math.ceil(piano*(x.giorniScorta ?? 6)/30));
+        return {piano,prodotte,residuo,orizzonte};
+    }
+
     function pianificaMateriali(s,linee) {
         const richieste = new Map();
         for (const {c,x} of linee) {
-            const obiettivo = obiettivoProduzione(c,x);
-            const restante = obiettivo-(x.ultimo.prodotte || 0);
-            const orizzonte = Math.min(restante,Math.max(1,Math.ceil(obiettivo/30*(x.giorniScorta ?? 6))));
+            const {orizzonte}=fabbisognoLinea(s,c,x);
             if (orizzonte < 1) continue;
             for (const [p,dose] of prodotti[x.p].input) {
                 const k = c.id+':'+x.luogo+':'+p;
-                const bisogno = richieste.get(k) || {c,x:{luogo:x.luogo,consegna:'locale',approvv:'interno',qualitaAcquisti:'economica'},p,q:0};
-                bisogno.q += orizzonte*dose;
-                if (x.consegna === 'rete') bisogno.x.consegna = 'rete';
+                const bisogno = richieste.get(k) || {c,x:{luogo:x.luogo,consegna:'locale',approvv:'interno',qualitaAcquisti:'economica'},p,q:0,limiti:{rete:0,mercato:0}};
+                const unita=orizzonte*dose;
+                bisogno.q += unita;
+                if (x.consegna === 'rete') {
+                    bisogno.x.consegna = 'rete';
+                    bisogno.limiti.rete += unita;
+                }
                 if (x.approvv === 'misto') {
                     bisogno.x.approvv = 'misto';
+                    bisogno.limiti.mercato += unita;
                     if (x.qualitaAcquisti === 'scelta') bisogno.x.qualitaAcquisti = 'scelta';
                     else if (x.qualitaAcquisti === 'standard' && bisogno.x.qualitaAcquisti === 'economica') bisogno.x.qualitaAcquisti = 'standard';
                 }
                 richieste.set(k,bisogno);
             }
         }
-        for (const {c,x,p,q} of richieste.values()) rifornisci(s,c,x,p,q);
+        for (const {c,x,p,q,limiti} of richieste.values()) rifornisci(s,c,x,p,q,limiti);
     }
 
     function lineaGiornaliera(s,c,x) {
@@ -1125,6 +1142,6 @@
 
     Object.assign(DI,{VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
-        spazio,spazioTotale,pesoStoccato,rilevaCosti,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
+        spazio,spazioTotale,pesoStoccato,rilevaCosti,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});
 })();

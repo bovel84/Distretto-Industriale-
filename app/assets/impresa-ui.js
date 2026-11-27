@@ -41,10 +41,14 @@
             (!f.prodCritici || l.x.aperta&&(l.stima.collo||l.x.ultimo.causa||!l.x.personale||!l.x.ritmo)));
         const max=Math.max(1,...D.prodotti.map(p=>p.livello));
         const materiali=piano.fabbisogni;
+        const scoperti=materiali.filter(m=>m.scoperto);
+        const tableMateriali=righe=>table(['Materiale / città','Residuo','Orizzonte','Stock','In arrivo','Scoperto','Azione'],righe.map(m=>[
+            E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+m.sedi+' linee</small>',
+            N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),U.valore(-m.scoperto,()=>N(m.scoperto)),btn('Forniture','piano-mercato',m.luogo+':'+m.p)]));
         return heading(c.nome,'Controllo produzione','Pianifica volumi, turni, priorità e approvvigionamenti per ogni impianto.',btn('Nuovo impianto','build-tipo','impianto:'+U.filters.luogo+':'+U.filters.prodotto,'primary')+link('Filiere','filiere'))+
             '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Unità pianificate (beni diversi)',N(sum(all.map(l=>l.stima.piano))))+stat('Unità prodotte (beni diversi)',N(sum(all.map(l=>l.prodotte))))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
-            card('Piano materiali condiviso','<p class="muted">Orizzonte impostato per linea. Scorte locali e arrivi sono conteggiati una sola volta; la produzione futura e gli acquisti non confermati non sono inclusi.</p>'+
-                (materiali.length?table(['Materiale / città','Fabbisogno residuo','Orizzonte','Stock','In arrivo','Scoperto','Azione'],materiali.map(m=>[E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+m.sedi+' linee</small>',N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),'<b class="'+(m.scoperto?'down':'up')+'">'+N(m.scoperto)+'</b>',btn('Forniture','piano-mercato',m.luogo+':'+m.p)])):no('Nessun materiale richiesto dalle linee attive.')))+
+            card('Materiali da coprire',(scoperti.length?tableMateriali(scoperti):no('Nessun fabbisogno scoperto.'))+
+                (materiali.length?'<details><summary>Tutti i materiali</summary>'+tableMateriali(materiali)+'</details>':''))+
             '<div class="row between">'+label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',''+(f.prodCritici?'active':''))+'</div>'+
             '<div class="enterprise-grid">'+(lines.map(pianoCard).join('')||no('Nessuna linea corrispondente.'))+'</div>';
     };
@@ -54,17 +58,31 @@
         const [i,p]=id.split(':').map(Number);
         Object.assign(U.filters,{luogo:i,zona:D.citta[i].zona,prodotto:p,mercato:'ingrosso'});U.go('mercato');
     };
+    function anteprima(form) {
+        const x=find(form.dataset.id),c=U.own(),s=U.s;
+        if (!x) return;
+        const e=form.elements;
+        const sede={...x,approvv:e.approvv.value,giorniScorta:Number(e.giorniScorta.value),obiettivo:Number(e.obiettivo.value),
+            turni:Number(e.turni.value),ritmo:Number(e.ritmo.value)};
+        const v=D.stimaImpianto(s,c,sede),f=D.fabbisognoLinea(s,c,sede);
+        form.querySelector('.projection').innerHTML='<div class="row">'+pill('Capacità '+N(v.capacita)+' u.')+
+            pill('Piano '+N(v.piano)+' u.')+pill('Residuo '+N(f.residuo)+' u.')+pill('Organico '+N(x.personale)+'/'+N(D.organico(sede)))+'</div>'+
+            (v.collo?'<small class="down">'+E(v.collo)+'</small>':'');
+    }
+    U.changes['anteprima-piano']=(_,el)=>anteprima(el.form);
     U.actions['piano-linea']=id=>{
         const x=find(id);if(!x)return;
-        const opts=(name,values,sel)=>selectName(name,values.map(([v,t])=>option(v,t,sel)).join(''));
+        const num=(...args)=>inputNum(...args).replace('<input ','<input data-input="anteprima-piano" ');
+        const opts=(name,values,sel)=>selectName(name,values.map(([v,t])=>option(v,t,sel)).join('')).replace('<select ','<select data-change="anteprima-piano" ');
         U.apri('Piano · '+name(x),'<form class="grid-form" data-form="piano-linea" data-id="'+E(id)+'">'+
-            label('Obiettivo mensile (0 = piena capacità)',inputNum('obiettivo',x.obiettivo||0,0,20000))+
-            label('Ritmo (%)',inputNum('ritmo',x.ritmo,0,100))+
+            label('Obiettivo mensile (0 = piena capacità)',num('obiettivo',x.obiettivo||0,0,20000))+
+            label('Ritmo (%)',num('ritmo',x.ritmo,0,100))+
             label('Turni',opts('turni',[[1,'1 turno'],[2,'2 turni'],[3,'3 turni']],x.turni||1))+
             label('Priorità tra linee dello stesso stadio',opts('priorita',[[1,'Bassa'],[2,'Normale'],[3,'Alta']],x.priorita??2))+
-            label('Orizzonte approvvigionamenti (giorni)',inputNum('giorniScorta',x.giorniScorta??6,1,15))+
+            label('Orizzonte approvvigionamenti (giorni)',num('giorniScorta',x.giorniScorta??6,1,15))+
             label('Approvvigionamento',opts('approvv',[['interno','Scorte proprie'],['misto','Acquisti automatici + scorte']],x.approvv))+
-            '<p class="muted full">La priorità determina quale linea dello stesso stadio lavora per prima; non riserva scorte. Verifica il personale dopo aver cambiato i turni.</p>'+send('Applica piano')+'</form>','cassetto');
+            '<div class="projection full" aria-live="polite"></div><div class="row">'+send('Applica piano')+'</div></form>','cassetto');
+        anteprima(U.choices.querySelector('[data-form=piano-linea]'));
     };
     U.forms['piano-linea']=(f,el)=>{
         const d={id:el.dataset.id,approvv:f.get('approvv')};

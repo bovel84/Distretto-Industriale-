@@ -14,3 +14,20 @@ const m=plan.fabbisogni.find(m=>m.p===D.indice.farina&&m.luogo===0);
 assert.ok(m.sedi>=2);assert.equal(m.scoperto,Math.max(0,m.richiesto-m.scorte-m.arrivi));
 assert.equal(new Set(plan.fabbisogni.map(m=>m.luogo+':'+m.p)).size,plan.fabbisogni.length);
 console.log('Pianificazione industriale: OK');
+
+// Il fabbisogno di una linea interna resta visibile senza diventare un ordine esterno.
+const test=D.nuovaPartita('sandbox',17), azienda=test.societa[D.CAPOGRUPPO];
+const luogo=13, pane=D.indice.pane, farina=D.indice.farina;
+const esterna=D.apriSede(test,azienda,'impianto',pane,luogo,100);
+const interna=D.apriSede(test,azienda,'impianto',pane,luogo,100);
+assert.ok(esterna.id && interna.id);
+Object.assign(esterna,{approvv:'misto',consegna:'locale',obiettivo:30,giorniScorta:1});
+Object.assign(interna,{approvv:'interno',consegna:'locale',obiettivo:90,giorniScorta:15});
+const dose=D.prodotti[pane].input.find(([p])=>p===farina)[1];
+const maxAcquisto=D.fabbisognoLinea(test,azienda,esterna).orizzonte*dose;
+assert.ok(D.pianoProduzione(test,azienda).fabbisogni.find(m=>m.p===farina && m.luogo===luogo).richiesto>maxAcquisto);
+D.passaGiorni(test,1);
+const consumata=dose*((esterna.ultimo.prodotte || 0)+(interna.ultimo.prodotte || 0));
+assert.equal(D.scorta(azienda,luogo,farina)+consumata,maxAcquisto);
+D.validaSalvataggio(D.copia(test));
+console.log('Limite acquisti condivisi e salvataggio: OK');
