@@ -1,0 +1,477 @@
+'use strict';
+
+(() => {
+    const U = UI;
+    const D = DI;
+    const F = U.filters;
+    const {money:M,num:N,pct:P,escape:E,stat,card,table,pill,btn,heading,no,label,option,selectName,inputNum,send} = U;
+    const n = (form,k) => Number(form.get(k));
+    const sito = id => U.own().sedi.find(x => x.id === id);
+    const nombre = x => x.tipo === 'deposito' ? 'Magazzino logistico' : D.prodotti[x.p].nome;
+    const reparto = x => x.tipo === 'deposito' ? 'Logistica' : D.prodotti[x.p].settore;
+    const gradi = {economica:'Economica',standard:'Standard',scelta:'Selezionata'};
+    const opzioniGrado = sel => Object.entries(gradi).map(([i,n]) => option(i,n,sel)).join('');
+    const percento = (val,allowed) => allowed.map(i => option(i,i+'%',val)).join('');
+
+    function preventivoSede(form,preferito) {
+        const s = U.s,c = U.own();
+        const tipo = form.elements.tipo.value;
+        const p = Number(form.elements.prodotto.value);
+        const luogo = Number(form.elements.luogo.value);
+        const prodotto = D.prodotti[p];
+        const lotti = form.elements.lotto;
+        const selezionato = preferito || lotti.value;
+        const occupati = D.terreniOccupati(s);
+        const liberi = (s.mondo?.lotti[luogo] || []).filter(l => !occupati.has(l.id) && D.lottoCompatibile(l,tipo,p))
+            .sort((a,b) => D.valoreTerreno(s,a)-D.valoreTerreno(s,b));
+        lotti.innerHTML = option('',s.mondo ? 'Scelta automatica' : 'Sede nella mappa storica',selezionato)+liberi.map(l =>
+            option(l.id,D.zoneLotti[l.zona].nome+' · Lotto '+l.id.split('-')[1]+' · '+M(D.valoreTerreno(s,l)),selezionato)).join('');
+        lotti.disabled = !s.mondo;
+        const q = D.preventivoSede(s,c,tipo,p,luogo,lotti.value || undefined);
+        const ingredienti = tipo !== 'impianto' ? '' : prodotto.risorsa ? ' · Estrazione dalla riserva locale' :
+            ' · '+prodotto.input.map(([i,n]) => n+' '+D.prodotti[i].nome.toLowerCase()).join(' + ')+' per unità';
+        form.querySelector('#build-msg').innerHTML = q.totale ? `
+            <div class="row between"><b>Investimento ${M(q.totale)}</b>${pill(q.personale+' '+U.plural(q.personale,'addetto','addetti'))}</div>
+            <small>Terreno ${M(q.terreno)} · cantiere ${M(q.costruzione)} · costi ricorrenti ${M(q.costi)}/mese.</small>
+            <small>${q.vicina == null ? 'Nessuna sede produttiva o logistica attiva' :
+                q.vicina === 0 ? 'Una sede produttiva o logistica è già nel comune' : N(q.vicina)+' km dalla sede produttiva o logistica più vicina'}${E(ingredienti)}</small>
+            ${q.errore ? '<small class="down">'+E(q.errore)+'</small>' : ''}` : `<small class="down">${E(q.errore)}</small>`;
+        form.querySelector('button[type=submit]').disabled = Boolean(q.errore);
+        form.elements.prodotto.disabled = tipo === 'deposito';
+        form.elements.ritmo.disabled = tipo === 'deposito';
+    }
+
+    function apriBuild(p = F.prodotto,luogo = F.luogo,lotto,distretto = false) {
+        const s = U.s;
+        const c = U.own();
+        const tipo = lotto ? D.zoneLotti[lotto.zona].tipo : distretto && !D.prodotti[p].risorsa ? 'negozio' : 'impianto';
+        if (lotto) {
+            p = lotto.prodotto ?? p;
+            if (!D.lottoCompatibile(lotto,tipo,p)) p = D.prodotti.findIndex((_,i) => D.lottoCompatibile(lotto,tipo,i));
+        } else if (!distretto && D.prodotti[p].risorsa && !s.riserve[luogo][p]) {
+            luogo = D.connessi(s,luogo).find(i => s.riserve[i][p]) ?? luogo;
+        }
+        U.apri('Apri una sede',`
+            <p>${E(c.nome)} finanzia l’investimento e assume l’organico iniziale.</p>
+            <form class="grid-form" data-form="build">
+                ${label('Tipo di attività',`<select name="tipo" data-change="build">${Object.entries(D.TIPI).map(([id,x]) => option(id,x,tipo)).join('')}</select>`)}
+                ${label('Prodotto',`<select name="prodotto" data-change="build">${U.prodotti(p)}</select>`)}
+                ${label('Località',`<select name="luogo" data-change="build">${U.luoghi(luogo)}</select>`)}
+                ${label('Lotto',`<select name="lotto" data-change="build"></select>`)}
+                ${label('Ritmo iniziale',selectName('ritmo',percento(75,[20,40,60,75,90,100])))}
+                <div id="build-msg" class="projection full" aria-live="polite"></div><div class="row">${send('Apri sede')}</div>
+            </form>`,U.choices,lotto || distretto ? 'cassetto' : '');
+        preventivoSede(U.choices.querySelector('form[data-form=build]'),lotto?.id);
+    }
+
+    function flussoImpianto(s,c,x) {
+        const prodotto = D.prodotti[x.p],r = x.ultimo;
+        const piano = D.stimaImpianto(s,c,x);
+        const cap = r.cap || 0;
+        const sat = cap ? (r.prodotte || 0)/cap : 0;
+        const stato = !x.aperta ? 'Sede sospesa' : !x.personale ? 'Organico assente' : !x.ritmo ? 'Ritmo a zero' :
+            r.causa || (piano.collo ? 'Limite del piano · '+piano.collo : '');
+        const input = prodotto.risorsa ? `<small>Riserva locale</small><b>${N(piano.riserva)} u.</b>` :
+            piano.input.map(l => `<div class="flow-material"><b>${E(D.prodotti[l.p].nome)}</b>
+                <small>${N(l.scorte)} u. in sede${l.inArrivo ? ' · '+N(l.inArrivo)+' in arrivo' : ''}</small>
+                <small class="${l.massimo < piano.piano ? 'down' : ''}">${N(l.richiesto)} u. richieste per il piano</small></div>`).join('');
+        const lotti = D.datiLotti(D.lotto(c,x.luogo,x.p));
+        return `<div class="gapped line"><div class="plant-flow" aria-label="Flusso di produzione">
+            <section><h4>Input</h4>${input || '<small>Nessuna materia prima distinta</small>'}</section>
+            <section><h4>Lavorazione</h4><small>${N(piano.capacita)} u./mese · ${N(x.turni || 1)} ${U.plural(x.turni || 1,'turno','turni')}</small>
+                <small>Piano ${N(piano.piano)} · stima ${N(piano.possibile)} u. · ${N(piano.perTurno)} u. con un turno</small>
+                <progress class="${sat>.95 ? 'satura' : sat<.50 && cap ? 'bassa' : ''}" value="${Math.min(1,sat)}" max="1" aria-label="Capacità utilizzata"></progress>
+                <small>${cap ? P(sat)+' di capacità utilizzata' : 'In attesa di produzione'}</small></section>
+            <section><h4>Output</h4><b>${E(prodotto.nome)}</b><small>${N(r.prodotte || 0)} u. prodotte</small>
+                <small>${N(lotti.q)} u. in deposito${lotti.q ? ' · Qualità '+N(lotti.qualita)+'/100' : ''}</small></section>
+            </div>${stato ? `<small class="${x.aperta ? 'down' : 'warm-text'}">${E(stato)}</small>` : ''}</div>`;
+    }
+
+    function cursore(titolo,nome,val,min,max,maxCursore = max) {
+        return `<label class="range-field full"><span>${E(titolo)}</span><span class="control-range">
+            <input type="range" aria-label="${E(titolo)}" min="${min}" max="${maxCursore}" value="${val}" data-campo="${nome}" data-input="proiezione-cursore">
+            <input type="number" aria-label="${E(titolo)} (valore)" name="${nome}" min="${min}" max="${max}" value="${val}" inputmode="numeric" data-input="proiezione-valore" required></span></label>`;
+    }
+
+    function proiezioneSede(form,x) {
+        const s = U.s,c = U.own(), f = form?.elements;
+        const sede = f ? {...x,ritmo:Number(f.ritmo.value),approvv:f.approvv.value,consegna:f.consegna.value,qualitaAcquisti:f.grado.value} : x;
+        if (x.tipo === 'negozio') {
+            const stima = D.stimaNegozio(s,c,sede,Math.max(1,Number(f?.prezzo.value || x.prezzo)));
+            return `<b>Proiezione mensile del negozio</b><p>Domanda ${N(stima.domanda)} u. · vendite da scorte e forniture ${N(stima.vendite)} u.
+                · margine dopo costi di sede ${U.valore(stima.margine)}.</p>`;
+        }
+        const stima = D.stimaImpianto(s,c,sede,Number(f?.obiettivo.value ?? x.obiettivo),Number(f?.turni.value || x.turni || 1));
+        return `<b>Proiezione mensile della linea</b><p>Capacità ${N(stima.capacita)} u. · producibili ${N(stima.possibile)} u. · ritiro grossisti ${N(stima.domanda)} u.
+            · margine da vendita all’ingrosso ${U.valore(stima.margine)}.</p><small>${N(D.organico({...x,turni:Number(f?.turni.value || x.turni || 1)}))} addetti a regime.
+            Costo variabile stimato € ${U.decimi.format(stima.costo)}/u.</small>`;
+    }
+
+    function proiezionePromo(form) {
+        const s = U.s,c = U.own(),p = F.prodotto, i = F.luogo;
+        const budget = Math.max(0,Number(form?.elements.importo.value ?? 1500));
+        const negozio = c.sedi.find(x => x.aperta && x.tipo==='negozio' && x.p===p && x.luogo===i);
+        const precedente = Math.min(.30,(c.campagne[p] || 0)/18000);
+        const nuovo = Math.min(.30,((c.campagne[p] || 0)+budget)/18000);
+        const nota = 'Spinta promozionale stimata '+P(nuovo-precedente)+' sul parametro di attrattività del marchio.';
+        if (!negozio) return `<b>Effetto atteso sul marchio</b><p>${E(nota)} Apri un negozio locale per stimare vendite e margine.</p>`;
+        const stima = D.stimaNegozio(s,c,negozio,negozio.prezzo,budget);
+        return `<b>Proiezione mensile con campagna</b><p>Domanda ${N(stima.domanda)} u. · vendite ${N(stima.vendite)} u. · margine dopo costi e budget ${U.valore(stima.margine)}.</p>
+            <small>${E(nota)}</small>`;
+    }
+
+    function aggiornaProiezione(form) {
+        const viste = form.dataset.form === 'marketing' ? proiezionePromo(form) : proiezioneSede(form,sito(form.dataset.id));
+        form.querySelector('.projection').innerHTML = viste;
+    }
+
+    function dettaglioSede(x) {
+        if (!x) return;
+        const c = U.own();
+        const s = U.s;
+        const bene = D.prodotti[x.p];
+        const sitoNome = D.citta[x.luogo].nome;
+        const destinazione = x.zonaLotto ? D.zoneLotti[x.zonaLotto].nome : '';
+        const imp = x.tipo === 'impianto';
+        const negozio = x.tipo === 'negozio';
+        const mag = x.tipo === 'deposito';
+        const r = x.ultimo;
+        const ultimo = imp ? `${N(r.prodotte || 0)} prodotte · costo ${M(r.costo || 0)}` :
+            negozio ? `${N(r.vendute || 0)} vendute · ricavi ${M(r.ricavi || 0)} · margine ${M(r.margine || 0)}` : 'Capacità del deposito';
+        const organico = D.organico(x);
+        const q = r.quantitaQualita ? Math.round(r.qualitaPonderata/r.quantitaQualita) : 0;
+        const ultimoCentro = U.last(c)?.centri?.sedi.find(v => v.id === x.id);
+        const xConsegna = mag ? '' : label('Scorte utilizzabili',`<select name="consegna" data-change="proiezione">${option('rete','Qualsiasi deposito della società',x.consegna)+option('locale','Solo deposito locale',x.consegna)}</select>`);
+        const xApprovv = mag ? '' : label('Approvvigionamento',`<select name="approvv" data-change="proiezione">${option('interno','Scorte proprie',x.approvv)+option('misto','Scorte e acquisti automatici',x.approvv)}</select>`);
+        U.apri(nombre(x)+' · '+sitoNome,`
+            <div class="row">${pill(D.TIPI[x.tipo])}${destinazione ? pill(destinazione) : ''}${pill('Livello '+x.livello)}${pill('Efficienza '+N(x.stato)+'%','blue')}${pill(x.aperta ? 'Operativa' : 'Sospesa',x.aperta ? '' : 'warm')}</div>
+            <div class="gapped line"><p>${ultimo}${r.causa ? ' · '+E(r.causa) : ''}</p>
+                <div class="row">${q ? pill('Qualità '+q+'/100','blue') : ''}
+                    ${!mag ? pill('In arrivo '+N(D.inArrivo(c,x.luogo,x.p))+' u.') : ''}</div>
+                ${ultimoCentro?.cause.length ? `<small>${ultimoCentro.cause.map(E).slice(0,2).join(' ')}</small>` : ''}
+                <small>${mag ? N(D.pesoStoccato(c,x.luogo))+' / '+N(D.spazioTotale(c,x.luogo))+' u. in deposito' : N(D.capacita(c,x))+' unità/mese alla configurazione corrente'}
+                · Valore residuo ${M(x.valore-x.fondo)} · ${N(x.eta)} mesi di attività</small></div>
+            ${imp ? flussoImpianto(s,c,x) : ''}
+            ${!mag ? `<form class="grid-form line" data-form="sede-config" data-id="${E(x.id)}">
+                ${label('Ritmo di lavoro',`<select name="ritmo" data-change="proiezione">${percento(x.ritmo,[...new Set([0,20,40,60,75,90,100,x.ritmo])].sort((a,b) => a-b))}</select>`)}
+                ${imp ? label('Turni giornalieri',`<select name="turni" data-change="proiezione">${[1,2,3].map(t => option(t,t,x.turni || 1)).join('')}</select>`) : ''}
+                ${negozio ? cursore('Prezzo al pubblico (€)','prezzo',x.prezzo,1,Math.max(x.prezzo,bene.prezzo*4)) : ''}
+                ${xConsegna}${xApprovv}
+                ${label('Qualità acquisti automatici',`<select name="grado" data-change="proiezione">${opzioniGrado(x.qualitaAcquisti)}</select>`)}
+                ${imp ? cursore('Limite produzione (0 = capacità piena)','obiettivo',x.obiettivo || 0,0,20000,
+                    Math.max(x.obiettivo || 0,60,Math.min(20000,D.capacita(c,{...x,ritmo:100,turni:3})*2))) : ''}
+                ${imp ? label('Esporta eccedenze',selectName('exportAuto',percento(x.exportAuto,[0,25,50,100]))) : ''}
+                ${imp ? label('Scorta da conservare (u.)',inputNum('riserva',x.riservaScorta,0,5000)) : ''}
+                <div class="projection full" aria-live="polite">${proiezioneSede(null,x)}</div>
+                <div class="row">${send('Applica attività')}${btn('Apri filiera','filiera',x.p)}</div>
+            </form>` : '<p class="muted">Aumenta lo spazio locale. Se presidiato, prolunga di 30 giorni la conservazione dei nuovi lotti.</p>'}
+            <form class="grid-form line" data-form="personale" data-id="${E(x.id)}">
+                <p><b>Personale</b> · ${x.personale} addetti su ${organico} a regime · morale ${x.morale}% · formazione ${x.formazione}/5</p>
+                ${label('Addetti',inputNum('addetti',x.personale,0,Math.min(organico+3,x.personale+D.posti(s,x.luogo))))}
+                ${label('Salario rispetto al territorio',selectName('salario',percento(x.salario,[...new Set([75,85,95,100,105,115,130,145,160,x.salario])].sort((a,b) => a-b))))}
+                <p class="form-help">${M(D.stipendio(x,s))} per addetto al mese · ${D.posti(s,x.luogo)} candidati. Ridurre l’organico costa due mensilità per addetto.</p>
+                <div class="row">${send('Aggiorna organico')}${btn('Forma squadra · '+M(D.costoFormazione(x)),'forma',x.id,'',x.formazione >= 5 || !x.personale || D.cassa(c) < D.costoFormazione(x))}</div>
+            </form>
+            <div class="row line">
+                ${btn('Amplia · '+M(D.prezzoUpgrade(x)),'amplia',x.id,'',x.livello >= 5 || D.cassa(c) < D.prezzoUpgrade(x))}
+                ${btn('Revisione · '+M(D.prezzoRevisione(x)),'revisiona',x.id,'',!D.prezzoRevisione(x) || D.cassa(c) < D.prezzoRevisione(x))}
+                ${btn(x.aperta ? 'Sospendi' : 'Riattiva','sospendi',x.id)}
+                ${btn('Cedi sede','cedi',x.id,'danger')}
+            </div>`);
+    }
+
+    U.views.sedi = () => {
+        const c = U.own();
+        const filtro = F.reparto;
+        const p = F.prodotto;
+        const vista = c.sedi.filter(x => filtro === 'tutte' || (filtro === 'personale' ? true : x.tipo === filtro));
+        const addetti = D.sum(c.sedi.map(x => x.personale));
+        const costoMese = D.sum(c.sedi.map(x => D.round(D.costiMensiliSede(U.s,x).stipendi)));
+        const med = addetti ? D.sum(c.sedi.map(x => x.morale*x.personale))/addetti : 0;
+        return heading('Operazioni','Sedi e personale','Imposta prezzi, ritmi e scorte. Assumi, forma e organizza il lavoro per ogni sede.',
+            btn('Apri sede','build','','primary')) +
+            `<div class="stats">${stat('Sedi',N(c.sedi.length))}${stat('Addetti',N(addetti))}${stat('Stipendi mensili stimati',M(costoMese))}${stat('Morale medio',P(med/100))}</div>
+            <div class="segment">${[['tutte','Tutte'],['impianto','Linee'],['negozio','Negozi'],['deposito','Magazzini'],['personale','Personale']].map(([id,x]) =>
+                btn(x,'reparto',id,filtro === id ? 'active' : '')).join('')}</div>
+            <div class="grid">${vista.map(x => {
+                const r = x.ultimo;
+                const periodo = U.s.aperto ? 'Mese in corso' : 'Ultimo mese';
+                const w = filtro === 'personale' ? `${x.personale} / ${D.organico(x)} addetti · morale ${N(x.morale)}%` :
+                    x.tipo === 'deposito' ? `Spazio locale ${N(D.pesoStoccato(c,x.luogo))} / ${N(D.spazioTotale(c,x.luogo))}` :
+                    x.tipo === 'impianto' ? `${periodo} · produzione ${N(r.prodotte || 0)} u. · capacità ${N(D.capacita(c,x))} u.` :
+                    `${periodo} · vendite ${N(r.vendute || 0)} u. · ${M(x.prezzo)} per unità`;
+                return `<section class="card">
+                    <div class="row between"><h3>${E(nombre(x))}</h3>${pill(D.TIPI[x.tipo],x.aperta ? '' : 'warm')}</div>
+                    <small>${E(D.citta[x.luogo].nome)} · ${E(reparto(x))} · Livello ${x.livello}</small><p>${E(w)}</p>
+                    ${r.causa && x.aperta ? `<small class="down">${E(r.causa)}</small>` : ''}
+                    ${x.tipo === 'impianto' && filtro !== 'personale' ? `<details><summary>Flusso di produzione</summary>${flussoImpianto(U.s,c,x)}</details>` : ''}
+                    <div class="row">${btn('Gestisci','sede',x.id,'primary')}${btn('Mappa','mappa-link',x.luogo)}</div>
+                </section>`;
+            }).join('') || card('',no('Nessuna sede nel reparto selezionato.'))}</div>
+            ${card('Depositi della rete',`<div class="row controls">${label('Prodotto a inventario',`<select data-change="inventario">${U.prodotti(p)}</select>`)}</div>`+
+                table(['Località','Unità','In arrivo','Qualità','Costo medio per unità','Valore di carico'],D.citta.flatMap((l,i) => {
+                    const scorta = D.scorta(c,i,p);
+                    const inArrivo = D.inArrivo(c,i,p);
+                    const lotto = D.datiLotti(D.lotto(c,i,p));
+                    return scorta || inArrivo ? [[btn(l.nome,'mercato-luogo',i,'text-button'),N(scorta),N(inArrivo),lotto.q ? N(lotto.qualita)+'/100' : '—',
+                        lotto.q ? U.decimi.format(lotto.unitario)+' €' : '—',M(lotto.costo)]] : [];
+                }))+(!D.scortaTotale(c,p) && !c.transito.some(x => x.p === p) ? no('Nessuna scorta di questo prodotto.') : ''))}
+            ${U.vistaSpedizioni(c)}`;
+    };
+
+    function scambiLocali(mercato,loc,p) {
+        const s = U.s;
+        const c = U.own();
+        const x = D.prodotti[p];
+        const dispon = D.scorta(c,loc,p);
+        const qcompra = Math.min(mercato.disponibili,D.spazio(c,loc));
+        const analisi = D.datiLotti(D.lotto(c,loc,p));
+        const offres = D.offerteDomestiche(s,c,loc,p);
+        const ritiro = Math.min(mercato.ritiro,dispon);
+        const destinazione = D.connessi(s,loc)[1];
+        return `<div class="grid">
+            ${card('Grossisti esterni',`<div class="row">${pill('Acquisto '+M(mercato.acquisto))}${pill('Ritiro '+M(mercato.offerta))}</div>
+                <small>${N(qcompra)} u. acquistabili · ${N(ritiro)} u. vendibili dalle scorte locali.</small>
+                <form class="grid-form" data-form="commercio">
+                    ${label('Quantità (u.)',inputNum('q',Math.max(1,Math.min(10,qcompra || ritiro)),1,50000))}
+                    ${label('Pagamento per l’acquisto',selectName('pagamento',option('cassa','Immediato','cassa')+option('credito','A 60 giorni (+2,6%)','cassa')))}
+                    ${label('Grado di qualità',`<select name="grado" data-change="grado-ingrosso">${opzioniGrado('standard')}</select>`)}
+                    <p class="form-help" id="grado-prezzo">${M(mercato.acquisto)}/u. · qualità ${D.qualitàImportata(s,loc,p,'standard')}/100</p>
+                    <div class="row"><button class="primary" type="submit" value="compra"${qcompra ? '' : ' disabled'}>Acquista</button>
+                    <button type="submit" value="vendi"${ritiro ? '' : ' disabled'}>Vendi al grossista</button></div>
+                    <small>Fido commerciale disponibile ${M(D.importoCredito(c))}.</small>
+                </form>`)}
+            ${card('Fornitori regionali',offres.length ?
+                `<form class="gapped" data-form="domestico">
+                    ${label('Offerta con stima consegnata',selectName('fornitore',offres.map(o => option(o.id,
+                        s.societa[o.id].nome+' · '+N(o.q)+' u. · '+M(o.stima)+'/u. · '+N(o.qualita)+'/100 · '+o.giorni+' g',offres[0].id)).join('')))}
+                    <div class="row controls">${label('Quantità (u.)',inputNum('q',Math.min(10,offres[0].q),1,50000))}${send('Compra dal fornitore')}</div>
+                </form>` : no('Nessuna impresa offre questo bene al momento.'),
+                '')}
+        </div>
+        ${card('Trasferisci tra depositi',`<form class="grid-form" data-form="trasferimento">
+            ${label('Destinazione',`<select name="dest" data-change="preventivo-trasporto">${U.luoghi(destinazione,(_,i) => i !== loc)}</select>`)}
+            ${label('Unità di '+x.nome,`<input name="q" type="number" min="1" max="${dispon}" value="1" data-input="preventivo-trasporto" inputmode="numeric" required>`)}
+            <p class="form-help" id="stima-trasporto">${N(D.distanza(s,loc,destinazione))} km · ${D.giorniRotta(s,loc,destinazione,c)} g · ${M(D.nolo(s,loc,destinazione,1,c))} di nolo.</p>
+            <div class="row">${send('Spedisci',!dispon)}</div></form>`)}
+        ${card('Lotti nel deposito',analisi.q ? `<div class="row">${pill('Qualità media '+N(analisi.qualita)+'/100','blue')}${pill('Costo medio '+U.decimi.format(analisi.unitario)+' €/u.')}</div>`+
+            table(['Carico','Unità','Qualità','Valore','Scadenza'],D.lotto(c,loc,p).slice(0,16).map(l => [
+                U.dataGiorno(l.creato),N(l.q),N(l.qualita)+'/100',M(l.costo),l.fino ? U.dataGiorno(l.fino) : '—'
+            ])) : no('Non ci sono lotti disponibili in questo deposito.'))}
+        ${U.vistaSpedizioni(c,p)}`;
+    }
+
+    function barreMercato(s,c,i,p) {
+        const dati = D.confrontoMercato(s,c,i,p);
+        const campioni = [['Noi',dati.noi,'noi'],['Mercato',dati.media,'media'],
+            [dati.leader ? s.societa[dati.leader.id].nome : 'Leader',dati.leader,'leader']];
+        const scalaPrezzo = Math.max(1,...campioni.map(([,v]) => v?.prezzo || 0));
+        const indicatori = [['Prezzo al pubblico','prezzo',scalaPrezzo,M],['Qualità','qualita',100,v => N(v)+'/100'],['Marchio','marchio',1,P]];
+        return `<div class="comparison">${indicatori.map(([titolo,k,max,fmt]) => `<section><h4>${titolo}</h4>${campioni.map(([nome,x,classe]) => {
+            const v = x?.[k];
+            const misura = Number.isFinite(v);
+            return `<div class="comparison-row ${classe}"><small>${E(nome)}</small>
+                <span class="bar-bg" aria-hidden="true">${misura ? '<i style="--misura:'+Math.min(100,v/max*100).toFixed(2)+'%'+'"></i>' : ''}</span>
+                <b>${misura ? fmt(v) : '—'}</b></div>`;
+        }).join('')}</section>`).join('')}</div><small>Medie ponderate per unità vendute dagli operatori locali. Dove mancano vendite, il prezzo di mercato segue il listino.</small>`;
+    }
+
+    function quoteMercato(s,c,mercato,loc,p) {
+        const d = mercato.ultimo;
+        const corrente = d.corrente;
+        const quot = corrente || d;
+        const prezzo = corrente ? Math.round(corrente.riferimento/corrente.giorni) : d.quotato;
+        const x = D.prodotti[p];
+        const v = D.profilo(s,loc);
+        const vendite = Object.entries(quot.societa).sort((a,b) => b[1].q-a[1].q);
+        const domanda = quot.domanda || 0;
+        const used = D.sum(vendite.map(([,r]) => r.q))+(quot.esterno || 0);
+        const tabella = vendite.map(([id,r]) => [s.societa[id] ? btn(s.societa[id].nome,'societa-dettaglio',id,'text-button')
+            : E(s.archivioSocieta[id] || id),N(r.q),M(r.totale/r.q),r.qualita ? N(r.qualita/r.q)+'/100' : '—',P(r.q/Math.max(1,used))]);
+        if (quot.esterno) tabella.push(['Dettaglio esterno',N(quot.esterno),M(prezzo),'—',P(quot.esterno/Math.max(1,used))]);
+        return `<div class="grid">
+            ${card('Prezzi a ' + D.citta[loc].nome,`<p>Prezzo spot ${M(mercato.prezzo)} · domanda mensile stimata ${N(mercato.domanda)} u.</p>
+                ${U.spark(d.prezzi,'Storico prezzo al dettaglio',M)}
+                <div class="row">${pill('Marchio della società '+P(c.marchio[p] || .03))}
+                ${pill('Scorte locali '+N(D.scorta(c,loc,p))+' u.','blue')}</div>`)}
+            ${card('Quote e domanda inevasa',domanda ? table(['Operatore','Unità','Prezzo medio','Qualità','Quota vendite'],tabella)+
+                `<small>${corrente ? 'Mese in corso' : d.mese ? U.date(d.mese) : 'Ultimo consuntivo'} · ${N(used)} u. vendute su ${N(domanda)} · ${N(Math.max(0,domanda-used))} u. inevase.</small>` :
+                no('Avanza un giorno per vedere vendite e prezzi effettivi.'))}
+        </div>
+        ${card('Noi, mercato e leader',barreMercato(s,c,loc,p))}
+        <div class="grid">
+            ${card('Clienti del comune',`<p>Reddito medio ${M(v.reddito)}/mese · occupazione ${P(v.occupazione)}.</p>
+                <div class="row">${v.fasce.map((q,i) => pill(['Economica','Media','Alta'][i]+' '+P(q))).join('')}</div>
+                <small>Sensibilità al prezzo ${U.decimi.format(v.elasticita)}. La fascia alta dà più peso a qualità e marchio.</small>`)}
+            ${card('Promozione commerciale',`<form class="grid-form" data-form="marketing">
+                ${cursore('Budget per '+x.nome+' (€)','importo',1500,300,25000)}
+                <div class="projection full" aria-live="polite">${proiezionePromo()}</div><div class="row">${send('Lancia campagna')}</div></form>`)}
+        </div>`;
+    }
+
+    U.views.mercato = () => {
+        const s = U.s;
+        const c = U.own();
+        const loc = F.luogo;
+        const p = F.prodotto;
+        const m = D.quotazione(s,loc,p);
+        const x = D.prodotti[p];
+        return heading('Commercio','Mercati locali','Confronta domanda, quote e listini. Compra a pronti o a credito e sposta la merce tra depositi.') +
+            `${card('',`<div class="row controls">${label('Località',`<select data-change="mercato-luogo">${U.luoghi(loc)}</select>`)}
+                ${label('Prodotto',`<select data-change="mercato-prodotto">${U.prodotti(p)}</select>`)}</div>
+                <div class="row">${pill(x.settore)}${pill(N(D.scorta(c,loc,p))+' u. nel deposito locale','blue')}${pill(N(s.pop[loc])+' abitanti')}</div>`)}
+            <div class="segment">${btn('Dettaglio','mercato-tab','dettaglio',F.mercato==='dettaglio'?'active':'')}
+                ${btn('Ingrosso e logistica','mercato-tab','ingrosso',F.mercato==='ingrosso'?'active':'')}
+                ${btn('Listino di settore','mercato-tab','listino',F.mercato==='listino'?'active':'')}</div>
+            ${F.mercato === 'ingrosso' ? scambiLocali(m,loc,p) : F.mercato === 'listino' ? card(x.settore,
+                table(['Prodotto','Domanda','Rif. dettaglio','Acquisto','Ritiro','Scorte proprie'],D.prodotti.flatMap((z,i) => {
+                    if (z.settoreId !== x.settoreId) return [];
+                    const q = D.quotazione(s,loc,i);
+                    return [[btn(z.nome,'mercato-scegli',i,'text-button'),N(q.domanda),M(q.prezzo),M(q.acquisto),M(q.offerta),N(D.scorta(c,loc,i))]];
+                }))) : quoteMercato(s,c,m,loc,p)}`;
+    };
+
+    U.views.commesse = () => {
+        const s = U.s;
+        const c = U.own();
+        const vive = s.contratti.filter(x => x.idSoc === c.id && x.residui > 0);
+        const concluse = s.contratti.filter(x => x.idSoc === c.id && !x.residui).reverse();
+        const bandi = s.bandi.filter(b => b.scade >= s.mese).sort((a,b) => a.scade-b.scade || b.prezzo*b.q-a.prezzo*a.q);
+        const corrente = F.bando;
+        const nomi = {aperti:'Bandi aperti',attivi:'Contratti attivi',archivio:'Archivio'};
+        function contratto(x) {
+            const titolo = D.prodotti[x.p].nome+' · '+D.citta[x.luogo].nome;
+            const pn = x.q*x.prezzo;
+            const aperto = !x.idSoc;
+            const ok = x.residui > 0;
+            return `<section class="card"><div class="row between"><h3>${E(titolo)}</h3>${pill(x.cliente)}</div>
+                <p>${N(x.q)} u./mese a ${M(x.prezzo)}/u. · ${M(pn)} per consegna completa</p>
+                <small>Accredito a ${x.ritardo*30} giorni · penale 15% per unità mancante</small>
+                ${aperto ? `<small>${x.mesi} consegne · termina adesione ${U.date(x.scade)} · cauzione ${M(D.round(x.mesi*pn*.045))}</small>
+                    <div class="row">${btn('Accetta commessa','firma',x.id,'primary',D.cassa(c) < D.round(x.mesi*pn*.045))}${btn('Vedi filiera','filiera',x.p)}</div>` :
+                    `<small>${x.residui} consegne rimanenti · ${N(x.consegnato)} u. consegnate · ${M(x.penali)} di penali</small>
+                        ${x.parziale ? `<small>Mese in corso · ${N(x.parziale.q)} su ${N(x.q)} u. consegnate</small>` : ''}
+                        ${x.ultimo ? `<small>Ultima consegna ${U.date(x.ultimo.mese)} · ${N(x.ultimo.q)} u.</small>` : `<small>Prima consegna ${U.date(x.inizia)}</small>`}
+                        ${ok ? `<div>${btn('Rinuncia','rinuncia',x.id,'danger')}</div>` : ''}`}
+            </section>`;
+        }
+        const visibili = corrente === 'aperti' ? bandi.slice(0,F.bandiTutti ? bandi.length : 16) : corrente === 'attivi' ? vive : concluse.slice(0,20);
+        return heading('Vendite B2B','Commesse e forniture','Le commesse riservano la domanda, impegnano le scorte e generano crediti da incassare.') +
+            `<div class="stats">${stat('Contratti in corso',N(vive.length))}${stat('Crediti da incassare',M(D.crediti(c)))}
+                ${stat('Cauzioni impegnate',M(D.saldo(c,'garanzie')))}${stat('Bandi aperti',N(bandi.length))}</div>
+            <div class="segment">${Object.entries(nomi).map(([id,z]) => btn(z,'bando-tab',id,corrente===id?'active':'')).join('')}</div>
+            <div class="grid">${visibili.map(contratto).join('') || card('',no('Nessuna commessa in questa sezione.'))}</div>
+            ${corrente === 'aperti' && !F.bandiTutti && bandi.length > 16 ? `<div>${btn('Mostra altri bandi','bandi-tutti')}</div>` : ''}`;
+    };
+
+    function cambiaXSede(id,codice,messaggio,dati = {}) {
+        if (!sito(id)) return;
+        U.comando(codice,{id,...dati},messaggio,() => dettaglioSede(sito(id)));
+    }
+
+    Object.assign(U.actions,{
+        build:() => apriBuild(),
+        'build-local':i => {
+            const luogo = Number(i);
+            apriBuild(F.prodotto,luogo,undefined,true);
+        },
+        'build-lotto':id => {
+            const lotto = U.s.mondo?.lotti[F.luogo]?.find(l => l.id === id);
+            if (lotto) apriBuild(F.prodotto,lotto.luogo,lotto);
+        },
+        'build-prodotto':id => apriBuild(Number(id)),
+        sede:id => dettaglioSede(sito(id)),
+        reparto:id => { F.reparto = id; U.render(); },
+        forma:id => cambiaXSede(id,'forma','Formazione completata'),
+        amplia:id => cambiaXSede(id,'amplia','Sede ampliata. Controlla l’organico.'),
+        revisiona:id => cambiaXSede(id,'revisione','Revisione completata'),
+        sospendi:id => cambiaXSede(id,'sospendi','Calendario della sede aggiornato'),
+        cedi:id => {
+            const x = sito(id);
+            if (!x) return;
+            const ricavo = M(D.ricavoCessione(x));
+            U.conferma('Cedi sede','Incasserai '+ricavo+'. La sede sarà rimossa e il risultato della cessione entrerà in bilancio.',() =>
+                U.comando('cedi',{id},'Sede ceduta'),'Cedi');
+        },
+        'mercato-tab':id => { F.mercato = id; U.render(); },
+        'mercato-scegli':id => { F.prodotto = Number(id); F.mercato = 'dettaglio'; U.render(true); },
+        'bando-tab':id => { F.bando = id; U.render(); },
+        'bandi-tutti':() => { F.bandiTutti = true; U.render(); },
+        firma:id => {
+            const b = U.s.bandi.find(x => x.id === id);
+            if (!b) return;
+            U.conferma('Accetta commessa',`Impegno: ${b.q} u. di ${D.prodotti[b.p].nome} al mese per ${b.mesi} mesi. Prima consegna da ${U.date(U.s.mese+1)}.`,() => {
+                U.comando('firma',{id},'Commessa accettata',() => { F.bando = 'attivi'; U.render(); });
+            },'Accetta');
+        },
+        rinuncia:id => U.conferma('Rinuncia al contratto','La cauzione verrà svincolata e sarà addebitata una penale del 16% sulle consegne residue.',() =>
+            U.comando('rinuncia',{id},'Contratto chiuso'),'Rinuncia')
+    });
+
+    Object.assign(U.forms,{
+        build:form => {
+            const tipo = form.get('tipo');
+            const p = n(form,'prodotto');
+            const luogo = n(form,'luogo');
+            const ritmo = n(form,'ritmo') || 75;
+            U.comando('apriSede',{tipo,p,luogo,ritmo,lotto:form.get('lotto')},'Sede operativa a '+D.citta[luogo].nome,() => U.go('sedi'));
+        },
+        'sede-config':(form,el) => cambiaXSede(el.dataset.id,'impostaSede','Configurazione salvata',{
+            ritmo:n(form,'ritmo'),prezzo:n(form,'prezzo'),approvv:form.get('approvv'),consegna:form.get('consegna'),
+            grado:form.get('grado'),obiettivo:n(form,'obiettivo'),exportAuto:n(form,'exportAuto'),riserva:n(form,'riserva'),
+            turni:form.has('turni') ? n(form,'turni') : undefined
+        }),
+        personale:(form,el) => {
+            const id = el.dataset.id;
+            const x = sito(id);
+            if (!x) return;
+            const addetti = n(form,'addetti');
+            const paga = n(form,'salario');
+            const azione = () => cambiaXSede(id,'personale','Organico aggiornato',{addetti,paga});
+            if (addetti < x.personale) U.conferma('Riduci organico','Costo liquidazioni '+M((x.personale-addetti)*D.stipendio(x,U.s)*2)+'.',azione,'Conferma');
+            else azione();
+        },
+        commercio:(form,_,submitter) => {
+            const tipo = submitter?.value === 'vendi' ? 'esporta' : 'importa';
+            U.comando(tipo,{luogo:F.luogo,p:F.prodotto,q:n(form,'q'),pagamento:form.get('pagamento'),grado:form.get('grado')},
+                tipo === 'esporta' ? 'Merce venduta' : 'Acquisto registrato');
+        },
+        domestico:form => U.comando('fornitore',{luogo:F.luogo,p:F.prodotto,id:form.get('fornitore'),q:n(form,'q')},'Fornitura registrata'),
+        trasferimento:form => U.comando('trasferisci',{luogo:F.luogo,p:F.prodotto,dest:n(form,'dest'),q:n(form,'q')},'Spedizione in viaggio'),
+        marketing:form => U.comando('pubblicita',{p:F.prodotto,importo:n(form,'importo')},'Campagna avviata')
+    });
+
+    U.vistaSpedizioni = (c,p) => {
+        const rr = c.transito.filter(x => p === undefined || x.p === p).sort((a,b) => a.arriva-b.arriva);
+        return card('Spedizioni in viaggio',rr.length ? table(['Merce','Da','A','Unità','Arrivo','Nolo'],rr.slice(0,32).map(t => [
+            E(D.prodotti[t.p].nome),E(D.citta[t.a].nome),E(D.citta[t.b].nome),N(D.quantitaLotti(t.lotti)),U.dataGiorno(t.arriva),M(t.costo)
+        ])) : no('Nessuna merce in transito.'));
+    };
+
+    Object.assign(U.changes,{
+        build:(_,el) => preventivoSede(el.form),
+        proiezione:(_,el) => aggiornaProiezione(el.form),
+        'proiezione-cursore':(v,el) => {
+            el.form.elements[el.dataset.campo].value = v;
+            aggiornaProiezione(el.form);
+        },
+        'proiezione-valore':(v,el) => {
+            el.closest('.control-range').querySelector('[type=range]').value = v;
+            aggiornaProiezione(el.form);
+        },
+        'grado-ingrosso':(v,el) => {
+            const m = D.quotazione(U.s,F.luogo,F.prodotto);
+            el.form.querySelector('#grado-prezzo').textContent = M(D.prezzoGrado(m,v))+'/u. · qualità '+D.qualitàImportata(U.s,F.luogo,F.prodotto,v)+'/100';
+        },
+        inventario:x => { F.prodotto = Number(x); U.render(); },
+        'mercato-luogo':x => { F.luogo = Number(x); F.zona = D.citta[F.luogo].zona; U.render(); },
+        'mercato-prodotto':x => { F.prodotto = Number(x); U.render(); },
+        'preventivo-trasporto':(_,el) => {
+            const forma = el.form;
+            const a = Number(forma.elements.dest.value);
+            const q = Math.max(0,Number(forma.elements.q.value));
+            forma.querySelector('#stima-trasporto').textContent = N(D.distanza(U.s,F.luogo,a))+' km · '+M(D.nolo(U.s,F.luogo,a,q,U.own()))+
+                ' di nolo · arrivo '+U.dataGiorno(D.oggi(U.s)+D.giorniRotta(U.s,F.luogo,a,U.own()))+' · spazio libero '+N(D.spazio(U.own(),a))+' u.';
+        }
+    });
+})();

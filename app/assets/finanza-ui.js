@@ -1,0 +1,471 @@
+'use strict';
+
+(() => {
+    const U = UI;
+    const D = DI;
+    const F = U.filters;
+    const {money:M,num:N,pct:P,escape:E,stat,card,table,pill,btn,heading,no,label,option,selectName,inputNum,send} = U;
+    const n = (form,k) => Number(form.get(k));
+    const lookup = id => U.s.societa[id];
+    const serie = (c,k,mesi = 12) => c.storico.slice(-mesi).map(x => x[k]);
+
+    function compSocieta(c,dettagli) {
+        const s = U.s;
+        const b = D.bilancio(c);
+        const ult = U.last(c);
+        const detenuta = D.quota(s,c.id);
+        const gestibile = D.controllo(s,c.id);
+        const ticker = s.borsa[c.id];
+        const strategia = D.archetipo(c.id,s);
+        return `<section class="card">
+            <div class="row between"><h3>${E(c.nome)}</h3>${pill(ticker ? ticker.id : gestibile ? 'Gruppo' : 'Privata',ticker ? 'blue' : '')}</div>
+            <small>${E(D.settori[c.settore])} · ${E(D.citta[c.hq].nome)} · ${N(c.sedi.length)} sedi</small>
+            ${strategia && !gestibile ? `<div>${pill(strategia.nome,'warm')}</div>` : ''}
+            <p>Patrimonio <b>${M(b.patrimonio)}</b> · ultimo utile ${ult ? U.valore(ult.utile) : '—'}</p>
+            <small>Partecipazione ${P(detenuta,2)}${ticker ? ' · Capitalizzazione '+M(ticker.prezzo*ticker.azioni) : ''}
+            ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>
+            ${dettagli && ticker ? U.spark(ticker.storia.slice(-12).map(q => q.prezzo),'Prezzo per azione',M) : ''}
+            <div class="row">${gestibile ? btn('Amministra','gestisci-societa',c.id,'primary') : ''}
+                ${btn('Scheda','societa-dettaglio',c.id)}${ticker ? btn('Quotazione','titolo',c.id) : ''}</div>
+        </section>`;
+    }
+
+    U.views.gruppo = () => {
+        const s = U.s;
+        const gestite = D.controllate(s);
+        const altre = Object.values(s.societa).filter(c => !D.controllo(s,c.id));
+        const portafoglio = Object.entries(s.portafoglio).filter(([,v]) => v.q > 0);
+        const padre = U.parent();
+        const sezione = F.gruppo;
+        const mostra = sezione === 'gruppo' ? gestite : sezione === 'rivali' ? altre : portafoglio.map(([id]) => s.societa[id]);
+        return heading('Assetto proprietario','Società e partecipazioni','Ogni società ha cassa, organico, impianti, contratti e bilancio propri.',
+            btn('Costituisci società','nuova-societa','','primary')+btn('Conferisci ramo','spin-off','', '',!padre.sedi.length)) +
+            `<div class="stats">${stat('Società controllate',N(gestite.length))}${stat('Cassa capogruppo',M(D.cassa(padre)))}
+                ${stat('Liquidità delle controllate',M(D.sum(gestite.filter(c => c !== padre).map(D.cassa))))}
+                ${stat('Partecipazioni quotate',N(portafoglio.length))}</div>
+            <div class="segment">${[['gruppo','Gruppo'],['rivali','Concorrenti'],['possessi','Partecipazioni']].map(([i,nome]) =>
+                btn(nome,'societa-tab',i,i===sezione?'active':'')).join('')}</div>
+            <div class="grid">${mostra.map(c => compSocieta(c,sezione === 'rivali')).join('') || card('',no('Nessuna società in questa sezione.'))}</div>`;
+    };
+
+    function dettaglio(c) {
+        const s = U.s;
+        const b = D.bilancio(c);
+        const controllata = D.controllo(s,c.id);
+        const privata = !!s.private[c.id];
+        const info = D.imprese.find(x => x.id === c.id);
+        const serieUlt = c.storico.slice(-6).reverse();
+        const norma = [0,10,25,40,60];
+        const quota = D.quota(s,c.id);
+        const apri = controllata ? btn('Amministra','gestisci-societa',c.id,'primary') : '';
+        U.apri(c.nome,`
+            <div class="row">${pill(D.settori[c.settore])}${pill(D.citta[c.hq].nome)}${pill('Partecipazione '+P(quota,2),'blue')}</div>
+            <div class="gapped line">
+                <p>${D.archetipo(c.id,s) ? E(D.archetipo(c.id,s).nota)+' ' : info ? E(info.stile)+' ' : ''}${N(c.sedi.length)} sedi · patrimonio ${M(b.patrimonio)} · cassa ${M(b.cassa)} · debito bancario ${M(b.mutui)}.</p>
+                ${serieUlt.length ? table(['Mese','Ricavi','Risultato','Patrimonio'],serieUlt.map(m => [U.date(m.mese),M(m.ricavi),U.valore(m.utile),M(m.patrimonio)])) : ''}
+            </div>
+            ${controllata ? `<form class="grid-form line" data-form="politica" data-id="${E(c.id)}">
+                ${c.id !== D.CAPOGRUPPO ? label('Dividendo trimestrale',selectName('dividendo',norma.map(v => option(v,v+'% degli utili',c.politicaDividendi)).join(''))) : ''}
+                ${label('Vendi scorte a imprese',selectName('b2b',option(0,'Offerta chiusa',c.offertaB2B || 0)+[.9,1,1.08].map(v => option(v,P(v)+' del prezzo grossista',c.offertaB2B)).join('')))}
+                <div class="row">${send('Salva politica')}</div>
+            </form>` : ''}
+            ${privata ? `<div class="gapped line">
+                <h3>Capitale e mercato</h3>
+                <form class="row controls" data-form="capitale" data-id="${E(c.id)}">${label('Versamento dalla capogruppo (€)',inputNum('importo',5000,1000,D.cassa(U.parent())))}
+                    ${send('Aumenta capitale',D.cassa(U.parent()) < 1000)}</form>
+                <form class="row controls" data-form="ipo" data-id="${E(c.id)}">${label('Azioni di nuova emissione',selectName('percentuale',[15,25,35].map(v =>
+                    option(v,v+'% del capitale dopo il collocamento',25)).join('')))}${send('Proponi quotazione')}
+                    <small>La società incassa il capitale raccolto. La capogruppo conserva la maggioranza ma la sua quota si diluisce.</small>
+                </form></div>` : ''}
+            ${controllata && s.borsa[c.id] ? `<div class="gapped line">
+                <h3>Capitale quotato</h3>
+                <form class="row controls" data-form="emetti" data-id="${E(c.id)}">
+                ${label('Nuove azioni su capitale attuale',selectName('percentuale',[10,20,30].map(v => option(v,v+'%',10)).join('')))}${send('Emetti azioni')}</form>
+                <form class="row controls" data-form="buyback" data-id="${E(c.id)}">
+                ${label('Numero azioni da ritirare',inputNum('q',Math.max(1,Math.min(100,D.limiteBuyback(s,c))),1,Math.max(1,D.limiteBuyback(s,c))))}
+                ${send('Riacquista',!D.limiteBuyback(s,c))}</form>
+                <small>${N(s.borsa[c.id].proprie || 0)} azioni proprie. Il riacquisto usa la cassa dell’emittente.</small>
+            </div>` : ''}
+            <div class="row line">${apri}${s.borsa[c.id] ? btn('Vedi azioni','titolo',c.id) : ''}
+                ${c.id !== D.CAPOGRUPPO && quota >= 1 ? btn('Incorpora','incorpora',c.id,'danger') : ''}</div>`);
+    }
+
+    function costituisci() {
+        U.apri('Costituisci società',`
+            <p>Il capitale iniziale viene versato dalla capogruppo. Cassa disponibile ${M(D.cassa(U.parent()))}.</p>
+            <form class="grid-form" data-form="nuova-societa">
+                ${label('Ragione sociale','<input name="nome" type="text" minlength="3" maxlength="37" placeholder="Es. Officine del Distretto" required>')}
+                ${label('Settore prevalente',selectName('settore',U.settori('met')))}
+                ${label('Sede legale',selectName('hq',U.luoghi(F.luogo)))}
+                ${label('Capitale sociale (€)',inputNum('capitale',15000,10000,D.cassa(U.parent())))}
+                <div class="row">${send('Costituisci',D.cassa(U.parent()) < 10000)}</div>
+            </form>`);
+    }
+
+    function vistaTitolo(t) {
+        const s = U.s;
+        const c = s.societa[t.id];
+        const p = D.posizioni(s,t.id);
+        const q = D.quotazioneTitolo(s,t.id);
+        const y = t.apertura ? (t.prezzo-t.apertura)/t.apertura : 0;
+        return `<div class="grid">
+            ${card(t.id+' · '+c.nome,`<div class="row">${pill('Ultimo '+M(t.prezzo))}${pill('Variazione '+P(y),y < 0 ? 'red' : '')}
+                ${pill('Denaro '+M(q.denaro)+' · lettera '+M(q.lettera),'blue')}</div>
+                ${U.spark(t.storia.slice(-20).map(x => x.prezzo),'Prezzo per azione',M)}
+                <div class="row">${pill(N(q.comprabili)+' acquistabili')}${pill(N(q.vendibili)+' vendibili')}${pill('Volume ultimo mese '+N(t.volumi))}</div>`)}
+            ${card('Posizione della capogruppo',`<p>${N(p.q)} azioni su ${N(D.azioniVotanti(t))} con diritto di voto · <b>${P(D.quota(s,c.id),2)}</b> del capitale.</p>
+                <p>Valore di mercato ${M(p.q*t.prezzo)} · costo ${M(p.costo)} · differenza ${U.valore(p.q*t.prezzo-p.costo)}.</p>
+                <small>Liquidità capogruppo ${M(D.cassa(U.parent()))} · flottante ${N(D.flottante(s,t.id))} azioni · ${N(t.proprie || 0)} azioni proprie.</small>
+                <div>${btn('Scheda societaria','societa-dettaglio',c.id)}</div>`)}
+        </div>
+        <div class="grid">
+            ${card('Ordine al mercato',`<form class="grid-form" data-form="scambia" data-id="${E(t.id)}">
+                ${label('Quantità di azioni',inputNum('q',Math.max(1,Math.min(100,q.comprabili || q.vendibili)),1,t.azioni))}
+                <div class="row">
+                    <button type="submit" class="primary" value="compra"${!q.comprabili ? ' disabled' : ''}>Compra al meglio</button>
+                    <button type="submit" value="vendi"${!q.vendibili ? ' disabled' : ''}>Vendi al meglio</button>
+                </div>
+                <small>Il volume del mese può limitare l’esecuzione. Commissione 0,25%, minimo 6 €.</small>
+            </form>`)}
+            ${card('Ordine con prezzo limite',`<form class="grid-form" data-form="ordine" data-id="${E(t.id)}">
+                ${label('Operazione',selectName('lato',option('compra','Acquisto','compra')+option('vendi','Vendita','compra')))}
+                ${label('Quantità',inputNum('q',100,1,t.azioni))}
+                ${label('Prezzo limite (€)',inputNum('limite',t.prezzo,1,500000))}
+                ${label('Durata',selectName('mesi',[1,3,6].map(v => option(v,v+' '+U.plural(v,'mese','mesi'),1)).join('')))}
+                <div class="row">${send('Inserisci ordine')}</div>
+            </form>`)}
+        </div>`;
+    }
+
+    U.views.borsa = () => {
+        const s = U.s;
+        const t = s.borsa[F.book] || Object.values(s.borsa)[0];
+        const view = F.azioni;
+        const listino = Object.values(s.borsa);
+        const p = Object.entries(s.portafoglio).filter(([,v]) => v.q > 0);
+        const valore = D.sum(p.map(([id,q]) => q.q*s.borsa[id].prezzo));
+        const ordini = s.ordini;
+        const totale = D.saldo(U.parent(),'titoli');
+        const tabs = [['trading','Negoziazione'],['listino','Listino azionario'],['portafoglio','Portafoglio'],['ordini','Ordini aperti']];
+        const tutte = listino.map(q => {
+            const a = s.societa[q.id];
+            return [btn(q.id+' · '+a.nome,'titolo',q.id,'text-button'),M(q.prezzo),P((q.prezzo-q.apertura)/q.apertura),
+                M(q.prezzo*q.azioni),M(D.bilancio(a).patrimonio),P(D.quota(s,a.id),2)];
+        });
+        return heading('Mercato dei capitali','Borsa industriale','Azioni, ordini condizionati, dividendi e controllo societario.') +
+            `<div class="stats">${stat('Società quotate',N(listino.length))}${stat('Valore portafoglio',M(valore))}
+                ${stat('Valore a bilancio',M(totale))}${stat('Ordini aperti',N(ordini.length))}</div>
+            <div class="segment">${tabs.map(([i,x]) => btn(x,'borsa-tab',i,view===i?'active':'')).join('')}</div>
+            ${view === 'listino' ? card('Listino azionario',table(['Emittente','Prezzo','Variazione','Capitalizzazione','Patrimonio','Quota detenuta'],tutte)) :
+                view === 'portafoglio' ? card('Posizioni della capogruppo',p.length ? table(['Titolo','Azioni','Quota','Costo','Mercato','Plus/minus latente'],
+                    p.map(([i,z]) => [btn(i,'titolo',i,'text-button'),N(z.q),P(D.quota(s,i),2),M(z.costo),M(z.q*s.borsa[i].prezzo),U.valore(z.q*s.borsa[i].prezzo-z.costo)])) :
+                    no('Acquista un titolo per vedere la posizione.')) :
+                view === 'ordini' ? card('Ordini condizionati',ordini.length ? table(['Titolo','Lato','Residuo','Limite','Scadenza',''],ordini.map(o =>
+                    [btn(o.titolo,'titolo',o.titolo,'text-button'),o.lato==='compra'?'Acquisto':'Vendita',N(o.q),M(o.limite),U.date(o.scade),btn('Revoca','revoca-ordine',o.id)])) :
+                    no('Nessun ordine aperto.')) :
+                card('',`<div class="row controls">${label('Emittente',`<select data-change="seleziona-titolo">${listino.map(q =>
+                    option(q.id,q.id+' · '+s.societa[q.id].nome,t.id)).join('')}</select>`)}</div>`)+vistaTitolo(t)}`;
+    };
+
+    function anteprimaCredito(form) {
+        const s = U.s;
+        const c = U.own();
+        const banca = form.elements.banca.value;
+        const importo = Number(form.elements.importo.value);
+        const mesi = Number(form.elements.mesi.value);
+        const variabile = form.elements.tasso.value === 'variabile';
+        const q = D.preventivoMutuo(s,c,banca,importo,mesi,variabile);
+        const wrapper = form.querySelector('#preventivo-mutuo');
+        wrapper.innerHTML = q.rata ?
+            `<div class="row">${pill('Tasso annuo '+P(q.tasso,2),'blue')}${pill('Rata iniziale '+M(q.rata))}
+            ${pill('Istruttoria '+M(q.commissione))}</div><small>Capacità per questa durata ${M(q.max)} · servizio mensile aggiuntivo fino a ${M(q.maxRata)}.</small>
+            ${q.errore ? `<p class="down">${E(q.errore)}</p>` : ''}` : `<p class="down">${E(q.errore)}</p>`;
+        form.querySelector('button[type=submit]').disabled = Boolean(q.errore);
+    }
+
+    function schedaMutuo(id) {
+        const s = U.s;
+        const c = U.own();
+        const m = c.mutui.find(x => x.id === id);
+        if (!m) return;
+        const t = D.tassoDelMutuo(s,m);
+        const rata = D.rataDelMutuo(s,m);
+        let capitale = m.residuo;
+        const simulata = [];
+        for (let i=0;i<Math.min(m.mesi,12);i++) {
+            const interesse = D.round(capitale*t/12);
+            const quota = i+1 >= m.mesi ? capitale : Math.min(capitale,Math.max(0,rata-interesse));
+            capitale -= quota;
+            simulata.push([U.date(s.mese+i),M(interesse+quota),M(interesse),M(quota),M(capitale)]);
+        }
+        U.apri(D.banca(m.bancaId).nome,`
+            <p>Debito residuo ${M(m.residuo)} · tasso annuo ${P(t,2)} ${m.variabile ? 'variabile' : 'fisso'} · ${m.mesi} mesi residui.</p>
+            ${m.pregresso ? `<p class="down">Capitale scaduto ${M(m.pregresso)}.</p>` : ''}
+            <div class="gapped line"><h3>Piano ai tassi attuali</h3>${table(['Mese','Rata','Interessi','Capitale','Residuo'],simulata)}</div>
+            <form class="row controls line" data-form="rimborso" data-id="${E(id)}">
+                ${label('Capitale da rimborsare (€)',inputNum('importo',Math.max(1,Math.min(m.residuo,D.cassa(c),5000)),1,m.residuo))}
+                ${send('Rimborsa in anticipo',!D.cassa(c))}
+                <small>${m.variabile ? 'Rimborso anticipato senza penale.' : 'Commissione di rimborso anticipato dello 0,8%.'}</small>
+            </form>`);
+    }
+
+    function prestiti(c,b) {
+        const s = U.s;
+        const banche = D.banche.map(x => option(x.id,x.nome,b.id)).join('');
+        const esistente = c.mutui.map(m => [btn(D.banca(m.bancaId).nome,'mutuo',m.id,'text-button'),
+            M(m.residuo),P(D.tassoDelMutuo(s,m),2)+(m.variabile?' var.':' fisso'),M(D.rataDelMutuo(s,m)),N(m.mesi),M(m.pregresso)]);
+        const q = D.preventivoMutuo(s,c,b.id,10000,b.mesi[0],false);
+        return `<div class="grid">
+            ${card('Preventivo di credito',`<form class="grid-form" data-form="mutuo">
+                ${label('Banca',`<select name="banca" data-change="banca-preventivo">${banche}</select>`)}
+                ${label('Importo (€)',`<input type="number" name="importo" value="10000" min="1000" max="2000000" required inputmode="numeric" data-input="preventivo">`)}
+                ${label('Durata',`<select name="mesi" data-change="preventivo">${b.mesi.map(m => option(m,m+' mesi',b.mesi[0])).join('')}</select>`)}
+                ${label('Tasso',`<select name="tasso" data-change="preventivo">${option('fisso','Fisso','fisso')}${option('variabile','Variabile','fisso')}</select>`)}
+                <div id="preventivo-mutuo" class="full gapped" aria-live="polite"><div class="row">${pill('Tasso annuo '+P(q.tasso,2),'blue')}
+                ${pill('Rata iniziale '+M(q.rata))}${pill('Istruttoria '+M(q.commissione))}</div>
+                <small>Capacità per questa durata ${M(q.max)} · servizio mensile aggiuntivo fino a ${M(q.maxRata)}.</small>
+                ${q.errore ? `<p class="down">${E(q.errore)}</p>` : ''}</div><div class="row">${send('Accetta finanziamento',!!q.errore)}</div>
+            </form>`)}
+            ${card('Istituti di credito',D.banche.map(x => `<div class="line"><b>${E(x.nome)}</b><p>${E(x.profilo)}</p>
+                <small>${x.mesi.join(' / ')} mesi · differenziale base ${P(x.spread,2)}</small></div>`).join(''))}
+        </div>
+        ${card('Finanziamenti attivi',esistente.length ? table(['Banca','Residuo','Tasso','Rata','Mesi','Insoluto'],esistente) :
+            no('Nessun finanziamento attivo.'))}`;
+    }
+
+    function depositi(c,b) {
+        const s = U.s;
+        const rr = c.depositiBanca.map(m => [E(D.banca(m.bancaId).nome),M(m.importo),P(m.tasso,2),U.date(m.scade),
+            M(D.round(m.importo*m.tasso*m.mesi/12)),btn('Svincola','svincola',m.id)]);
+        return `<div class="grid">
+            ${card('Apri deposito vincolato',`<form class="grid-form" data-form="deposito">
+                ${label('Banca',selectName('banca',D.banche.map(x => option(x.id,x.nome+' · '+P(Math.max(.004,s.macro.tasso*.60+x.deposito),2),b.id)).join('')))}
+                ${label('Importo (€)',inputNum('importo',5000,1000,D.cassa(c)))}
+                ${label('Durata',selectName('mesi',[3,6,12].map(m => option(m,m+' mesi',6)).join('')))}
+                <div class="row">${send('Vincola liquidità',D.cassa(c)<1000)}</div>
+            </form>`)}
+            ${card('Condizioni',`<p>Gli interessi si incassano alla scadenza. La durata di 12 mesi aggiunge 0,4 punti al tasso annuo.</p>
+                <p>Lo svincolo anticipato azzera gli interessi e costa l’1,2% del capitale, con un minimo di 20 €.</p>`)}
+        </div>
+        ${card('Depositi attivi',rr.length ? table(['Banca','Capitale','Tasso','Scadenza','Interessi',''],rr) : no('Nessun deposito vincolato.'))}`;
+    }
+
+    function vistaFido(c,b) {
+        const s = U.s;
+        const f = c.fido;
+        const q = D.preventivoFido(s,c,b.id);
+        return `<div class="grid">
+            ${f ? card('Linea attiva · '+D.banca(f.bancaId).nome,`
+                <div class="row">${pill('Accordato '+M(f.limite))}${pill('Utilizzato '+M(f.debito))}
+                    ${pill('Tasso '+P(D.tassoFido(s,f),2),'blue')}</div>
+                <p>Scadenza ${U.date(f.scade)}. Disponibile ${M(f.limite-f.debito)}.</p>
+                <form class="grid-form" data-form="usa-fido">
+                    ${label('Importo (€)',inputNum('importo',1000,1,Math.max(1,f.debito,f.limite-f.debito)))}
+                    <div class="row"><button type="submit" class="primary" value="prelievo"${f.limite===f.debito?' disabled':''}>Utilizza</button>
+                    <button type="submit" value="rientro"${!f.debito?' disabled':''}>Rimborsa</button></div>
+                </form>`) : card('Apri linea di credito',`<form class="grid-form" data-form="apri-fido">
+                    ${label('Banca',`<select name="banca" data-change="banca-fido">${D.banche.map(x => option(x.id,x.nome,b.id)).join('')}</select>`)}
+                    ${label('Fido richiesto (€)',inputNum('limite',Math.max(1000,Math.min(10000,q.massimo)),1000,Math.max(1000,q.massimo)))}
+                    ${label('Scadenza',selectName('mesi',option(6,'6 mesi',6)+option(12,'12 mesi',6)))}
+                    <p class="form-help">Massimo ${M(q.massimo)} · tasso annuo iniziale ${P(q.tasso,2)}.
+                        ${q.errore ? E(q.errore) : 'Commissione apertura 0,4%, minimo 35 €.'}</p>
+                    <div class="row">${send('Apri fido',!!q.errore)}</div></form>`)}
+            ${card('Come funziona',`<p>Il credito rimane disponibile fino a scadenza e paghi interesse sulla parte utilizzata.
+                Il costo annuo della quota libera è 0,4%. Gli utilizzi entrano nel debito, i rientri riducono la cassa.</p>
+                <p>Alla scadenza la banca richiede il saldo. L’eventuale quota scoperta passa tra gli arretrati.</p>`)}
+        </div>`;
+    }
+
+    U.views.banche = () => {
+        const s = U.s;
+        const c = U.own();
+        const b = D.banca(F.banca) || D.banche[0];
+        const r = D.merito(c);
+        return heading('Tesoreria','Banche e credito','Confronta rate, cassa e garanzie. Il rating dipende dai risultati e dagli insoluti della società operativa.') +
+            `<div class="stats">${stat('Rating interno',r.descrizione)}${stat('Tasso di riferimento',P(s.macro.tasso,2))}
+                ${stat('Debito bancario',M(D.bilancio(c).mutui))}${stat('Depositi vincolati',M(D.saldo(c,'deposito')))}</div>
+            <div class="segment">${btn('Credito','banca-tab','credito',F.finanza==='credito'?'active':'')}
+            ${btn('Depositi','banca-tab','depositi',F.finanza==='depositi'?'active':'')}
+            ${btn('Linea di credito','banca-tab','fido',F.finanza==='fido'?'active':'')}</div>
+            ${F.finanza === 'depositi' ? depositi(c,b) : F.finanza === 'fido' ? vistaFido(c,b) : prestiti(c,b)}`;
+    };
+
+    function contoEconomico(r) {
+        const righe = Object.entries(r.contoEconomico).filter(([k,v]) => v || ['vendite','merci','stipendi','imposte'].includes(k))
+            .map(([k,v]) => [E(D.conti[k][0]),U.valore(-v)]);
+        return `<div class="grid">
+            ${card('Conto economico',table(['Voce','Importo'],righe))}
+            ${card('Risultati intermedi',table(['Misura','Importo'],[
+                ['Ricavi e altri proventi',M(r.ricavi)],['Costi operativi',M(-r.costi)],['EBITDA',U.valore(r.ebitda)],
+                ['Risultato operativo',U.valore(r.ebit)],['Utile prima delle imposte',U.valore(r.imponibile)],['Risultato netto',U.valore(r.utile)]
+            ]))}
+        </div>`;
+    }
+
+    function statoPatrimoniale(c,r) {
+        const saldi = r ? r.posizioni : c.conti;
+        const b = r || D.bilancio(c);
+        const riga = (classe,segno) => Object.entries(D.conti).filter(([k,v]) => v[1] === classe && saldi[k])
+            .map(([k,v]) => [E(v[0]),M(segno*saldi[k])]);
+        return `<div class="grid">
+            ${card('Attivo',table(['Voce','Valore'],[...riga('attivo',1),['<b>Totale attivo</b>',M(b.attivo)]]))}
+            ${card('Passività e patrimonio',table(['Voce','Valore'],[...riga('passivo',-1),['<b>Totale passività</b>',M(b.passivo)],
+                ...riga('patrimonio',-1),['Risultato del periodo',M(r ? r.utile : D.risultato(c).utile)],['<b>Patrimonio netto</b>',M(b.patrimonio)]]))}
+        </div>`;
+    }
+
+    function rendiconto(r) {
+        return table(['Flusso','Importo'],[['Cassa iniziale',M(r.cassaInizio)],
+            ...Object.entries(D.sezioniFlusso).map(([id,nome]) => [E(nome),U.valore(r.flussi[id])]),['Cassa finale',M(r.cassa)]]);
+    }
+
+    function scadenziario(c) {
+        const s = U.s;
+        const fatture = c.fatture.slice().sort((a,b) => a.mese-b.mese);
+        return `<div class="grid">
+            ${card('Scadenziario commerciale',fatture.length ? table(['Partita aperta','Tipo','Scadenza','Importo'],
+                fatture.slice(0,50).map(x => [E(x.nome),x.tipo==='attiva'?'Da incassare':'Da pagare',U.date(x.mese),M(x.importo)])) :
+                no('Nessuna fattura aperta.'))}
+            ${card('Tesoreria e impegni',table(['Voce','Valore'],[['Cassa',M(D.cassa(c))],['Crediti commerciali',M(D.crediti(c))],
+                ['Debiti verso fornitori',M(-D.saldo(c,'fornitori'))],['Arretrati',M(-D.saldo(c,'arretrati'))],
+                ['Rata bancaria del mese',M(D.sum(c.mutui.map(x => D.rataDelMutuo(s,x))))],['Cauzioni',M(D.saldo(c,'garanzie'))]]))}
+        </div>`;
+    }
+
+    U.views.bilancio = () => {
+        const c = U.own();
+        const r = c.storico.find(x => x.mese === F.giornale) || U.last(c);
+        const aperto = !F.giornale;
+        const b = D.bilancio(c);
+        const tab = F.report;
+        const tabs = [['sintesi','Sintesi'],['conto','Conto economico'],['stato','Stato patrimoniale'],['scadenze','Scadenziario'],['giornale','Giornale'],['analitica','Centri di costo'],['annuale','Annuale gruppo']];
+        let corpo;
+        if (tab === 'analitica') corpo = U.vistaAnalitica(r);
+        else if (tab === 'annuale') corpo = U.vistaAnnuale();
+        else if (tab === 'stato') corpo = statoPatrimoniale(c,aperto ? null : r);
+        else if (tab === 'scadenze') corpo = scadenziario(c);
+        else if (tab === 'conto') corpo = r ? contoEconomico(r) : card('',no('Chiudi il primo mese per il consuntivo.'));
+        else if (tab === 'giornale') {
+            const righe = aperto ? c.righe : r?.giornale || [];
+            corpo = card('Registrazioni in partita doppia',righe.length ?
+                table(['Causale','Conto','Dare','Avere'],righe.slice(-85).reverse().flatMap(v => v.righe.map(([k,q],i) =>
+                    [i ? '' : E(v.descrizione),E(D.conti[k][0]),q>0 ? M(q) : '—',q<0 ? M(-q) : '—']))) : no('Nessuna registrazione disponibile.'));
+        } else {
+            const storia = c.storico.slice(-16).reverse();
+            corpo = `<div class="grid">
+                ${card('Andamento operativo',U.spark(serie(c,'ricavi',16),'Ricavi',M)+U.spark(serie(c,'utile',16),'Utile',M))}
+                ${card(r ? 'Rendiconto · '+U.date(r.mese) : 'Rendiconto',r ? rendiconto(r) : no('Disponibile dalla prima chiusura.'))}
+            </div>
+            ${card('Storico mensile',storia.length ? table(['Mese','Ricavi','EBITDA','Utile','Cassa','Patrimonio'],storia.map(x =>
+                [U.date(x.mese),M(x.ricavi),U.valore(x.ebitda),U.valore(x.utile),M(x.cassa),M(x.patrimonio)])) : no('Nessuna chiusura registrata.'))}
+            ${c.archivioV2?.length ? card('Consuntivi importati',table(['Mese','Ricavi','Utile','Patrimonio'],c.archivioV2.slice().reverse().map(x =>
+                [U.date(x.mese),M(x.ricavi),U.valore(x.utile),M(x.patrimonio)]))) : ''}`;
+        }
+        const selezione = `<div class="row controls">${label('Periodo del bilancio',
+            `<select data-change="periodo-bilancio">${option(0,'In corso / ultimo consuntivo',F.giornale)}${c.storico.slice().reverse().map(m =>
+                option(m.mese,U.date(m.mese),F.giornale)).join('')}</select>`)}</div>`;
+        return heading('Controllo di gestione','Bilancio di esercizio','Conto economico, scadenze, flussi di cassa e registrazioni della società operativa.') +
+            `<div class="stats">${stat('Patrimonio netto corrente',M(b.patrimonio))}${stat('Rimanenze',M(b.scorte))}
+                ${stat('Crediti commerciali',M(b.crediti))}${stat('Utile ultimo mese',r ? M(r.utile) : '—')}</div>
+            <div class="segment">${tabs.map(([id,x]) => btn(x,'report-tab',id,tab===id?'active':'')).join('')}</div>
+            ${tab === 'annuale' ? '' : selezione}${corpo}`;
+    };
+
+    function spinOff() {
+        const parent = U.parent();
+        if (U.own().id !== D.CAPOGRUPPO) U.societa(D.CAPOGRUPPO);
+        U.apri('Conferisci ramo',`<p>La nuova controllata riceve una sede, il personale e le scorte locali del prodotto. I contratti della capogruppo restano attivi.</p>
+            <form class="grid-form" data-form="spin-off">
+                ${label('Sede',selectName('sede',parent.sedi.map(x => option(x.id,D.TIPI[x.tipo]+' · '+D.citta[x.luogo].nome+
+                    (x.tipo === 'deposito' ? '' : ' · '+D.prodotti[x.p].nome),parent.sedi[0]?.id)).join('')))}
+                ${label('Ragione sociale','<input name="nome" type="text" minlength="3" maxlength="37" required>')}
+                ${label('Cassa conferita (€)',inputNum('importo',10000,10000,Math.max(10000,D.cassa(parent))))}
+                <div class="row">${send('Conferisci',D.cassa(parent) < 10000 || !parent.sedi.length)}</div>
+            </form>`);
+    }
+
+    Object.assign(U.actions,{
+        'spin-off':spinOff,
+        incorpora:id => {
+            const c = lookup(id);
+            if (!c) return;
+            U.conferma('Incorpora '+c.nome,'La società confluirà nella capogruppo insieme a sedi, scorte, cassa, crediti e debiti.',() =>
+                U.comando('incorpora',{id},'Incorporazione completata',U.chiudi),'Incorpora');
+        },
+        'societa-tab':id => { F.gruppo = id; U.render(); },
+        'societa-dettaglio':id => { const c = lookup(id); if (c) dettaglio(c); },
+        'gestisci-societa':id => { U.chiudi(); F.giornale = 0; U.societa(id); U.go('quadro'); },
+        'nuova-societa':costituisci,
+        titolo:id => { F.book = id; F.azioni = 'trading'; U.go('borsa'); },
+        'borsa-tab':id => { F.azioni = id; U.render(); },
+        'revoca-ordine':id => U.comando('revocaOrdine',{id},'Ordine revocato'),
+        'banca-tab':id => { F.finanza = id; U.render(); },
+        mutuo:schedaMutuo,
+        svincola:id => U.conferma('Svincola deposito','Il capitale sarà riaccreditato al netto della commissione; gli interessi maturandi saranno annullati.',
+            () => U.comando('svincola',{id},'Deposito svincolato'),'Svincola'),
+        'report-tab':id => { F.report = id; U.render(); }
+    });
+
+    Object.assign(U.forms,{
+        'nuova-societa':forma => U.comando('nuovaSocieta',{nome:forma.get('nome'),settore:forma.get('settore'),
+            hq:n(forma,'hq'),importo:n(forma,'capitale')},'Società costituita. Puoi selezionarla in alto.',() => {
+                U.chiudi();
+                F.gruppo = 'gruppo';
+                U.render();
+            }),
+        politica:(forma,el) => U.comando('politica',{id:el.dataset.id,dividendo:n(forma,'dividendo'),offerta:n(forma,'b2b')},
+            'Politica commerciale e societaria aggiornata',U.chiudi),
+        capitale:(forma,el) => U.comando('capitale',{id:el.dataset.id,importo:n(forma,'importo')},'Capitale versato',U.chiudi),
+        ipo:(forma,el) => {
+            const id = el.dataset.id;
+            const percentuale = n(forma,'percentuale');
+            U.conferma('Quotazione in borsa','Le azioni di nuova emissione rappresenteranno circa il '+percentuale+'% dopo il collocamento.',() =>
+                U.comando('ipo',{id,percentuale},'Collocamento completato',() => U.actions.titolo(id)),'Quota società');
+        },
+        scambia:(forma,el,submitter) => U.comando('scambia',{id:el.dataset.id,lato:submitter?.value || 'compra',q:n(forma,'q')},
+            r => N(r.q)+' azioni eseguite a '+M(r.prezzo)+' · commissione '+M(r.costo)),
+        ordine:(forma,el) => U.comando('ordine',{id:el.dataset.id,lato:forma.get('lato'),q:n(forma,'q'),limite:n(forma,'limite'),mesi:n(forma,'mesi')},
+            'Ordine inserito per la prossima chiusura'),
+        mutuo:forma => {
+            const banca = forma.get('banca');
+            const importo = n(forma,'importo');
+            const mesi = n(forma,'mesi');
+            const variabile = forma.get('tasso') === 'variabile';
+            const q = D.preventivoMutuo(U.s,U.own(),banca,importo,mesi,variabile);
+            if (q.errore) return U.toast(q.errore,true);
+            U.conferma('Accetta finanziamento',M(importo)+' per '+mesi+' mesi · rata iniziale '+M(q.rata)+' · istruttoria '+M(q.commissione)+'.',() =>
+                U.comando('mutuo',{banca,importo,mesi,variabile},'Finanziamento erogato'),'Accetta');
+        },
+        rimborso:(forma,el) => U.comando('rimborso',{id:el.dataset.id,importo:n(forma,'importo')},'Capitale rimborsato',U.chiudi),
+        deposito:forma => U.comando('deposito',{banca:forma.get('banca'),importo:n(forma,'importo'),mesi:n(forma,'mesi')},'Deposito aperto'),
+        'apri-fido':forma => U.comando('aperturaFido',{banca:forma.get('banca'),limite:n(forma,'limite'),mesi:n(forma,'mesi')},'Linea di credito aperta'),
+        'usa-fido':(forma,el,pulsante) => U.comando('muoviFido',{importo:n(forma,'importo'),prelievo:pulsante?.value === 'prelievo'},'Linea di credito aggiornata'),
+        'spin-off':forma => U.conferma('Conferma il conferimento','Sede e attività selezionate passano alla nuova controllata.',() =>
+            U.comando('conferimento',{id:forma.get('sede'),nome:forma.get('nome'),importo:n(forma,'importo')},'Ramo conferito',U.chiudi),'Conferisci'),
+        emetti:(forma,el) => {
+            const id = el.dataset.id;
+            const percentuale = n(forma,'percentuale');
+            const q = D.preventivoEmissione(U.s,lookup(id),percentuale);
+            if (q.errore) return U.toast(q.errore,true);
+            const nota = q.quota <= .5 ? ' Dopo il collocamento perdi il controllo.' : '';
+            U.conferma('Emetti azioni',N(q.nuove)+' azioni per '+M(q.valore-q.costo)+' netti. Quota residua '+P(q.quota,2)+'.'+nota,() =>
+                U.comando('emetti',{id,percentuale},'Emissione completata',U.chiudi),'Emetti');
+        },
+        buyback:(forma,el) => U.comando('azioniProprie',{id:el.dataset.id,q:n(forma,'q')},'Riacquisto completato',U.chiudi)
+    });
+
+    Object.assign(U.changes,{
+        'banca-fido':v => { F.banca = v; U.render(); },
+        'seleziona-titolo':v => { F.book = v; U.render(); },
+        'banca-preventivo':(v,el) => {
+            F.banca = v;
+            const b = D.banca(v);
+            const scelta = el.form.elements.mesi;
+            const vecchio = Number(scelta.value);
+            scelta.innerHTML = b.mesi.map(m => option(m,m+' mesi',b.mesi.includes(vecchio) ? vecchio : b.mesi[0])).join('');
+            anteprimaCredito(el.form);
+        },
+        preventivo:(_,el) => anteprimaCredito(el.form),
+        'periodo-bilancio':v => { F.giornale = Number(v); U.render(); }
+    });
+})();

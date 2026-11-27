@@ -1,0 +1,194 @@
+'use strict';
+
+(() => {
+    const {citta,prodotti,round,sum,clamp,cassa,saldo,registra,oggi,giorniRotta} = DI;
+    const chiave = (luogo,p) => luogo+':'+p;
+    const COSTI_LOTTO = ['materie','lavorazione','nolo'];
+    const lotto = (c,luogo,p) => c.magazzini[chiave(luogo,p)] || [];
+    const quantitaLotti = arr => sum(arr.map(x => x.q));
+    const valoreLotti = arr => sum(arr.map(x => x.costo));
+    const scorta = (c,luogo,p) => quantitaLotti(lotto(c,luogo,p));
+    const valoreScorta = (c,luogo,p) => valoreLotti(lotto(c,luogo,p));
+    const scortaTotale = (c,p) => sum(citta.map((_,i) => scorta(c,i,p)));
+    const movimento = (c,luogo,p) => (c.transito || []).filter(x => x.b === luogo && (p === undefined || x.p === p));
+    const inArrivo = (c,luogo,p) => sum(movimento(c,luogo,p).map(x => quantitaLotti(x.lotti)));
+    const pesoStoccato = (c,luogo) => sum(Object.entries(c.magazzini)
+        .filter(([k]) => k.startsWith(luogo+':')).map(([,r]) => quantitaLotti(r)));
+    const depositi = (c,luogo) => c.sedi.filter(x => x.tipo === 'deposito' && x.luogo === luogo && x.aperta);
+    const spazioTotale = (c,luogo) => 950+sum(depositi(c,luogo).map(d => round(520*d.livello*(d.fattoreLotto || 1))));
+    const spazio = (c,luogo) => Math.max(0,spazioTotale(c,luogo)-pesoStoccato(c,luogo)-inArrivo(c,luogo));
+    const valoreInViaggio = c => sum((c.transito || []).map(x => valoreLotti(x.lotti)));
+    const tronc2 = x => round(x*100)/100;
+
+    function datiLotti(arr) {
+        const q = quantitaLotti(arr);
+        const costo = valoreLotti(arr);
+        const qualità = q ? sum(arr.map(x => x.q*x.qualita))/q : 0;
+        const componenti = Object.fromEntries(COSTI_LOTTO.map(k => [k,sum(arr.map(x => x.componenti[k]))]));
+        return {q,costo,qualita:qualità,unitario:q ? costo/q : 0,componenti,rettifica:sum(arr.map(l => l.rettifica || 0))};
+    }
+
+    function qualitàLocale(c,luogo,p) {
+        return datiLotti(lotto(c,luogo,p)).qualita;
+    }
+
+    function scadenza(s,c,luogo,p) {
+        const mesi = prodotti[p].scadenza;
+        return mesi ? oggi(s)+30*(mesi+Number(depositi(c,luogo).some(x => x.personale > 0))) : 0;
+    }
+
+    function creaLotto(s,c,luogo,p,q,costo,qualita,componenti) {
+        return {q,costo,qualita:clamp(tronc2(qualita),0,100),creato:oggi(s),fino:scadenza(s,c,luogo,p),
+            componenti:componenti || {materie:costo,lavorazione:0,nolo:0}};
+    }
+
+    function aggiungi(c,luogo,p,righe) {
+        const k = chiave(luogo,p);
+        const lotti = c.magazzini[k] ||= [];
+        for (const r of righe) {
+            if (r.q <= 0) continue;
+            const carico = lotti.find(l => l.fino === r.fino && Math.floor(l.creato/5) === Math.floor(r.creato/5) &&
+                Math.floor(l.qualita/10) === Math.floor(r.qualita/10));
+            if (carico) {
+                carico.qualita = tronc2((carico.qualita*carico.q+r.qualita*r.q)/(carico.q+r.q));
+                carico.q += r.q;
+                carico.costo += r.costo;
+                carico.rettifica = (carico.rettifica || 0)+(r.rettifica || 0);
+                for (const k of COSTI_LOTTO) carico.componenti[k] += r.componenti[k];
+            } else lotti.push({...r,componenti:{...r.componenti}});
+        }
+        lotti.sort((a,b) => ((a.fino || Infinity)-(b.fino || Infinity)) || a.creato-b.creato);
+    }
+
+    function preleva(c,luogo,p,q) {
+        const k = chiave(luogo,p);
+        const lotti = c.magazzini[k] || [];
+        if (q > quantitaLotti(lotti)) throw Error('Scorte insufficienti durante il prelievo');
+        const uscita = [];
+        let restante = q;
+        while (restante > 0) {
+            const l = lotti[0];
+            const n = Math.min(l.q,restante);
+            const componenti = {};
+            for (const k of COSTI_LOTTO) {
+                const quota = n === l.q ? l.componenti[k] : round(l.componenti[k]*n/l.q);
+                componenti[k] = quota;
+                l.componenti[k] -= quota;
+            }
+            const costo = sum(Object.values(componenti));
+            const rettifica = n === l.q ? l.rettifica || 0 : round((l.rettifica || 0)*n/l.q);
+            uscita.push({...l,q:n,costo,componenti,rettifica});
+            l.rettifica = (l.rettifica || 0)-rettifica;
+            l.q -= n;
+            l.costo -= costo;
+            if (!l.q) lotti.shift();
+            restante -= n;
+        }
+        if (!lotti.length) delete c.magazzini[k];
+        return uscita;
+    }
+
+    function rimuoviScaduti(s,c,lotti) {
+        const t = oggi(s);
+        const scaduti = lotti.filter(l => l.fino && l.fino <= t);
+        const calo = valoreLotti(scaduti);
+        registra(c,'Svalutazione lotti scaduti',[['cali',calo],['scorte',-calo]]);
+        return lotti.filter(l => !l.fino || l.fino > t);
+    }
+
+    function deperimento(s,c) {
+        for (const [k,arr] of Object.entries(c.magazzini)) {
+            const validi = rimuoviScaduti(s,c,arr);
+            if (validi.length) c.magazzini[k] = validi;
+            else delete c.magazzini[k];
+        }
+    }
+
+    function efficienzaHub(c,a,b) {
+        return c?.sedi.some(x => x.tipo === 'deposito' && x.zonaLotto==='logistica' && x.aperta && x.personale && (x.luogo === a || x.luogo === b)) ? 1.22 : 1;
+    }
+
+    const noloUnitario = (s,a,b,c) => DI.distanza(s,a,b)*.038*s.macro.energia/efficienzaHub(c,a,b);
+    const nolo = (s,a,b,q,c) => round(noloUnitario(s,a,b,c)*q);
+    const capacitàCorriere = (s,a,b) => round(220*Math.min(DI.profilo(s,a).infrastruttura,DI.profilo(s,b).infrastruttura));
+    function residuoCorriere(s,a,b) {
+        if (a === b) return Infinity;
+        const k = a+':'+b;
+        return Math.max(0,capacitàCorriere(s,a,b)-(s.carichi[k] || 0));
+    }
+
+    function spedizione(s,c,p,a,b,lotti,costo) {
+        if (a === b) return aggiungi(c,b,p,lotti);
+        const q = quantitaLotti(lotti);
+        const k = a+':'+b;
+        s.carichi[k] = (s.carichi[k] || 0)+q;
+        lotti[0].componenti.nolo += costo;
+        lotti[0].costo += costo;
+        const partita = {id:DI.nuovaVoce(s,'sped'),p,a,b,parte:oggi(s),arriva:oggi(s)+giorniRotta(s,a,b,c),lotti,costo};
+        c.transito.push(partita);
+        const flusso = c.id+':'+a+':'+b+':'+p;
+        const r = s.flussi[flusso] ||= {id:c.id,p,a,b,q:0,costo:0};
+        r.q += q;
+        r.costo += costo;
+    }
+
+    function trasferisci(s,c,p,a,b,q) {
+        if (!Number.isSafeInteger(q) || q < 1 || a === b || !citta[a] || !citta[b] || !prodotti[p] ||
+            q > scorta(c,a,p) || q > spazio(c,b)) return 'Controlla quantità, spazio e destinazione.';
+        if (q > residuoCorriere(s,a,b)) return 'Capacità della tratta esaurita oggi. Riduci il carico o avanza un giorno.';
+        const costo = nolo(s,a,b,q,c);
+        if (costo > cassa(c)) return 'Cassa insufficiente per la spedizione.';
+        const lotti = preleva(c,a,p,q);
+        registra(c,'Nolo tra depositi',[['scorte',costo],['cassa',-costo]],'operativo');
+        spedizione(s,c,p,a,b,lotti,costo);
+        return '';
+    }
+
+    function prelevaDaRete(s,c,p,luogo,q) {
+        let mancanti = Math.max(0,q-scorta(c,luogo,p)-inArrivo(c,luogo,p));
+        if (!mancanti) return 0;
+        for (const a of DI.connessi(s,luogo)) {
+            if (a === luogo) continue;
+            const unitario = noloUnitario(s,a,luogo,c);
+            const n = Math.min(mancanti,scorta(c,a,p),spazio(c,luogo),residuoCorriere(s,a,luogo),
+                Math.floor((cassa(c)+.499)/unitario));
+            if (n < 1) continue;
+            const saldo = trasferisci(s,c,p,a,luogo,n);
+            if (!saldo) mancanti -= n;
+            if (mancanti <= 0) return 0;
+        }
+        return mancanti;
+    }
+
+    function arrivi(s,c) {
+        const oggiNumero = oggi(s);
+        const future = [];
+        for (const t of c.transito) {
+            if (t.arriva > oggiNumero) {
+                future.push(t);
+                continue;
+            }
+            const lotti = rimuoviScaduti(s,c,t.lotti);
+            if (lotti.length) aggiungi(c,t.b,t.p,lotti);
+        }
+        c.transito = future;
+    }
+
+    function normalizzaLotti(s,c,legacy = false) {
+        c.transito ??= [];
+        const t = oggi(s);
+        for (const [k,lotti] of Object.entries(c.magazzini)) {
+            const p = Number(k.split(':')[1]);
+            for (const l of lotti) {
+                if (legacy) l.fino = l.fino ? Math.max(t,(l.fino-1)*30+1) : 0;
+                l.creato ??= t;
+                l.qualita ??= prodotti[p].risorsa ? 66 : 63;
+                l.componenti ??= {materie:l.costo,lavorazione:0,nolo:0};
+            }
+        }
+    }
+
+    Object.assign(DI,{COSTI_LOTTO,lotto,quantitaLotti,valoreLotti,scorta,valoreScorta,scortaTotale,movimento,inArrivo,
+        pesoStoccato,spazioTotale,spazio,valoreInViaggio,datiLotti,qualitàLocale,efficienzaHub,creaLotto,aggiungi,preleva,
+        deperimento,noloUnitario,nolo,spedizione,residuoCorriere,trasferisci,prelevaDaRete,arrivi,normalizzaLotti});
+})();

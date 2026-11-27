@@ -1,0 +1,534 @@
+'use strict';
+
+(() => {
+    const U = UI;
+    const D = DI;
+    const F = U.filters;
+    const {escape:E,money:M,num:N,pct:P,btn,pill,stat,card,no,heading,table,label,selectName,option} = U;
+
+    function quadroScenario(s) {
+        const config = D.scenario(s);
+        if (!config) return '';
+        const scenario = s.scenario;
+        const profilo = D.capitali[config.profilo];
+        const obiettivo = D.obiettiviScenario[config.obiettivo];
+        const p = scenario.progressi;
+        const esito = scenario.esito;
+        const patrimonio = D.bilancio(U.parent()).patrimonio;
+        const progressi = config.obiettivo === 'patrimonio' ? M(patrimonio)+' di '+M(profilo.obiettivo)+' · termine Anno 15' :
+            config.obiettivo === 'mercato' ? (p?.settore ? D.settori[p.settore]+' · '+P(p.quota)+' · '+N(p.volume)+' u.' : 'Quote da rilevare') :
+            config.obiettivo === 'scalata' ? N(scenario.rivali.filter(x => D.controllo(s,x.id)).length)+' di 2 società sotto controllo' : '';
+        return card(obiettivo.nome,`<div class="row between"><div class="row">${pill(profilo.nome)}
+            ${pill('Seed '+config.seme,'blue')}${esito ? pill((esito.vinta ? 'Raggiunto' : 'Scaduto')+' · '+U.date(esito.mese),esito.vinta ? 'blue' : 'red') : ''}</div>
+            ${btn('Copia seed','copia-seme',config.seme,'text-button')}</div>
+            ${config.obiettivo !== 'libera' ? `<div><small>${E(obiettivo.nota)}</small><div><b>${E(progressi)}</b></div></div>` : ''}`);
+    }
+
+    U.views.quadro = () => {
+        const s = U.s;
+        const c = U.own();
+        const b = D.bilancio(c);
+        const r = U.last(c);
+        const m = s.macro;
+        const evento = D.eventi[m.evento];
+        const ciclo = D.fase(s);
+        const obiettivi = D.obiettivi(s);
+        const statoCredito = D.merito(c);
+        const lavoro = D.sum(c.sedi.map(x => x.personale));
+        const attive = c.sedi.filter(x => x.aperta);
+        const gruppo = D.controllate(s);
+        const serie = c.storico.slice(-16);
+        const patrimonio = serie.map(x => x.patrimonio);
+        if (!serie.length || s.aperto || patrimonio.at(-1) !== b.patrimonio) patrimonio.push(b.patrimonio);
+        const avvisi = [
+            D.termina(c) ? 'Patrimonio negativo e insoluti persistenti. Riduci i costi o ricapitalizza la società.' : '',
+            b.scaduti ? `${M(b.scaduti)} di debiti scaduti` : '',
+            c.insoluto ? `${M(c.insoluto)} di capitale bancario insoluto` : '',
+            c.sedi.some(x => x.aperta && x.personale === 0) ? 'Una o più sedi aperte senza addetti' : '',
+            c.sedi.some(x => x.aperta && x.stato < 60) ? 'Controlla l’usura delle sedi' : ''
+        ].filter(Boolean);
+        const stato = `<div class="row">${pill(D.settori[c.settore])}${pill(D.citta[c.hq].nome,'blue')}${pill('Rating '+statoCredito.descrizione,b.scaduti ? 'red' : '')}</div>`;
+        const prossime = c.fatture.filter(f => f.mese <= s.mese+1).sort((a,b) => a.mese-b.mese).slice(0,5);
+        const news = s.novita.slice(0,6);
+        return heading('Direzione',c.nome,'Controlla la cassa, le scadenze e i risultati dell’ultima chiusura.',
+            btn('Apri sede','build','','primary')) +
+            `<div class="stats">
+                ${stat('Sedi operative',N(attive.length),N(c.sedi.length)+' sedi totali')}
+                ${stat('Scorte e merci in viaggio',M(D.saldo(c,'scorte')),'Valore a bilancio')}
+                ${stat('Utile ultimo mese',r ? M(r.utile) : '—',r ? M(r.ricavi)+' di ricavi' : 'Primo mese da chiudere',r ? U.status(r.utile) : '')}
+                ${stat('Debiti bancari',M(b.mutui),N(lavoro)+' '+U.plural(lavoro,'addetto','addetti'))}
+            </div>
+            ${quadroScenario(s)}
+            ${avvisi.length ? card('Scadenze da gestire',`<p>${avvisi.map(E).join(' · ')}</p><div>${btn('Apri bilancio','go','bilancio')}</div>`,'banner-note') : ''}
+            <div class="grid">
+                ${card(ciclo.nome,`<p><b>${E(evento.nome)}</b>. ${E(evento.nota)}</p><div class="row">${pill('Tasso base '+P(m.tasso))}
+                    ${pill('Spesa reale '+P(m.spesa-1)+' sul livello iniziale')}
+                    ${pill('Energia '+P(m.energia-1)+' sul livello iniziale')}${pill('Inflazione annua '+P(m.inflazione))}</div>
+                    ${U.spark(m.storia.slice(-12).map(x => x.tasso),'Tasso base',P)}`,'hero')}
+                ${card('Attività della società',`${stato}<div class="row">${pill(N(attive.filter(x => x.tipo === 'impianto').length)+' linee')}
+                    ${pill(N(attive.filter(x => x.tipo === 'negozio').length)+' negozi')}${pill(N(gruppo.length)+' società amministrate')}</div>
+                    ${U.spark(patrimonio,'Patrimonio netto',M)}`)}
+            </div>
+            <div class="grid">
+                ${card('Incassi e pagamenti in arrivo',prossime.length ? table(['Fattura','Scadenza','Importo'],prossime.map(f =>
+                    [E(f.nome),U.date(f.mese),U.valore(f.tipo === 'attiva' ? f.importo : -f.importo)])) :
+                    no('Le fatture delle commesse e degli acquisti a credito compaiono qui.'))}
+                ${card('Notizie economiche',news.length ? `<ul>${news.map(x => `<li><small>${U.date(x.mese)}</small><br>${E(x.testo)}</li>`).join('')}</ul>` :
+                    no('Le decisioni dei rivali e le notizie del gruppo compaiono dopo la chiusura.'))}
+            </div>
+            ${card('Traguardi',`<div class="row between"><small>${obiettivi.filter(x => x.fatto).length} su ${obiettivi.length} raggiunti</small></div>
+                <div class="grid">${obiettivi.map(x => `<div class="lesson"><b>${x.fatto ? '✓ ' : ''}${E(x.titolo)}</b><br><small>${E(x.testo)}</small></div>`).join('')}</div>`)}`;
+    };
+
+    const visteMappa = {
+        domanda:{nome:'Domanda',colore:'#8adff2',legenda:'Domanda stimata del prodotto e potere d’acquisto locale'},
+        costi:{nome:'Costi',colore:'#edb86d',legenda:'Terreno industriale e salario base mensile'},
+        quote:{nome:'Quote',colore:'#bdabef',legenda:'Quota del primo operatore locale sul volume venduto'},
+        logistica:{nome:'Logistica',colore:'#7be3ad',legenda:'Nolo per spedire 50 unità al nodo più vicino'}
+    };
+    const movimentiMappa = new Map();
+    let gestiMappa = 0;
+    const uid = i => D.comune(U.s,i);
+    const classeSede = (x,allarmi) => !x.aperta ? 'sospesa' : allarmi.has(x.id) ? 'ferma' : 'owned';
+
+    function misureMappa(s,c,i,p,visuale,occupati) {
+        if (visuale === 'costi') {
+            const lotti = (s.mondo?.lotti[i] || []).filter(l => l.zona === 'industriale' && !occupati.has(l.id));
+            const terreno = lotti.length ? Math.min(...lotti.map(l => D.valoreTerreno(s,l))) : 0;
+            const paga = D.round(D.comune(s,i).paga * s.macro.salario);
+            return {intensita:Math.min(1,(terreno+paga*11)/48000),nota:(terreno ? M(terreno)+' · ' : '')+M(paga)+'/m'};
+        }
+        if (visuale === 'quote') {
+            const {operatori,volume} = D.fornita(s,i,p);
+            const primo = operatori.sort((a,b) => b.q-a.q)[0];
+            const quota = primo && volume ? primo.q/volume : 0;
+            return {intensita:quota,nota:primo ? s.societa[primo.id].nome+' · '+P(quota) : 'Dati da rilevare'};
+        }
+        if (visuale === 'logistica') {
+            const b = D.connessi(s,i)[1];
+            const costo = D.nolo(s,i,b,50,c);
+            return {intensita:Math.min(1,costo/200),nota:M(costo)+' · '+D.giorniRotta(s,i,b,c)+' g'};
+        }
+        const profilo = D.profilo(s,i);
+        const domanda = D.quotazione(s,i,p).domanda;
+        return {intensita:Math.min(1,Math.sqrt(domanda/330)*.72),nota:N(domanda)+' u. · '+M(profilo.reddito)};
+    }
+
+    function territorioSvg(zona,strade,flussi,marcatori,indicatori) {
+        const terreni = [
+            'M0 0h100v27L82 33 66 24 52 26 38 19 29 29 10 32 0 26Z',
+            'M0 0h100v36L89 29 76 35 61 23 49 31 28 21 22 32 7 27 0 31Z',
+            'M0 0h100v31L89 23 69 35 54 22 38 20 18 29 0 27Z',
+            'M0 0h100v23L78 27 56 20 28 38 11 34 0 26Z'
+        ];
+        const acque = [
+            'M100 83l-11 4-9 6-5 7h25Z','',
+            'M100 84l-18 1-15 6-17 1-16 4-18 1-16 2v1h100Z',
+            'M100 48l-8 21-5 10-7 8-5 13h25Z'
+        ];
+        const traccia = ([a,b],css) => {
+            const x = uid(a),y = uid(b);
+            return `<line class="${css}" x1="${x.x}" y1="${x.y}" x2="${y.x}" y2="${y.y}"/>`;
+        };
+        return `<div class="map-console"><div class="map-frame" data-map="true" aria-label="${E(D.regioni[zona])}">
+            <div class="atlas-layer"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                    <pattern id="bosco" width="3.2" height="3.4" patternUnits="userSpaceOnUse">
+                        <path d="M.3 2.7 1.6 .5 2.9 2.7Z" fill="#4a6d58" opacity=".59"/>
+                    </pattern>
+                    <pattern id="campi" width="3.1" height="3.7" patternUnits="userSpaceOnUse" patternTransform="rotate(31)">
+                        <path d="M0 1h3.1m-3.1 1.6h3.1" stroke="#627354" opacity=".57" stroke-width=".18"/>
+                    </pattern>
+                    <pattern id="reticolo" width="10" height="10" patternUnits="userSpaceOnUse">
+                        <path d="M0 10V0h10" fill="none" stroke="#759596" opacity=".25" stroke-width=".18"/>
+                    </pattern>
+                </defs>
+                <path fill="#243d38" d="${terreni[zona]}"/>
+                <path fill="none" stroke="#476352" stroke-width=".32" d="M5 14l8-8 9 8 8-5m6 6 10-10 12 13 9-9 8 9m6-6 9-8 10 7"/>
+                <path fill="url(#bosco)" d="M4 15l18-5 9 11-6 15-13 2-9-11Z M74 22l17-6 6 12-2 15-9 4-10-7Z"/>
+                <path fill="url(#campi)" d="M6 49l25-12 18 9 12 16-9 19-12 14-23-7-12-14z M61 50l12-5 11 9-3 14-8 8-11-9z"/>
+                <path fill="#214656" d="${acque[zona]}"/>
+                <path fill="none" stroke="#3b7180" stroke-width=".85" d="M54 0C49 16 59 30 53 43S58 66 56 77 67 87 66 98"/>
+                <rect width="100" height="100" fill="url(#reticolo)"/>
+                ${indicatori}${strade.map(x => traccia(x,'map-link')).join('')}${flussi.map(x => traccia(x,'map-flow')).join('')}
+            </svg>${marcatori}</div>
+            <span class="map-north" aria-hidden="true">↑ N</span>
+            ${acque[zona] ? '<span class="map-water" aria-hidden="true">Costa commerciale</span>' : ''}</div>
+            <div class="map-zoom" aria-label="Ingrandimento della mappa">
+                <button type="button" aria-label="Ingrandisci" data-action="mappa-zoom" data-id="in">+</button>
+                <button type="button" aria-label="Riduci" data-action="mappa-zoom" data-id="out">−</button>
+                <button type="button" aria-label="Centra mappa" data-action="mappa-zoom" data-id="centra">◎</button>
+                <output aria-label="Scala della mappa">100%</output>
+            </div>
+        </div>`;
+    }
+
+    function posizioneMappa(frame) {
+        if (!movimentiMappa.has(F.zona)) movimentiMappa.set(F.zona,{z:1,x:0,y:0});
+        const stato = movimentiMappa.get(F.zona);
+        const w = frame.clientWidth, h = frame.clientHeight;
+        stato.x = D.clamp(stato.x, w*(1-stato.z),0);
+        stato.y = D.clamp(stato.y, h*(1-stato.z),0);
+        frame.querySelector('.atlas-layer').style.transform = `translate(${stato.x}px,${stato.y}px) scale(${stato.z})`;
+        frame.style.setProperty('--inv',1/stato.z);
+        frame.parentElement.querySelector('output').textContent = Math.round(stato.z*100)+'%';
+        return stato;
+    }
+
+    function zoomMappa(frame,z,x = frame.clientWidth/2,y = frame.clientHeight/2) {
+        const posizione = posizioneMappa(frame);
+        const s = D.clamp(z,1,3.8);
+        const rapporto = s/posizione.z;
+        Object.assign(posizione,{z:s,x:x-(x-posizione.x)*rapporto,y:y-(y-posizione.y)*rapporto});
+        posizioneMappa(frame);
+    }
+
+    function interazioneMappa() {
+        const frame = U.main.querySelector('[data-map]');
+        gestiMappa = 0;
+        if (!frame) return;
+        const posizione = posizioneMappa(frame);
+        const puntatori = new Map();
+        let mosso = false;
+        let vetoClick = 0;
+        function centro() {
+            const [a,b] = [...puntatori.values()];
+            const r = frame.getBoundingClientRect();
+            return {x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top,d:Math.hypot(a.x-b.x,a.y-b.y)};
+        }
+        frame.addEventListener('pointerdown',e => {
+            if (e.target.closest('.map-zoom') || e.button !== 0) return;
+            if (!puntatori.size) { mosso = false; vetoClick = 0; }
+            puntatori.set(e.pointerId,{x:e.clientX,y:e.clientY});
+            gestiMappa = puntatori.size;
+            if (gestiMappa >= 2) {
+                mosso = true;
+                for (const id of puntatori.keys()) frame.setPointerCapture(id);
+            }
+        });
+        frame.addEventListener('pointermove',e => {
+            if (!puntatori.has(e.pointerId)) return;
+            const nuovo = {x:e.clientX,y:e.clientY};
+            const vecchio = puntatori.get(e.pointerId);
+            if (puntatori.size > 1) {
+                const prima = centro();
+                puntatori.set(e.pointerId,nuovo);
+                const dopo = centro();
+                if (prima.d > 1) zoomMappa(frame,posizione.z*dopo.d/prima.d,prima.x,prima.y);
+                posizione.x += dopo.x-prima.x;
+                posizione.y += dopo.y-prima.y;
+            } else {
+                const dx = nuovo.x-vecchio.x,dy = nuovo.y-vecchio.y;
+                if (!mosso && Math.hypot(dx,dy) < 7) return;
+                mosso = true;
+                if (!frame.hasPointerCapture(e.pointerId)) frame.setPointerCapture(e.pointerId);
+                puntatori.set(e.pointerId,nuovo);
+                posizione.x += dx;
+                posizione.y += dy;
+            }
+            frame.classList.add('dragging');
+            posizioneMappa(frame);
+        });
+        function rilascia(e) {
+            if (!puntatori.delete(e.pointerId)) return;
+            gestiMappa = puntatori.size;
+            if (!gestiMappa) {
+                frame.classList.remove('dragging');
+                if (mosso) vetoClick = performance.now()+400;
+            }
+        }
+        frame.addEventListener('pointerup',rilascia);
+        frame.addEventListener('pointercancel',rilascia);
+        frame.addEventListener('lostpointercapture',rilascia);
+        frame.addEventListener('pointerleave',e => { if (!frame.hasPointerCapture(e.pointerId)) rilascia(e); });
+        frame.addEventListener('click',e => {
+            if (e.detail && !e.target.closest('.map-zoom') && (mosso && gestiMappa || performance.now() < vetoClick)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        },true);
+        frame.addEventListener('wheel',e => {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            const r = frame.getBoundingClientRect();
+            zoomMappa(frame,posizione.z*(e.deltaY < 0 ? 1.15 : 1/1.15),e.clientX-r.left,e.clientY-r.top);
+        },{passive:false});
+    }
+
+    U.dopoRender(interazioneMappa);
+    U.registraGesto(() => gestiMappa > 0);
+
+    function mercatoDistretto(s,luogo,p) {
+        const mercato = D.fornita(s,luogo,p);
+        const domanda = mercato.osservata || mercato.voce.domanda;
+        const offerta = mercato.osservata ? mercato.volume : mercato.offertaNominale;
+        const scala = Math.max(1,domanda,offerta);
+        const voce = (nome,val) => `<div class="market-meter"><div><small>${nome}</small><b>${N(val)} u.</b></div>
+            <progress value="${val}" max="${scala}" aria-label="${nome}"></progress></div>`;
+        return `<div class="gapped line"><h4>${E(D.prodotti[p].nome)} · Domanda e offerta</h4>
+            ${voce(mercato.osservata ? 'Domanda osservata' : 'Domanda mensile stimata',domanda)}
+            ${voce(mercato.osservata ? 'Unità vendute' : 'Offerta potenziale',offerta)}
+            <small>${mercato.osservata ? (mercato.voce.ultimo.corrente ? 'Mese corrente' : U.date(mercato.dati.mese || s.mese)) : 'Stima da capacità dei negozi e offerta esterna'}
+                · ${N(Math.max(0,domanda-offerta))} u. scoperte</small></div>`;
+    }
+
+    function risorseDistretto(s,luogo) {
+        const l = D.comune(s,luogo);
+        return Object.entries(l.risorse).map(([p,q]) => {
+            const r = s.riserve[luogo][p];
+            const rinnovo = D.rinnovabili[p];
+            return `<div><div class="row between"><b>${E(D.prodotti[p].nome)}</b><small>${N(r)} / ${N(q)} u.</small></div>
+                <progress value="${r}" max="${q}" aria-label="${E(D.prodotti[p].nome)}"></progress>
+                <small>${rinnovo ? '+'+rinnovo+' u. al mese' : 'Giacimento finito'} · qualità di estrazione ${N(D.qualitàEstrazione(s,luogo,Number(p),r,q))}/100</small></div>`;
+        }).join('');
+    }
+
+    function lottiDistretto(s,luogo,occupati) {
+        const lotti = s.mondo?.lotti[luogo] || [];
+        return Object.entries(D.zoneLotti).map(([zona,v]) => {
+            const gruppo = lotti.filter(l => l.zona === zona);
+            if (!gruppo.length) return '';
+            const liberi = gruppo.filter(l => !occupati.has(l.id));
+            return `<details class="zone-group"><summary>${E(v.nome)} · ${liberi.length} lotti liberi su ${gruppo.length}</summary>
+                <div class="lot-list">${gruppo.map(l => `<button type="button" data-action="lotto-mappa" data-id="${l.id}">
+                    <b>Lotto ${l.id.split('-')[1]}${l.prodotto !== null ? ' · '+E(D.prodotti[l.prodotto].nome) : ''}</b>
+                    <small>${occupati.has(l.id) ? 'Occupato' : M(D.valoreTerreno(s,l))}${l.quiete ? ' · Uso leggero' : ''}</small></button>`).join('')}</div></details>`;
+        }).join('');
+    }
+
+    function apriDistretto(luogo) {
+        const s = U.s,c = U.own(), l = D.comune(s,luogo), t = D.profilo(s,luogo);
+        const occupati = D.terreniOccupati(s);
+        const rivali = Object.values(s.societa).filter(k => k.id!==c.id).flatMap(k => k.sedi.filter(x=>x.luogo===luogo).map(x=>[k,x]));
+        const sedi = c.sedi.filter(x => x.luogo === luogo);
+        const vicini = D.reteStradale(s).filter(([a,b]) => a === luogo || b === luogo).map(([a,b,km]) => [a === luogo ? b : a,km]).sort((a,b) => a[1]-b[1]);
+        const popolazione = s.pop[luogo];
+        const risorse = risorseDistretto(s,luogo);
+        U.apri(l.nome,`<div class="gapped">
+            <div class="row">${pill(l.tipo)}${D.portuale(s,luogo) ? pill('Scalo commerciale','blue') : ''}<small>${E(l.profilo)}</small></div>
+            <div class="stats">${stat('Abitanti',N(popolazione),P(popolazione/l.abitanti-1)+' dall’inizio')}
+                ${stat('Reddito medio',M(t.reddito)+'/mese',P(t.occupazione)+' di occupazione')}
+                ${stat('Salario base',M(D.round(l.paga*s.macro.salario))+'/mese',N(D.posti(s,luogo))+' candidati')}
+                ${stat('Oneri locali',P(t.tassa)+'/anno',P(t.infrastruttura)+' infrastruttura')}</div>
+            ${mercatoDistretto(s,luogo,F.prodotto)}
+            <div class="gapped line district-list"><h4>Lotti e destinazioni d’uso</h4>${lottiDistretto(s,luogo,occupati) || no('Lotti storici senza suddivisione catastale.')}</div>
+            ${risorse ? `<div class="gapped line"><h4>Risorse estraibili</h4><div class="resource-list">${risorse}</div></div>` : ''}
+            <div class="gapped line"><h4>Collegamenti diretti</h4>${vicini.length ? table(['Destinazione','Strada','Consegna','Nolo 50 u.'],
+                vicini.map(([i,km]) => [btn(D.citta[i].nome,'luogo-mappa',i,'text-button'),N(km)+' km',D.giorniRotta(s,luogo,i,c)+' g',M(D.nolo(s,luogo,i,50,c))])) : no('Nessuna strada diretta.')}</div>
+            <div class="gapped line"><h4>Sedi locali</h4>
+                <div class="row">${sedi.map(x => btn((x.aperta ? x.personale ? 'Attiva' : 'Ferma' : 'Sospesa')+' · '+(x.tipo === 'deposito' ? D.TIPI[x.tipo] : D.prodotti[x.p].nome),'sede',x.id)).join('')}${rivali.slice(0,12).map(([k,x]) => pill(k.nome+' · '+(x.tipo === 'deposito' ? 'Magazzino' : D.prodotti[x.p].nome),x.aperta ? '' : 'warm')).join('') || (!sedi.length ? no('Nessuna sede in questo comune.') : '')}</div></div>
+            <div class="row line">${btn('Apri mercato','mercato-luogo',luogo)}${btn('Costruisci qui','build-local',luogo,'primary')}</div></div>`,U.choices,'cassetto');
+    }
+
+    function apriLotto(id) {
+        const s = U.s,c = U.own();
+        const lotto = s.mondo?.lotti[F.luogo]?.find(l => l.id === id);
+        if (!lotto) return;
+        const {luogo,zona,prodotto} = lotto;
+        const z = D.zoneLotti[zona];
+        const comune = D.comune(s,luogo);
+        const proprietario = D.terreniOccupati(s).get(id);
+        const prodottoAdatto = p => D.lottoCompatibile(lotto,z.tipo,p);
+        const p = prodotto ?? (prodottoAdatto(F.prodotto) ? F.prodotto : D.prodotti.findIndex((_,k) => prodottoAdatto(k)));
+        const q = proprietario ? {} : D.preventivoSede(s,c,z.tipo,p,luogo,id);
+        const t = D.profilo(s,luogo);
+        U.apri('Lotto '+id.split('-')[1]+' · '+comune.nome,`<div class="gapped"><div class="row">${pill(z.nome,'blue')}
+            ${lotto.quiete ? pill('Vincoli per industria pesante','warm') : ''}${prodotto !== null ? pill(D.prodotti[prodotto].nome) : ''}</div>
+            <small>${N(s.pop[luogo])} abitanti · reddito ${M(t.reddito)}/mese · oneri locali ${P(t.tassa)}/anno</small>
+            ${proprietario ? `<p>Occupato da <b>${E(s.societa[proprietario.societa].nome)}</b>.</p>` :
+                `<div class="stats">${stat('Terreno',M(q.terreno ?? D.valoreTerreno(s,lotto)))}${stat('Investimento',q.totale ? M(q.totale) : '—')}
+                    ${stat('Costi fissi e personale',q.costi ? M(q.costi)+'/mese' : '—')}${stat('Sede produttiva o logistica',q.vicina == null ? '—' : N(q.vicina)+' km')}</div>
+                    ${z.tipo !== 'deposito' ? `<small>Preventivo per ${E(D.prodotti[p].nome)} · capacità del lotto ${P(lotto.capacita)} del riferimento.</small>` : ''}
+                    ${q.errore ? `<small class="down">${E(q.errore)}</small>` : ''}`}
+            ${mercatoDistretto(s,luogo,p)}
+            <div class="row line">${btn('Torna al distretto','luogo-mappa',luogo)}
+            ${!proprietario ? btn('Costruisci qui','build-lotto',id,'primary') : proprietario.societa===c.id ? btn('Gestisci sede','sede',proprietario.sede,'primary') : ''}</div></div>`,U.choices,'cassetto');
+    }
+
+    U.views.mappa = () => {
+        const s = U.s,c = U.own(),zona = F.zona,p = F.prodotto;
+        const vista = F.mappaLayer || 'domanda';
+        const layer = visteMappa[vista];
+        const punti = D.citta.flatMap((x,i) => x.zona === zona ? [i] : []);
+        const strade = D.reteStradale(s).filter(([a,b]) => punti.includes(a) && punti.includes(b));
+        const recenti = [...Object.values(s.flussi),...s.ultimiFlussi].filter(f => f.id === c.id);
+        const attivi = [...c.transito,...recenti].filter(f => punti.includes(f.a) && punti.includes(f.b));
+        const flussi = [...new Map(attivi.map(f => [f.a+':'+f.b,[f.a,f.b]])).values()];
+        const allarmi = new Set(D.allarmi(s,c).filter(x=>x.sede).map(x=>x.sede));
+        const occupati = D.terreniOccupati(s);
+        const indicatori = [], righe = [];
+        const marcatori = punti.map(i => {
+            const x = uid(i);
+            const sedi = c.sedi.filter(t => t.luogo === i);
+            const classi = sedi.map(t => classeSede(t,allarmi));
+            const stato = ['ferma','owned','sospesa'].find(k=>classi.includes(k)) || '';
+            const misura = misureMappa(s,c,i,p,vista,occupati);
+            indicatori.push(`<circle class="map-halo" style="--halo:${layer.colore}" cx="${x.x}" cy="${x.y}" r="${(2+misura.intensita*7.2).toFixed(1)}"/>`);
+            righe.push([btn(x.nome,'luogo-mappa',i,'text-button'),E(misura.nota),sedi.length ? N(sedi.length) : '—',D.portuale(s,i) ? 'Scalo' : E(x.tipo)]);
+            return `<button type="button" class="map-point ${x.tipo === 'Città' ? 'urban' : ''} ${stato}"
+                style="--x:${x.x}%;--y:${x.y}%" data-action="luogo-mappa" data-id="${i}" aria-pressed="${F.luogo === i}"
+                aria-label="${E(x.nome)} · ${E(misura.nota)}${sedi.length ? ' · '+sedi.length+' sedi' : ''}" title="${E(misura.nota)}">
+                <span class="dot" aria-hidden="true"></span>${sedi.length ? `<span class="map-site" aria-hidden="true">${sedi.length}</span>` : ''}
+                <span class="map-label" aria-hidden="true">${E(x.nome)}</span></button>`;
+        }).join('');
+        return heading('Territorio','Atlante industriale',`${D.citta.length} località in ${D.regioni.length} regioni. Tocca un centro per vedere domanda, collegamenti e lotti.`) +
+            `<section class="card map-shell">
+                <div class="segment" aria-label="Regione">${D.regioni.map((r,i) => btn(r,'zona',i,i === zona ? 'active' : '')).join('')}</div>
+                <div class="map-controls controls"><div class="segment" aria-label="Livello informativo">${Object.entries(visteMappa).map(([id,l]) =>
+                    btn(l.nome,'layer-mappa',id,vista === id ? 'active' : '')).join('')}</div>
+                    ${label('Prodotto di riferimento',`<select data-change="prodotto-mappa">${U.prodotti(p)}</select>`)}</div>
+                ${territorioSvg(zona,strade,flussi,marcatori,indicatori.join(''))}
+                <div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
+                    ${pill('● Sede attiva','blue')}${pill('● Sospesa','warm')}${pill('● Criticità','red')}${pill('┄ Trasporto merci')}</div>
+                <details><summary>Confronta le località</summary>${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}</details>
+            </section>
+            ${card('Ultimi movimenti merci',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
+              [E(D.prodotti[f.p].nome),E(D.citta[f.a].nome),E(D.citta[f.b].nome),N(f.q),M(f.costo)])) : no('Le rotte compaiono quando spedisci o attivi rifornimenti automatici.'))}
+            ${U.vistaSpedizioni(c)}`;
+    };
+
+    function distintaFiliere(p,q) {
+        const componenti = new Map();
+        function calcola(i,n) {
+            for (const [ing,dose] of D.prodotti[i].input) {
+                componenti.set(ing,(componenti.get(ing) || 0)+dose*n);
+                calcola(ing,dose*n);
+            }
+        }
+        calcola(p,q);
+        return [...componenti].sort(([a],[b]) => D.prodotti[a].livello-D.prodotti[b].livello || a-b);
+    }
+
+    function trovaProdotti() {
+        const filtro = F.ricerca.toLocaleLowerCase('it-IT').trim();
+        const valori = D.prodotti.map((x,i) => ({x,i})).filter(({x}) =>
+            (!F.settore || x.settoreId === F.settore) && (!filtro || (x.nome+' '+x.famiglia).toLocaleLowerCase('it-IT').includes(filtro)));
+        return valori.sort((a,b) => a.x.livello-b.x.livello || a.x.nome.localeCompare(b.x.nome));
+    }
+
+    function catalogoProdotti() {
+        const elenco = trovaProdotti();
+        const limit = F.elencoTutto ? elenco.length : 18;
+        return `<small>${N(elenco.length)} prodotti corrispondenti</small>
+            <div class="catalog">${elenco.slice(0,limit).map(({x,i}) => `<button type="button" class="${i === F.prodotto ? 'active' : ''}"
+                data-action="filiera" data-id="${i}"><b>${E(x.nome)}</b><small>${E(x.famiglia)} · Stadio ${x.livello}</small></button>`).join('')}</div>
+            ${elenco.length > 18 ? btn(F.elencoTutto ? 'Mostra meno' : 'Mostra tutti','catalogo') : ''}`;
+    }
+
+    U.views.filiere = () => {
+        const s = U.s;
+        const c = U.own();
+        const p = F.prodotto;
+        const x = D.prodotti[p];
+        const q = F.quantita;
+        const ingredienti = x.input;
+        const totale = distintaFiliere(p,q);
+        const diretti = ingredienti.map(([i,n]) => [i,n*q]);
+        const usi = D.prodotti.flatMap((z,i) => z.input.some(([j]) => j === p) ? [i] : []);
+        const prezzo = D.quotazione(s,F.luogo,p);
+        const stimaInput = D.sum(diretti.map(([i,n]) => D.quotazione(s,F.luogo,i).acquisto*n));
+        const costoUnitario = x.costo*s.macro.energia*s.macro.prezzi*(1-(c.ricerca[p] || 0)*.045);
+        const progetto = c.progetti[p];
+        const tecnologia = D.livelloTecnologia(s,c,p);
+        const mercatoLocale = D.datiLotti(D.lotto(c,F.luogo,p));
+        const estrazione = D.citta.flatMap((l,i) => D.comune(s,i).risorse[p] ? [btn(l.nome+' · '+N(s.riserve[i][p])+' u.','mappa-link',i,'text-button')] : []);
+        return heading('Pianificazione industriale','Filiere e ricette',`${D.prodotti.length} prodotti, ${Object.keys(D.settori).length} settori e fino a ${Math.max(...D.prodotti.map(p => p.livello))} stadi di lavorazione.`) +
+            `<div class="grid">
+                <section class="card">
+                    <div class="row between"><h3>${E(x.nome)}</h3>${pill(x.famiglia)}</div>
+                    <div class="row">${pill(x.settore)}${pill('Stadio '+x.livello,'blue')}${x.scadenza ? pill('Scadenza '+x.scadenza+' '+U.plural(x.scadenza,'mese','mesi'),'warm') : ''}</div>
+                    <div class="row controls">
+                        ${label('Lotto da pianificare',`<select data-change="quantita-filiera">${[1,10,25,50,100].map(n => option(n,n+' u.',q)).join('')}</select>`)}
+                        ${label('Listino di riferimento',`<select data-change="luogo-filiera">${U.luoghi(F.luogo)}</select>`)}
+                    </div>
+                    <div class="gapped line"><h4>${x.risorsa ? 'Dove estrarre' : 'Ingredienti diretti'}</h4>
+                        ${x.risorsa ? `<div class="row">${estrazione.join('')}</div>` :
+                            `<div class="recipes">${diretti.map(([i,n]) => `<div class="recipe">${btn(D.prodotti[i].nome,'filiera',i,'text-button')}<b>${N(n)} u.</b></div>`).join('')}</div>`}
+                    </div>
+                    <div class="line gapped"><h4>Stima per ${q} u. a ${E(D.citta[F.luogo].nome)}</h4>
+                        <p>Materiali acquistati ${M(stimaInput)} · lavorazione variabile ${M(costoUnitario*q)}.</p>
+                        <small>Il costo effettivo usa il valore in magazzino e il trasporto. Stipendi, ammortamenti e spese fisse sono registrati a parte.</small>
+                        <small>Prezzo di riferimento a scaffale ${M(prezzo.prezzo)} per unità · scorte della società ${N(D.scortaTotale(c,p))} u.</small>
+                        ${mercatoLocale.q ? `<small>Scorte nel comune · qualità media ${N(mercatoLocale.qualita)}/100 · costo medio ${U.decimi.format(mercatoLocale.unitario)} €/u.</small>` : ''}
+                    </div>
+                    <div class="row">${btn('Costruisci linea','build-prodotto',p,'primary')}${btn('Apri listino','mercato-prodotto',p)}</div>
+                </section>
+                <section class="card">
+                    <h3>Distinta multilivello</h3>
+                    ${totale.length ? table(['Materia o componente','Stadio','Fabbisogno','Scorte'],totale.map(([i,n]) =>
+                        [btn(D.prodotti[i].nome,'filiera',i,'text-button'),N(D.prodotti[i].livello),N(n),N(D.scortaTotale(c,i))])) :
+                        no('Questa risorsa entra nella filiera direttamente dal territorio.')}
+                    <div class="line gapped"><h4>Utilizzato per produrre</h4>${usi.length ? `<div class="row">${usi.map(i => btn(D.prodotti[i].nome,'filiera',i,'text-button')).join('')}</div>` : no('Prodotto finito per clienti e commesse.')}</div>
+                    <div class="line gapped"><h4>Ricerca e qualità</h4>
+                        <small>Livello ${c.ricerca[p] || 0}/5 · indice tecnologia ${N(tecnologia)}/100.
+                        Qualità finale: 58% qualità input, 23% tecnologia, 19% efficienza e formazione.</small>
+                        <small>La frontiera di settore avanza ogni anno. L’indice scende con il divario tecnologico.</small>
+                        ${progetto ? `<div>${pill('Progetto in corso · completamento '+U.date(progetto.arriva),'blue')}</div>` :
+                            `<div>${btn('Avvia ricerca · '+M(D.costoRicerca(c,p)),'ricerca',p,'',(c.ricerca[p] || 0) >= 5 || D.cassa(c) < D.costoRicerca(c,p))}
+                            <small> Durata ${D.ritardoRicerca(c,p)} mesi</small></div>`}</div>
+                </section>
+            </div>
+            ${card('Catalogo prodotti',`<div class="row controls">${label('Cerca',`<input type="search" value="${E(F.ricerca)}" data-input="cerca-catalogo" placeholder="Es. acciaio">`)}
+                ${label('Settore',`<select data-change="settore-catalogo">${U.settori(F.settore,true)}</select>`)}</div>
+                <div id="catalog-results" class="gapped">${catalogoProdotti()}</div>`)}`;
+    };
+
+    U.views.guida = () => heading('Guida','Come si gioca','Avanza un giorno per seguire produzione, spedizioni e vendite. Chiudi mese esegue i giorni rimanenti e registra i consuntivi.') +
+        `<div class="grid">
+            ${card('Primi incassi',`<ol><li>Con la Startup inizi con un negozio e scorte di pane. In Mappa confronta la domanda e scegli un comune per espanderti.</li>
+            <li>In Mercato puoi rifornire un negozio dai grossisti. In Commesse trovi contratti di fornitura con cauzione e pagamento a scadenza.</li>
+            <li>Chiudi il mese e confronta utile e cassa in Bilancio. Il valore delle scorte e le fatture aperte spiegano parte della differenza.</li></ol>`)}
+            ${card('Dalla materia prima al prodotto finito',`<p>In Filiere seleziona un bene e calcola la distinta fino alle materie prime. La mappa mostra dove estrarle.</p>
+            <p>Le linee lavorano dal primo all’ultimo stadio. La rete programma i prelievi dai depositi vicini. I lotti in viaggio restano a inventario e arrivano dopo il tempo della tratta. In modalità mista la linea può anche comprare.</p>`)}
+            ${card('Concorrenti e società',`<p>I negozi si contendono la domanda per prezzo, marchio e qualità. Il reddito e l’occupazione determinano il peso di ogni fascia. I rivali possono integrare la filiera, investire sulla qualità o inseguire la domanda inevasa.</p>
+            <p>Puoi fondare una società o controllarne una acquistando più della metà delle azioni. Usa il selettore in alto per amministrarla.</p>`)}
+            ${card('Banche e borsa',`<p>Le banche valutano liquidità, debito e risultati recenti. Confronta rate, commissioni e tassi. I prestiti assorbono cassa anche nei mesi in perdita.</p>
+            <p>Le azioni sono acquistate dalla capogruppo. Le società redditizie possono pagare dividendi. Gli ordini con limite usano il prezzo e il volume disponibili nelle chiusure.</p>`)}
+            ${card('Partite e salvataggi',`<p>Hai quattro slot manuali oltre al salvataggio automatico. Esporta la partita in JSON per trasferirla. Per ricreare uno scenario nuovo usa lo stesso seed e le stesse impostazioni.</p>`)}
+            ${card('Come leggere il bilancio',`<p>Le materie e i costi variabili entrano nelle scorte. Il costo del venduto incide sull’utile quando consegni la merce. Gli impianti si ammortizzano ogni mese.</p>
+            <p>In Centri di costo trovi le componenti per sede e i margini per prodotto. In Annuale gruppo trovi il bilancio consolidato a fine esercizio.</p>`)}
+        </div>`;
+
+    const selezionaLuogo = i => {
+        F.luogo = Number(i);
+        F.zona = D.citta[F.luogo].zona;
+    };
+    Object.assign(U.actions,{
+        zona:i => {
+            const z = Number(i);
+            selezionaLuogo(D.citta.findIndex(l => l.zona === z));
+            U.render();
+        },
+        'luogo-mappa':i => {
+            const zona = F.zona;
+            selezionaLuogo(i);
+            if (F.zona !== zona) U.render();
+            else for (const nodo of U.main.querySelectorAll('.map-point')) nodo.setAttribute('aria-pressed',String(Number(nodo.dataset.id) === F.luogo));
+            apriDistretto(F.luogo);
+        },
+        'lotto-mappa':apriLotto,
+        'layer-mappa':id => { F.mappaLayer = id; U.render(); },
+        'mappa-zoom':id => {
+            const f = U.main.querySelector('[data-map]');
+            if (!f) return;
+            const z = posizioneMappa(f).z;
+            zoomMappa(f,id === 'centra' ? 1 : z*(id === 'in' ? 1.28 : 1/1.28));
+        },
+        'mappa-link':i => { selezionaLuogo(i); U.go('mappa'); },
+        'mercato-luogo':i => { selezionaLuogo(i); U.go('mercato'); },
+        'mercato-prodotto':p => { F.prodotto = Number(p); U.go('mercato'); },
+        filiera:p => { F.prodotto = Number(p); U.go('filiere'); },
+        catalogo:() => {
+            F.elencoTutto = !F.elencoTutto;
+            U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti();
+        },
+        ricerca:p => U.comando('ricerca',{p:Number(p)},'Progetto di ricerca avviato')
+    });
+    Object.assign(U.changes,{
+        'prodotto-mappa':v => { F.prodotto = Number(v); U.render(); },
+        'quantita-filiera':v => { F.quantita = Number(v); U.render(); },
+        'luogo-filiera':v => { selezionaLuogo(v); U.render(); },
+        'settore-catalogo':v => { F.settore = v; F.elencoTutto = false; U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti(); },
+        'cerca-catalogo':v => { F.ricerca = v; F.elencoTutto = false; U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti(); }
+    });
+})();

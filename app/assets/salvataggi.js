@@ -1,0 +1,98 @@
+'use strict';
+
+(() => {
+    const D = DI;
+    const lista = Array.isArray;
+    const oggetto = x => x !== null && typeof x === 'object' && !lista(x);
+    const intero = (v,min,max) => Number.isSafeInteger(v) && v >= min && v <= max;
+    const campi = (x,ks,fn) => ks.every(k => fn(x[k]));
+    const chiaveLocale = /^\d+:\d+$/;
+
+    function statoLotto(l) {
+        return oggetto(l) && intero(l.q,1,1e8) && intero(l.costo,0,1e12) && intero(l.fino,0,4e6) && intero(l.creato,1,4e6) &&
+            Number.isFinite(l.qualita) && l.qualita >= 0 && l.qualita <= 100 && oggetto(l.componenti) &&
+            D.COSTI_LOTTO.every(k => intero(l.componenti[k],0,1e12)) && D.sum(D.COSTI_LOTTO.map(k => l.componenti[k])) === l.costo &&
+            (l.rettifica === undefined || Number.isSafeInteger(l.rettifica));
+    }
+
+    function statoSocieta(s,c,id) {
+        if (!oggetto(c) || !/^[A-Z0-9]{2,12}$/.test(id) || c.id !== id || typeof c.nome !== 'string' ||
+            !Object.hasOwn(D.settori,c.settore) || !D.citta[c.hq] || !oggetto(c.conti) || !lista(c.sedi) || c.sedi.length > 100 ||
+            !campi(c,['storico','righe','mutui','depositiBanca','fatture','transito','sediCedute'],lista) ||
+            !campi(c,['magazzini','movimenti','ricerca','marchio','campagne','progetti','analitica','investimenti'],oggetto) ||
+            !Object.entries(c.conti).every(([k,v]) => Object.hasOwn(D.conti,k) && Number.isSafeInteger(v)) ||
+            D.sum(Object.values(c.conti)) !== 0 || D.cassa(c) < 0) throw Error('Dati societari non validi.');
+        for (const x of c.sedi) {
+            if (!oggetto(x) || ![1,2,3].includes(x.turni) || !intero(x.terreno,0,1e12) ||
+                !Object.hasOwn(D.TIPI,x.tipo) || !D.citta[x.luogo] || !D.prodotti[x.p] ||
+                typeof x.id !== 'string' || !intero(x.livello,1,5) || !intero(x.prezzo,0,1e7) || (x.tipo === 'negozio' && x.prezzo < 1) ||
+                !intero(x.personale,0,20) || !intero(x.ritmo,0,100) || !oggetto(x.ultimo) ||
+                !campi(x,['valore','fondo','eta','morale','stato','salario','formazione'],Number.isFinite)) throw Error('Sede non valida.');
+        }
+        let scorte = 0;
+        for (const [k,v] of Object.entries(c.magazzini)) {
+            const [a,b] = k.split(':').map(Number);
+            if (!chiaveLocale.test(k) || !D.citta[a] || !D.prodotti[b] || !lista(v) || !v.every(statoLotto)) throw Error('Lotto non valido.');
+            scorte += D.valoreLotti(v);
+        }
+        for (const t of c.transito) {
+            if (!oggetto(t) || !D.citta[t.a] || !D.citta[t.b] || !D.prodotti[t.p] || !intero(t.arriva,D.oggi(s),4e6) ||
+                !lista(t.lotti) || !t.lotti.length || !t.lotti.every(statoLotto)) throw Error('Spedizione non valida.');
+            scorte += D.valoreLotti(t.lotti);
+        }
+        if (scorte !== D.saldo(c,'scorte') || D.sum(c.mutui.map(x => x.residuo)) !== D.debiti(c) ||
+            (c.fido?.debito || 0) !== 0-D.saldo(c,'fidi')) throw Error('Saldi del salvataggio incoerenti.');
+        if (c.mutui.some(m => !D.banca(m.bancaId) || !intero(m.mesi,1,120) || !intero(m.residuo,1,1e12)) ||
+            c.depositiBanca.some(d => !D.banca(d.bancaId)) ||
+            (c.fido && (!D.banca(c.fido.bancaId) || !intero(c.fido.debito,0,c.fido.limite)))) throw Error('Dati bancari non validi.');
+    }
+
+    function validaSalvataggio(dati) {
+        if (!oggetto(dati) || ![1,2,3,4,5].includes(dati.versione)) throw Error('Formato di salvataggio sconosciuto.');
+        const s = dati.versione === D.VERSIONE ? dati : D.migra(dati);
+        if (!campi(s,['societa','macro','borsa','private','portafoglio','mercati','flussi','carichi','traguardi','archivioSocieta','intragruppo','dividendiGruppo'],oggetto)
+            || !campi(s,['pop','riserve','ordini','bandi','contratti','ultimiFlussi','novita','territori','annuali','frontiera'],lista)
+            || [s.pop,s.riserve,s.territori].some(x => x.length !== D.citta.length) || s.frontiera.length !== D.prodotti.length
+            || !intero(s.mese,1,99999) || !intero(s.giorno,1,30) || !intero(s.seme,0,4294967295) || !intero(s.sequenza,1,1e9)
+            || !intero(s.macro.evento,0,D.eventi.length-1) || !intero(s.macro.fase,0,D.fasi.length-1)
+            || !campi(s.macro,['tasso','energia','fiducia','prezzi','inflazione','spesa','salario','durata'],Number.isFinite)
+            || !lista(s.macro.storia) || !Object.hasOwn(s.societa,D.CAPOGRUPPO) || Object.keys(s.societa).length > 38) {
+            throw Error('Dati obbligatori del salvataggio mancanti.');
+        }
+        if (s.scenario) {
+            const cfg = D.convalidaScenario(s.scenario.config);
+            s.scenario.config = cfg;
+            s.scenario.rivali = D.preparaRivali(s,cfg);
+            s.mondo = D.generaMondo(cfg.seme);
+        } else if (s.mondo?.formato === 0) s.mondo = D.attivaLottiStorici();
+        else if (s.mondo) throw Error('Mappa e configurazione non corrispondono.');
+        for (const [id,c] of Object.entries(s.societa)) statoSocieta(s,c,id);
+        for (const [id,t] of Object.entries(s.borsa)) {
+            if (!Object.hasOwn(s.societa,id) || t.id !== id || !intero(t.azioni,1,1e7) || !intero(t.proprie,0,t.azioni-1) ||
+                !intero(t.prezzo,1,1e7) || !lista(t.storia) || D.posizioni(s,id).q > D.azioniVotanti(t)) throw Error('Listino non valido.');
+        }
+        const occupati = new Set();
+        for (const c of Object.values(s.societa)) for (const x of c.sedi) {
+            if (!x.lotto) continue;
+            const lotto = s.mondo?.lotti[x.luogo].find(l => l.id === x.lotto);
+            if (!lotto || !D.lottoCompatibile(lotto,x.tipo,x.p) || occupati.has(x.lotto) || x.zonaLotto !== lotto.zona ||
+                x.terreno > x.valore || x.fondo > x.valore-x.terreno) throw Error('Dati immobiliari incoerenti.');
+            occupati.add(x.lotto);
+        }
+        return s;
+    }
+
+    function snapshot(dati) {
+        const copia = D.copia(dati);
+        function congela(val) {
+            if (val && typeof val === 'object') {
+                for (const parte of Object.values(val)) congela(parte);
+                Object.freeze(val);
+            }
+            return val;
+        }
+        return congela(copia);
+    }
+
+    Object.assign(D,{validaSalvataggio,snapshot});
+})();
