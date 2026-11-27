@@ -73,7 +73,7 @@
             const listino = D.prezzoGrado(acquisto,x.qualitaAcquisti);
             const esterni = x.approvv === 'misto' ? Math.min(acquisto.disponibili,Math.floor(D.cassa(c)/listino)) : 0;
             const prezzo = lotti.q ? lotti.unitario : listino;
-            return {p:k,dose,scorte:lotti.q,inArrivo:transito,prezzo,massimo:Math.floor((unita+esterni)/dose),richiesto:dose*piano};
+            return {p:k,dose,qualita:lotti.qualita,scorte:lotti.q,inArrivo:transito,prezzo,massimo:Math.floor((unita+esterni)/dose),richiesto:dose*piano};
         });
         const riserva = p.risorsa ? s.riserve[i][x.p] || 0 : Infinity;
         const variabile = p.costo*s.macro.energia*s.macro.prezzi*(1-D.livelloRicerca(c,x.p)*.045);
@@ -139,5 +139,50 @@
         return voci;
     }
 
-    Object.assign(D,{fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi});
+    function stimaInvestimento(s,c,tipo,p,luogo,id) {
+        const q=D.preventivoSede(s,c,tipo,p,luogo,id);
+        if (!q.totale || tipo==='deposito') return q;
+        const listino=D.quotazione(s,luogo,p);
+        const sede={tipo,p,luogo,livello:1,turni:1,salario:100,ritmo:75,stato:100,morale:78,formazione:0,
+            aperta:true,personale:q.personale,approvv:'misto',qualitaAcquisti:'standard',obiettivo:0,
+            prezzo:listino.prezzo,valore:q.totale,terreno:q.terreno,fattoreLotto:q.lotto?.capacita,
+            costiLotto:q.lotto ? D.zoneLotti[q.lotto.zona].costi : 1};
+        const stima=tipo==='negozio' ? stimaNegozio(s,c,sede) : stimaImpianto(s,c,sede);
+        return {...q,roi:12*stima.margine/q.totale};
+    }
+
+    function centroStimato(s,x) {
+        return {tipo:x.tipo,costoMaterie:x.ultimo.materie || 0,costoLavorazione:x.ultimo.lavorazione || 0,
+            noloInput:x.ultimo.noloInput || 0,logistica:x.ultimo.logistica || 0,costoVenduto:x.ultimo.costoVenduto || 0,
+            centro:x.ultimo.maturati || {}};
+    }
+
+    function indicatoriSede(s,c,x,r) {
+        const v=x.ultimo;
+        const utilizzo=x.tipo==='deposito' ? D.pesoStoccato(c,x.luogo)/D.spazioTotale(c,x.luogo) :
+            v.cap ? (v.prodotte || v.vendute || 0)/v.cap : r?.utilizzo || 0;
+        const fermo=!x.personale || x.tipo!=='deposito' && (!x.ritmo || Boolean(v.causa) && !(v.prodotte || v.vendute));
+        const [stato,colore]=!x.aperta ? ['Sospesa','warm-text'] : fermo ? ['Ferma','down'] :
+            utilizzo>.90 ? ['Satura','warm-text'] : ['Attiva','up'];
+        const margine=x.tipo==='negozio' && r ? r.margine-D.sum(Object.values(r.centro)) : null;
+        return {utilizzo,stato,colore,margine};
+    }
+
+    function classifica(s) {
+        const volumi={};
+        let totale=0;
+        for (const m of Object.values(s.mercati)) {
+            const dati=s.aperto ? m.corrente : m.mese===s.mese-1 ? m : null;
+            if (!dati) continue;
+            totale+=dati.esterno || 0;
+            for (const [id,r] of Object.entries(dati.societa)) {
+                volumi[id]=(volumi[id] || 0)+r.q;
+                totale+=r.q;
+            }
+        }
+        return Object.values(s.societa).map(c => ({id:c.id,nome:c.nome,patrimonio:D.bilancio(c).patrimonio,
+            utile:c.storico.at(-1)?.utile ?? null,quota:totale ? (volumi[c.id] || 0)/totale : null}));
+    }
+
+    Object.assign(D,{fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

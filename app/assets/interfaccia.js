@@ -7,35 +7,35 @@ globalThis.UI = (() => {
     const headerKpi = document.querySelector('#header-kpi');
     const alertCount = document.querySelector('#alert-count');
     const main = document.querySelector('#main');
-    const menu = document.querySelector('#menu');
     const choices = document.querySelector('#choices');
     const notify = document.querySelector('#toast');
     const select = document.querySelector('#company');
     const meseElement = document.querySelector('#date');
-    const next = document.querySelector('#advance');
-    const day = document.querySelector('#advance-day');
+    let avanzamento = false;
     const inputBackup = document.querySelector('#backup-input');
     let s = null;
     let datiVista = null;
     let azienda = D.CAPOGRUPPO;
-    let pagina = 'quadro';
+    let pagina = 'mappa';
     let timer;
     let autoOK = true;
     let velocita = 0;
     const ultimeViste = {};
     const gruppi = [
-        {id:'quadro',nome:'Panoramica',icona:'M4 11 12 4l8 7v9H4z M9 20v-6h6v6',voci:[['quadro','Riepilogo'],['guida','Guida']]},
-        {id:'operazioni',nome:'Operazioni',icona:'M3 19V9l6 3V8l6 4V5h4v14z M7 16h2m3 0h2m3 0h2',voci:[['sedi','Sedi'],['filiere','Filiere'],['commesse','Commesse']]},
-        {id:'territorio',nome:'Mappa',icona:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15',voci:[['mappa','Mappa']]},
-        {id:'finanza',nome:'Finanza',icona:'M3 20h18M6 16v-5m6 5V5m6 11V8',voci:[['bilancio','Bilancio'],['banche','Banche'],['borsa','Borsa']]},
-        {id:'mercati',nome:'Mercato',icona:'M3 7h16m-4-4 4 4-4 4M21 17H5m4-4-4 4 4 4',voci:[['mercato','Mercati'],['gruppo','Società']]}
+        {id:'territorio',nome:'Territorio',icona:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15',voci:[['mappa','Territorio']]},
+        {id:'operazioni',nome:'Operazioni',icona:'M3 19V9l6 3V8l6 4V5h4v14z M7 16h2m3 0h2m3 0h2',voci:[['sedi','Sedi'],['filiere','Filiere'],['mercato','Mercati'],['commesse','Commesse']]},
+        {id:'finanza',nome:'Finanza',icona:'M3 20h18M6 16v-5m6 5V5m6 11V8',voci:[['bilancio','Conto economico'],['patrimonio','Patrimonio e cassa'],['banche','Credito e borsa']]},
+        {id:'analitica',nome:'Analitica',icona:'M3 20h18M4 15l5-6 4 4 7-8',voci:[['analitica','Confronto'],['quadro','Riepilogo']]},
+        {id:'partita',nome:'Partita',icona:'M5 3h12l3 3v15H4V3zM8 3v6h8V3M8 21v-6h8v6',voci:[['partita','Partita'],['guida','Guida']]}
     ];
-    const gruppoPagina = id => gruppi.find(g => g.voci.some(([v]) => v === id)) || gruppi[0];
+    const gruppoPagina = id => id === 'borsa' || id === 'gruppo' ? gruppi[2] : gruppi.find(g => g.voci.some(([v]) => v === id)) || gruppi[0];
     const mesi = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
     const euro = new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
     const numeri = new Intl.NumberFormat('it-IT',{maximumFractionDigits:0});
     const decimi = new Intl.NumberFormat('it-IT',{maximumFractionDigits:2});
     const money = v => euro.format(v || 0);
+    const compatto = new Intl.NumberFormat('it-IT',{notation:'compact',maximumFractionDigits:1});
+    const breve = v => compatto.format(v || 0)+' €';
     const num = v => numeri.format(v || 0);
     const pct = (v,cifre = 1) => new Intl.NumberFormat('it-IT',{style:'percent',maximumFractionDigits:cifre}).format(v || 0);
     const date = m => mesi[(m-1)%12] + ' · Anno ' + (Math.floor((m-1)/12)+1);
@@ -78,7 +78,7 @@ globalThis.UI = (() => {
     const forms = {};
     const changes = {};
     const filters = {
-        zona:0,luogo:0,prodotto:0,settore:'',ricerca:'',reparto:'tutte',book:'TSP',report:'sintesi',banca:'valle',giornale:0,
+        zona:0,luogo:0,prodotto:0,settore:'',ricerca:'',reparto:'tutte',book:'TSP',banca:'valle',giornale:0,
         bando:'aperti',mercato:'dettaglio',gruppo:'gruppo',azioni:'trading',quantita:1,finanza:'credito'
     };
     const own = () => datiVista.societa[azienda];
@@ -90,7 +90,7 @@ globalThis.UI = (() => {
 
     function toast(t,errore = false) {
         window.clearTimeout(timer);
-        const dialogo = choices.open ? choices : menu.open ? menu : null;
+        const dialogo = choices.open ? choices : null;
         const feedback = dialogo?.querySelector('.dialog-feedback');
         if (feedback) {
             notify.textContent = '';
@@ -120,25 +120,22 @@ globalThis.UI = (() => {
         </svg><figcaption>${escape(etichetta)} <b>${formato(punti.at(-1))}</b></figcaption></figure>`;
     }
 
-    function apri(titolo,contenuto,dialogo = choices,stile = '') {
+    function apri(titolo,contenuto,stile = '') {
         impostaVelocita(0);
-        if (dialogo === choices) dialogo.classList.toggle('bottom-sheet',stile === 'cassetto');
-        const id = dialogo === menu ? 'menu-title' : 'choices-title';
-        dialogo.innerHTML = `<div class="dialog-title"><h2 id="${id}">${escape(titolo)}</h2><form method="dialog">
+        choices.classList.toggle('bottom-sheet',stile === 'cassetto');
+        choices.innerHTML = `<div class="dialog-title"><h2 id="choices-title">${escape(titolo)}</h2><form method="dialog">
             <button type="submit" class="close" aria-label="Chiudi">×</button></form></div>
             <p class="dialog-feedback" role="status"></p>${contenuto}`;
-        if (!dialogo.open) dialogo.showModal();
+        if (!choices.open) choices.showModal();
     }
 
     function chiudi() {
         if (choices.open) choices.close();
-        if (menu.open) menu.close();
     }
 
     function indietro() {
         if (choices.open) choices.close();
-        else if (menu.open) menu.close();
-        else if (pagina !== 'quadro') go('quadro');
+        else if (pagina !== 'mappa') go('mappa');
         else return false;
         return true;
     }
@@ -191,11 +188,10 @@ globalThis.UI = (() => {
         filters.zona = 0;
         filters.prodotto = D.scenario(s)?.profilo === 'startup' ? D.indice.pane : D.indice.grano;
         filters.book = 'TSP';
-        filters.report = 'sintesi';
         impostaVelocita(0);
         chiudi();
         persist();
-        go('quadro',true);
+        go('mappa',true);
     }
 
     function importaBackup(raw) {
@@ -226,7 +222,7 @@ globalThis.UI = (() => {
         setTimeout(() => URL.revokeObjectURL(url),1200);
     }
 
-    function menuPartita() {
+    function contenutoPartita() {
         const dettagli = s.scenario ? D.capitali[s.scenario.config.profilo].nome : s.difficolta === 'difficile' ? 'Difficile' : s.difficolta === 'sandbox' ? 'Libera' : 'Standard';
         const slots = [1,2,3,4].map(i => {
             const slot = leggiSlot('slot' + i);
@@ -235,13 +231,13 @@ globalThis.UI = (() => {
             return `<div class="slot"><div><strong>Slot ${i}</strong><br><small>${escape(descrizione)}</small></div><div class="row nowrap">
                 ${btn('Salva','save',i)}${btn('Carica','load',i,'',!stato)}</div></div>`;
         }).join('');
-        const sessione = `<div class="menu-stack"><p><b>${date(s.mese)} · ${dettagli}</b><br><small>${autoOK ? 'Salvataggio automatico attivo' : 'Salvataggio automatico non disponibile'}</small></p>
-            <div class="row">${btn('Riprendi','close','','primary')}${btn('Nuova partita','nuova')}${btn('Come si gioca','go','guida')}</div>
+        return `<div class="menu-stack"><p><b>${date(s.mese)} · ${dettagli}</b><br><small>${autoOK ? 'Salvataggio automatico attivo' : 'Salvataggio automatico non disponibile'}</small></p>
+            <div class="row">${btn('Riprendi','go','mappa','primary')}${btn('Nuova partita','nuova')}${btn('Come si gioca','go','guida')}</div>
             ${s.scenario ? `<div class="row"><span class="seed-code">${escape(s.scenario.config.seme)}</span>${btn('Copia seed','copia-seme',s.scenario.config.seme)}</div>` : ''}
             <h3>Salvataggi manuali</h3>${slots}
             <div class="row">${btn('Esporta partita','export')}${btn('Importa partita','import')}</div></div>`;
-        apri('Menu di partita',sessione,menu);
     }
+    views.partita = contenutoPartita;
 
     function comando(codice,dati = {},esitoTesto,finito) {
         const aggiornata = D.copia(s);
@@ -287,18 +283,19 @@ globalThis.UI = (() => {
             select.dataset.firma = firma;
         }
         select.value = azienda;
-        meseElement.textContent = 'Giorno '+s.giorno+' · '+date(s.mese);
+        meseElement.textContent = s.giorno+'/'+((s.mese-1)%12+1)+' · A'+(Math.floor((s.mese-1)/12)+1);
+        meseElement.setAttribute('aria-label','Calendario · '+dataGiorno(D.oggi(s)));
         const bilancio = D.bilancio(c);
         const variazione = bilancio.cassa-c.cassaInizio;
         headerKpi.innerHTML = [
             ['Cassa',bilancio.cassa],['Flusso mese',variazione],['Patrimonio',bilancio.patrimonio]
-        ].map(([titolo,v],i) => `<div><small>${titolo}</small><strong class="${i === 1 || v < 0 ? status(v) : ''}">${i === 1 && v > 0 ? '+' : ''}${money(v)}</strong></div>`).join('');
+        ].map(([titolo,v],i) => `<div><small>${titolo}</small><strong title="${money(v)}" class="${i === 1 || v < 0 ? status(v) : ''}">${i === 1 && v > 0 ? '+' : ''}${breve(v)}</strong></div>`).join('');
         const allarmi = D.allarmi(datiVista,c).length;
         alertCount.textContent = String(allarmi);
         alertCount.classList.toggle('critici',allarmi > 0);
         document.querySelector('#open-alerts').setAttribute('aria-label','Allarmi operativi · '+allarmi);
-        document.querySelector('#side-state').innerHTML = `<small>Fase del ciclo</small><strong>${escape(D.fase(s).nome)}</strong>
-            <small>${escape(c.nome)}</small>`;
+        document.querySelector('#partita-tools').hidden = pagina !== 'partita';
+        document.body.dataset.vista = pagina;
         const attivo = gruppoPagina(pagina).id;
         if (nav.dataset.gruppo !== attivo) {
             nav.dataset.gruppo = attivo;
@@ -309,7 +306,8 @@ globalThis.UI = (() => {
         subnav.hidden = voci.length < 2;
         if (subnav.dataset.pagina !== pagina) {
             subnav.dataset.pagina = pagina;
-            subnav.innerHTML = voci.map(([id,nome]) => `<button type="button" data-action="go" data-id="${id}"${pagina === id ? ' aria-current="page"' : ''}>${nome}</button>`).join('');
+            const sezione = ['borsa','gruppo'].includes(pagina) ? 'banche' : pagina;
+            subnav.innerHTML = voci.map(([id,nome]) => `<button type="button" data-action="go" data-id="${id}"${sezione === id ? ' aria-current="page"' : ''}>${nome}</button>`).join('');
         }
         main.innerHTML = views[pagina]();
         if (renderDopo) renderDopo();
@@ -324,15 +322,15 @@ globalThis.UI = (() => {
     }
 
     function avanza(mese,giorni = 1,silenzioso = false) {
-        if (next.disabled || day.disabled) return;
-        next.disabled = day.disabled = true;
+        if (avanzamento) return;
+        avanzamento = true;
         try {
             comando('avanza',{mese,giorni},e => !silenzioso && e.report ? 'Chiusura completata · risultato '+money(last(own()).utile) : '');
         } catch (e) {
             impostaVelocita(0);
             erroreGenerico(e);
         } finally {
-            next.disabled = day.disabled = false;
+            avanzamento = false;
         }
     }
 
@@ -357,7 +355,6 @@ globalThis.UI = (() => {
     }
 
     function nuovaConfigurazione(prima = false) {
-        if (menu.open) menu.close();
         const h = D.impostazioniIniziali;
         const sc = (nome,voci,sel,change) => `<select name="${nome}"${change ? ' data-change="scenario-anteprima"' : ''}>${voci.map(([v,n]) => option(v,n,sel)).join('')}</select>`;
         const valori = (nome,etichette) => sc(nome,D.valoriScenario[nome].map((v,i) => [v,etichette[i]]),h[nome],true);
@@ -410,6 +407,8 @@ globalThis.UI = (() => {
             if (g) go(ultimeViste[id] || g.voci[0][0]);
         },
         velocita:id => impostaVelocita(Number(id)),
+        tempo:() => apri('Calendario',`<div class="row">${pill(dataGiorno(D.oggi(s)))}${btn('Avanza giorno','passo','giorno')}${btn('Chiudi mese','passo','mese','primary')}</div>`),
+        passo:id => { chiudi(); avanza(id === 'mese'); },
         allarmi:allarmiOperativi,
         'allarme-sede':id => { go('sedi'); actions.sede(id); },
         nuova:() => nuovaConfigurazione(),
@@ -427,7 +426,7 @@ globalThis.UI = (() => {
             const salva = () => {
                 try {
                     if (!scriviKey('slot'+id,{partita:s,creato:Date.now(),azienda})) throw Error();
-                    menuPartita();
+                    render();
                     toast('Partita salvata nello slot '+id);
                 } catch { toast('Impossibile scrivere il salvataggio.',true); }
             };
@@ -473,9 +472,6 @@ globalThis.UI = (() => {
         if (D.scenario(s)?.profilo === 'startup') filters.prodotto = D.indice.pane;
         datiVista = D.snapshot(s);
         if (precedente && !s.scenario && s.versione !== precedente.partita?.versione) persist();
-        document.querySelector('#open-menu').addEventListener('click',menuPartita);
-        next.addEventListener('click',() => avanza(true));
-        day.addEventListener('click',() => avanza(false));
         select.addEventListener('change',e => societa(e.target.value));
         inputBackup.addEventListener('change',async () => {
             const file = inputBackup.files[0];
@@ -511,7 +507,7 @@ globalThis.UI = (() => {
         });
         document.addEventListener('visibilitychange',() => { if (document.hidden) impostaVelocita(0); });
         window.setInterval(() => {
-            if (velocita && !document.hidden && !menu.open && !choices.open && !gestoInCorso() &&
+            if (velocita && !document.hidden && !choices.open && !gestoInCorso() &&
                 !document.activeElement?.matches('input,select,textarea,[contenteditable]')) avanza(false,velocita,true);
         },1250);
         const masthead = document.querySelector('.masthead');
@@ -524,7 +520,7 @@ globalThis.UI = (() => {
     let gestoInCorso = () => false;
     function registraGesto(fn) { gestoInCorso = fn; }
 
-    return {D,views,actions,forms,changes,filters,nav,main,menu,choices,toast,money,num,pct,decimi,date,dataGiorno,plural,escape,status,valore,btn,pill,heading,
+    return {D,views,actions,forms,changes,filters,nav,main,choices,toast,money,num,pct,decimi,date,dataGiorno,plural,escape,status,valore,btn,pill,heading,
         stat,card,no,option,luoghi,prodotti,settori,table,inputNum,selectName,label,send,account,own,parent,last,apri,chiudi,conferma,comando,
         render,dopoRender,registraGesto,go,societa,spark,avvia,get s() { return datiVista; },get pagina() { return pagina; }};
 })();

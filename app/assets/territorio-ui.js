@@ -81,6 +81,7 @@
     };
 
     const visteMappa = {
+        base:{nome:"Base",colore:"#87a6b7",legenda:"Edifici e trasporti"},
         domanda:{nome:'Domanda',colore:'#8adff2',legenda:'Domanda stimata del prodotto e potere d’acquisto locale'},
         costi:{nome:'Costi',colore:'#edb86d',legenda:'Terreno industriale e salario base mensile'},
         quote:{nome:'Quote',colore:'#bdabef',legenda:'Quota del primo operatore locale sul volume venduto'},
@@ -92,6 +93,7 @@
     const classeSede = (x,allarmi) => !x.aperta ? 'sospesa' : allarmi.has(x.id) ? 'ferma' : 'owned';
 
     function misureMappa(s,c,i,p,visuale,occupati) {
+        if (visuale === 'base') return {intensita:0,nota:D.portuale(s,i) ? 'Scalo commerciale' : D.comune(s,i).tipo};
         if (visuale === 'costi') {
             const lotti = (s.mondo?.lotti[i] || []).filter(l => l.zona === 'industriale' && !occupati.has(l.id));
             const terreno = lotti.length ? Math.min(...lotti.map(l => D.valoreTerreno(s,l))) : 0;
@@ -110,8 +112,10 @@
             return {intensita:Math.min(1,costo/200),nota:M(costo)+' · '+D.giorniRotta(s,i,b,c)+' g'};
         }
         const profilo = D.profilo(s,i);
-        const domanda = D.quotazione(s,i,p).domanda;
-        return {intensita:Math.min(1,Math.sqrt(domanda/330)*.72),nota:N(domanda)+' u. · '+M(profilo.reddito)};
+        const m=D.fornita(s,i,p);
+        const copertura=m.osservata ? m.volume/m.osservata : m.offertaNominale/m.voce.domanda;
+        const spazio=Math.max(0,1-copertura);
+        return {intensita:Math.min(1,profilo.potere*(.20+spazio*.8)),nota:N(m.voce.domanda)+' u. · '+P(spazio)+' scoperta'};
     }
 
     function territorioSvg(zona,strade,flussi,marcatori,indicatori) {
@@ -296,28 +300,45 @@
         }).join('');
     }
 
-    function apriDistretto(luogo) {
-        const s = U.s,c = U.own(), l = D.comune(s,luogo), t = D.profilo(s,luogo);
-        const occupati = D.terreniOccupati(s);
-        const rivali = Object.values(s.societa).filter(k => k.id!==c.id).flatMap(k => k.sedi.filter(x=>x.luogo===luogo).map(x=>[k,x]));
-        const sedi = c.sedi.filter(x => x.luogo === luogo);
-        const vicini = D.reteStradale(s).filter(([a,b]) => a === luogo || b === luogo).map(([a,b,km]) => [a === luogo ? b : a,km]).sort((a,b) => a[1]-b[1]);
-        const popolazione = s.pop[luogo];
-        const risorse = risorseDistretto(s,luogo);
-        U.apri(l.nome,`<div class="gapped">
-            <div class="row">${pill(l.tipo)}${D.portuale(s,luogo) ? pill('Scalo commerciale','blue') : ''}<small>${E(l.profilo)}</small></div>
-            <div class="stats">${stat('Abitanti',N(popolazione),P(popolazione/l.abitanti-1)+' dall’inizio')}
-                ${stat('Reddito medio',M(t.reddito)+'/mese',P(t.occupazione)+' di occupazione')}
-                ${stat('Salario base',M(D.round(l.paga*s.macro.salario))+'/mese',N(D.posti(s,luogo))+' candidati')}
-                ${stat('Oneri locali',P(t.tassa)+'/anno',P(t.infrastruttura)+' infrastruttura')}</div>
-            ${mercatoDistretto(s,luogo,F.prodotto)}
-            <div class="gapped line district-list"><h4>Lotti e destinazioni d’uso</h4>${lottiDistretto(s,luogo,occupati) || no('Lotti storici senza suddivisione catastale.')}</div>
-            ${risorse ? `<div class="gapped line"><h4>Risorse estraibili</h4><div class="resource-list">${risorse}</div></div>` : ''}
-            <div class="gapped line"><h4>Collegamenti diretti</h4>${vicini.length ? table(['Destinazione','Strada','Consegna','Nolo 50 u.'],
-                vicini.map(([i,km]) => [btn(D.citta[i].nome,'luogo-mappa',i,'text-button'),N(km)+' km',D.giorniRotta(s,luogo,i,c)+' g',M(D.nolo(s,luogo,i,50,c))])) : no('Nessuna strada diretta.')}</div>
-            <div class="gapped line"><h4>Sedi locali</h4>
-                <div class="row">${sedi.map(x => btn((x.aperta ? x.personale ? 'Attiva' : 'Ferma' : 'Sospesa')+' · '+(x.tipo === 'deposito' ? D.TIPI[x.tipo] : D.prodotti[x.p].nome),'sede',x.id)).join('')}${rivali.slice(0,12).map(([k,x]) => pill(k.nome+' · '+(x.tipo === 'deposito' ? 'Magazzino' : D.prodotti[x.p].nome),x.aperta ? '' : 'warm')).join('') || (!sedi.length ? no('Nessuna sede in questo comune.') : '')}</div></div>
-            <div class="row line">${btn('Apri mercato','mercato-luogo',luogo)}${btn('Costruisci qui','build-local',luogo,'primary')}</div></div>`,U.choices,'cassetto');
+    function apriDistretto(luogo,tab='mercato') {
+        const s=U.s,c=U.own(),l=D.comune(s,luogo),t=D.profilo(s,luogo);
+        const occupati=D.terreniOccupati(s);
+        const sedi=c.sedi.filter(x=>x.luogo===luogo);
+        const p=F.prodotto;
+        const prodotti=[p,...D.prodotti.flatMap((z,i)=>z.settoreId===D.prodotti[p].settoreId && i!==p?[i]:[]).slice(0,11)];
+        const righe=prodotti.map(i=>{
+            const m=D.fornita(s,luogo,i);
+            const vendute=D.sum(m.operatori.map(x=>x.q));
+            const prezzo=vendute?D.sum(m.operatori.map(x=>x.q*x.prezzo))/vendute:m.voce.prezzo;
+            const nomi=[E(D.prodotti[i].nome),N(m.osservata || m.voce.domanda),N(m.osservata ? m.volume : m.offertaNominale),M(prezzo)];
+            return nomi;
+        });
+        const tipi=Object.entries(D.TIPI).map(([id,nome])=>{
+            const articolo=id==='impianto' && D.prodotti[p].risorsa && !s.riserve[luogo][p]?D.indice.pane:p;
+            const v=D.stimaInvestimento(s,c,id,articolo,luogo);
+            return [btn(nome,'build-tipo',id+':'+luogo+':'+articolo,'text-button',!v.totale),
+                v.totale?M(v.terreno):'—',v.totale?M(v.costruzione):'—',v.roi==null?'—':U.valore(v.roi,P)];
+        });
+        const risorse=risorseDistretto(s,luogo);
+        U.apri(l.nome,`<div class="stats">${stat('Abitanti',N(s.pop[luogo]))}${stat('Reddito',M(t.reddito))}
+            ${stat('Salario',M(D.round(l.paga*s.macro.salario)))}${stat('Oneri',P(t.tassa))}</div>
+            <div class="segment">${btn('Mercato','distretto-tab',luogo+':mercato',tab==='mercato'?'active':'')}
+                ${btn('Costruisci','distretto-tab',luogo+':costruisci',tab==='costruisci'?'active':'')}${btn('Servizi','distretto-tab',luogo+':servizi',tab==='servizi'?'active':'')}</div>
+            ${tab==='mercato'? `<div class="gapped">${label('Prodotto',`<select data-change="prodotto-distretto" data-luogo="${luogo}">${U.prodotti(p)}</select>`)}
+                ${table(['Bene','Domanda','Offerta','Prezzo'],righe)}
+                <details><summary>?</summary><small>Offerta come venduto nei mercati rilevati, altrimenti capacità stimata. Prezzo medio delle vendite locali o listino.</small></details>
+                ${btn('Scambi','mercato-luogo',luogo)}</div>`:
+                tab==='costruisci'?`<div class="gapped">${table(['Edificio','Terreno','Cantiere','ROI annuo'],tipi)}
+                    <details><summary>?</summary><small>ROI operativo sul capitale iniziale, stimato ai listini attuali. Usa il prodotto selezionato e la capacità utilizzabile. Magazzini senza ricavo diretto.</small></details>
+                    <div class="district-list">${lottiDistretto(s,luogo,occupati)}</div></div>`:
+                `<div class="gapped"><div class="row">${D.portuale(s,luogo)?pill('Porto','blue'):''}${pill(N(D.posti(s,luogo))+' candidati')}
+                    ${pill('Infrastruttura '+P(t.infrastruttura))}
+                    ${sedi.map(x=>btn(x.tipo==='deposito'?'Magazzino':D.prodotti[x.p].nome,'sede',x.id)).join('')}</div>
+                    ${risorse?`<div class="resource-list">${risorse}</div>`:''}
+                    ${table(['Destinazione','Km','Giorni'],D.reteStradale(s).filter(([a,b])=>a===luogo||b===luogo).map(([a,b,km])=>{
+                        const i=a===luogo?b:a;
+                        return [btn(D.citta[i].nome,'luogo-mappa',i,'text-button'),N(km),N(D.giorniRotta(s,luogo,i,c))];
+                    }))}</div>`}`,'cassetto');
     }
 
     function apriLotto(id) {
@@ -330,24 +351,24 @@
         const proprietario = D.terreniOccupati(s).get(id);
         const prodottoAdatto = p => D.lottoCompatibile(lotto,z.tipo,p);
         const p = prodotto ?? (prodottoAdatto(F.prodotto) ? F.prodotto : D.prodotti.findIndex((_,k) => prodottoAdatto(k)));
-        const q = proprietario ? {} : D.preventivoSede(s,c,z.tipo,p,luogo,id);
+        const q = proprietario ? {} : D.stimaInvestimento(s,c,z.tipo,p,luogo,id);
         const t = D.profilo(s,luogo);
         U.apri('Lotto '+id.split('-')[1]+' · '+comune.nome,`<div class="gapped"><div class="row">${pill(z.nome,'blue')}
             ${lotto.quiete ? pill('Vincoli per industria pesante','warm') : ''}${prodotto !== null ? pill(D.prodotti[prodotto].nome) : ''}</div>
             <small>${N(s.pop[luogo])} abitanti · reddito ${M(t.reddito)}/mese · oneri locali ${P(t.tassa)}/anno</small>
             ${proprietario ? `<p>Occupato da <b>${E(s.societa[proprietario.societa].nome)}</b>.</p>` :
                 `<div class="stats">${stat('Terreno',M(q.terreno ?? D.valoreTerreno(s,lotto)))}${stat('Investimento',q.totale ? M(q.totale) : '—')}
-                    ${stat('Costi fissi e personale',q.costi ? M(q.costi)+'/mese' : '—')}${stat('Sede produttiva o logistica',q.vicina == null ? '—' : N(q.vicina)+' km')}</div>
+                    ${stat('Costi mensili',q.costi ? M(q.costi) : '—')}${stat('ROI annuo',q.roi == null ? '—' : P(q.roi))}</div>
                     ${z.tipo !== 'deposito' ? `<small>Preventivo per ${E(D.prodotti[p].nome)} · capacità del lotto ${P(lotto.capacita)} del riferimento.</small>` : ''}
                     ${q.errore ? `<small class="down">${E(q.errore)}</small>` : ''}`}
             ${mercatoDistretto(s,luogo,p)}
             <div class="row line">${btn('Torna al distretto','luogo-mappa',luogo)}
-            ${!proprietario ? btn('Costruisci qui','build-lotto',id,'primary') : proprietario.societa===c.id ? btn('Gestisci sede','sede',proprietario.sede,'primary') : ''}</div></div>`,U.choices,'cassetto');
+            ${!proprietario ? btn('Costruisci qui','build-lotto',id,'primary') : proprietario.societa===c.id ? btn('Gestisci sede','sede',proprietario.sede,'primary') : ''}</div></div>`,'cassetto');
     }
 
     U.views.mappa = () => {
         const s = U.s,c = U.own(),zona = F.zona,p = F.prodotto;
-        const vista = F.mappaLayer || 'domanda';
+        const vista = F.mappaLayer || 'base';
         const layer = visteMappa[vista];
         const punti = D.citta.flatMap((x,i) => x.zona === zona ? [i] : []);
         const strade = D.reteStradale(s).filter(([a,b]) => punti.includes(a) && punti.includes(b));
@@ -363,7 +384,7 @@
             const classi = sedi.map(t => classeSede(t,allarmi));
             const stato = ['ferma','owned','sospesa'].find(k=>classi.includes(k)) || '';
             const misura = misureMappa(s,c,i,p,vista,occupati);
-            indicatori.push(`<circle class="map-halo" style="--halo:${layer.colore}" cx="${x.x}" cy="${x.y}" r="${(2+misura.intensita*7.2).toFixed(1)}"/>`);
+            if (vista!=='base') indicatori.push(`<circle class="map-halo" style="--halo:${layer.colore}" cx="${x.x}" cy="${x.y}" r="${(2+misura.intensita*7.2).toFixed(1)}"/>`);
             righe.push([btn(x.nome,'luogo-mappa',i,'text-button'),E(misura.nota),sedi.length ? N(sedi.length) : '—',D.portuale(s,i) ? 'Scalo' : E(x.tipo)]);
             return `<button type="button" class="map-point ${x.tipo === 'Città' ? 'urban' : ''} ${stato}"
                 style="--x:${x.x}%;--y:${x.y}%" data-action="luogo-mappa" data-id="${i}" aria-pressed="${F.luogo === i}"
@@ -371,20 +392,19 @@
                 <span class="dot" aria-hidden="true"></span>${sedi.length ? `<span class="map-site" aria-hidden="true">${sedi.length}</span>` : ''}
                 <span class="map-label" aria-hidden="true">${E(x.nome)}</span></button>`;
         }).join('');
-        return heading('Territorio','Atlante industriale',`${D.citta.length} località in ${D.regioni.length} regioni. Tocca un centro per vedere domanda, collegamenti e lotti.`) +
-            `<section class="card map-shell">
+        return `<section class="card map-shell">
                 <div class="segment" aria-label="Regione">${D.regioni.map((r,i) => btn(r,'zona',i,i === zona ? 'active' : '')).join('')}</div>
                 <div class="map-controls controls"><div class="segment" aria-label="Livello informativo">${Object.entries(visteMappa).map(([id,l]) =>
                     btn(l.nome,'layer-mappa',id,vista === id ? 'active' : '')).join('')}</div>
                     ${label('Prodotto di riferimento',`<select data-change="prodotto-mappa">${U.prodotti(p)}</select>`)}</div>
                 ${territorioSvg(zona,strade,flussi,marcatori,indicatori.join(''))}
-                <div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
+                <details class="map-legenda"><summary>Legenda e località</summary><div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
                     ${pill('● Sede attiva','blue')}${pill('● Sospesa','warm')}${pill('● Criticità','red')}${pill('┄ Trasporto merci')}</div>
-                <details><summary>Confronta le località</summary>${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}</details>
+                ${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}</details>
             </section>
-            ${card('Ultimi movimenti merci',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
+            <details><summary>Movimenti merci</summary>${card('Ultimi movimenti',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
               [E(D.prodotti[f.p].nome),E(D.citta[f.a].nome),E(D.citta[f.b].nome),N(f.q),M(f.costo)])) : no('Le rotte compaiono quando spedisci o attivi rifornimenti automatici.'))}
-            ${U.vistaSpedizioni(c)}`;
+            ${U.vistaSpedizioni(c)}</details>`;
     };
 
     function distintaFiliere(p,q) {
@@ -507,6 +527,7 @@
             apriDistretto(F.luogo);
         },
         'lotto-mappa':apriLotto,
+        'distretto-tab':id=>{const [luogo,tab]=id.split(':');apriDistretto(Number(luogo),tab);},
         'layer-mappa':id => { F.mappaLayer = id; U.render(); },
         'mappa-zoom':id => {
             const f = U.main.querySelector('[data-map]');
@@ -525,6 +546,7 @@
         ricerca:p => U.comando('ricerca',{p:Number(p)},'Progetto di ricerca avviato')
     });
     Object.assign(U.changes,{
+        'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo));},
         'prodotto-mappa':v => { F.prodotto = Number(v); U.render(); },
         'quantita-filiera':v => { F.quantita = Number(v); U.render(); },
         'luogo-filiera':v => { selezionaLuogo(v); U.render(); },

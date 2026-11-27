@@ -152,7 +152,7 @@
             return [btn(q.id+' · '+a.nome,'titolo',q.id,'text-button'),M(q.prezzo),P((q.prezzo-q.apertura)/q.apertura),
                 M(q.prezzo*q.azioni),M(D.bilancio(a).patrimonio),P(D.quota(s,a.id),2)];
         });
-        return heading('Mercato dei capitali','Borsa industriale','Azioni, ordini condizionati, dividendi e controllo societario.') +
+        return strumentiCapitale() +
             `<div class="stats">${stat('Società quotate',N(listino.length))}${stat('Valore portafoglio',M(valore))}
                 ${stat('Valore a bilancio',M(totale))}${stat('Ordini aperti',N(ordini.length))}</div>
             <div class="segment">${tabs.map(([i,x]) => btn(x,'borsa-tab',i,view===i?'active':'')).join('')}</div>
@@ -281,7 +281,7 @@
         const c = U.own();
         const b = D.banca(F.banca) || D.banche[0];
         const r = D.merito(c);
-        return heading('Tesoreria','Banche e credito','Confronta rate, cassa e garanzie. Il rating dipende dai risultati e dagli insoluti della società operativa.') +
+        return strumentiCapitale() +
             `<div class="stats">${stat('Rating interno',r.descrizione)}${stat('Tasso di riferimento',P(s.macro.tasso,2))}
                 ${stat('Debito bancario',M(D.bilancio(c).mutui))}${stat('Depositi vincolati',M(D.saldo(c,'deposito')))}</div>
             <div class="segment">${btn('Credito','banca-tab','credito',F.finanza==='credito'?'active':'')}
@@ -290,15 +290,35 @@
             ${F.finanza === 'depositi' ? depositi(c,b) : F.finanza === 'fido' ? vistaFido(c,b) : prestiti(c,b)}`;
     };
 
-    function contoEconomico(r) {
-        const righe = Object.entries(r.contoEconomico).filter(([k,v]) => v || ['vendite','merci','stipendi','imposte'].includes(k))
-            .map(([k,v]) => [E(D.conti[k][0]),U.valore(-v)]);
-        return `<div class="grid">
-            ${card('Conto economico',table(['Voce','Importo'],righe))}
-            ${card('Risultati intermedi',table(['Misura','Importo'],[
-                ['Ricavi e altri proventi',M(r.ricavi)],['Costi operativi',M(-r.costi)],['EBITDA',U.valore(r.ebitda)],
-                ['Risultato operativo',U.valore(r.ebit)],['Utile prima delle imposte',U.valore(r.imponibile)],['Risultato netto',U.valore(r.utile)]
-            ]))}
+    function strumentiCapitale() {
+        return `<div class="segment">${btn('Banche','go','banche',U.pagina==='banche'?'active':'')}
+            ${btn('Borsa','go','borsa',U.pagina==='borsa'?'active':'')}${btn('Società e M&A','go','gruppo')}</div>`;
+    }
+
+    function variazione(v,prima) {
+        return Number.isFinite(prima) && prima ? U.valore((v-prima)/Math.abs(prima),x=>P(x,1)) : '—';
+    }
+
+    function contoEconomico(r,prima) {
+        const gruppi=[
+            ['Ricavi','ricavi',(_,k)=>D.conti[k][1]==='ricavo'],
+            ['Costi','costi',(_,k)=>D.conti[k][1]==='operativo'],
+            ['Ammortamenti',null,(v,k)=>k==='ammortamenti'],
+            ['Oneri finanziari',null,(_,k)=>D.conti[k][1]==='finanziario'],
+            ['Imposte',null,(v,k)=>k==='imposte']
+        ];
+        const conti=Object.entries(r.contoEconomico);
+        return `<div class="dashboard-compare">
+            ${card('Risultati',table(['Voce','Importo','Δ%'],[['EBITDA','ebitda'],['EBIT','ebit'],['Imponibile','imponibile'],['Utile','utile']]
+                .map(([nome,k])=>[nome,U.valore(r[k]),variazione(r[k],prima?.[k])])))}
+            ${card('Dettaglio',gruppi.map(([nome,k,filtro])=>{
+                const voci=conti.filter(([id,v])=>filtro(v,id) && (v || prima?.contoEconomico[id]));
+                const sommatoria=og=>-D.sum(voci.map(([id])=>og?.contoEconomico[id]||0));
+                const val=k?(k==='costi'?-r[k]:r[k]):sommatoria(r);
+                const confronto=prima?(k?(k==='costi'?-prima[k]:prima[k]):sommatoria(prima)):null;
+                return `<details class="conto-espandibile"><summary><span>${nome}</span><b>${M(val)}</b><span>${variazione(val,confronto)}</span></summary>
+                    ${table(['Conto','Importo','Δ%'],voci.map(([id,v])=>[E(D.conti[id][0]),M(-v),variazione(-v,-prima?.contoEconomico[id])]))}</details>`;
+            }).join(''))}
         </div>`;
     }
 
@@ -332,43 +352,27 @@
         </div>`;
     }
 
+    function periodo(c) {
+        return `<div class="row controls">${label('Periodo',`<select data-change="periodo-bilancio">
+            ${option(0,'Ultimo / in corso',F.giornale)}${c.storico.slice().reverse().map(m=>option(m.mese,U.date(m.mese),F.giornale)).join('')}</select>`)}</div>`;
+    }
+
     U.views.bilancio = () => {
-        const c = U.own();
-        const r = c.storico.find(x => x.mese === F.giornale) || U.last(c);
-        const aperto = !F.giornale;
-        const b = D.bilancio(c);
-        const tab = F.report;
-        const tabs = [['sintesi','Sintesi'],['conto','Conto economico'],['stato','Stato patrimoniale'],['scadenze','Scadenziario'],['giornale','Giornale'],['analitica','Centri di costo'],['annuale','Annuale gruppo']];
-        let corpo;
-        if (tab === 'analitica') corpo = U.vistaAnalitica(r);
-        else if (tab === 'annuale') corpo = U.vistaAnnuale();
-        else if (tab === 'stato') corpo = statoPatrimoniale(c,aperto ? null : r);
-        else if (tab === 'scadenze') corpo = scadenziario(c);
-        else if (tab === 'conto') corpo = r ? contoEconomico(r) : card('',no('Chiudi il primo mese per il consuntivo.'));
-        else if (tab === 'giornale') {
-            const righe = aperto ? c.righe : r?.giornale || [];
-            corpo = card('Registrazioni in partita doppia',righe.length ?
-                table(['Causale','Conto','Dare','Avere'],righe.slice(-85).reverse().flatMap(v => v.righe.map(([k,q],i) =>
-                    [i ? '' : E(v.descrizione),E(D.conti[k][0]),q>0 ? M(q) : '—',q<0 ? M(-q) : '—']))) : no('Nessuna registrazione disponibile.'));
-        } else {
-            const storia = c.storico.slice(-16).reverse();
-            corpo = `<div class="grid">
-                ${card('Andamento operativo',U.spark(serie(c,'ricavi',16),'Ricavi',M)+U.spark(serie(c,'utile',16),'Utile',M))}
-                ${card(r ? 'Rendiconto · '+U.date(r.mese) : 'Rendiconto',r ? rendiconto(r) : no('Disponibile dalla prima chiusura.'))}
-            </div>
-            ${card('Storico mensile',storia.length ? table(['Mese','Ricavi','EBITDA','Utile','Cassa','Patrimonio'],storia.map(x =>
-                [U.date(x.mese),M(x.ricavi),U.valore(x.ebitda),U.valore(x.utile),M(x.cassa),M(x.patrimonio)])) : no('Nessuna chiusura registrata.'))}
-            ${c.archivioV2?.length ? card('Consuntivi importati',table(['Mese','Ricavi','Utile','Patrimonio'],c.archivioV2.slice().reverse().map(x =>
-                [U.date(x.mese),M(x.ricavi),U.valore(x.utile),M(x.patrimonio)]))) : ''}`;
-        }
-        const selezione = `<div class="row controls">${label('Periodo del bilancio',
-            `<select data-change="periodo-bilancio">${option(0,'In corso / ultimo consuntivo',F.giornale)}${c.storico.slice().reverse().map(m =>
-                option(m.mese,U.date(m.mese),F.giornale)).join('')}</select>`)}</div>`;
-        return heading('Controllo di gestione','Bilancio di esercizio','Conto economico, scadenze, flussi di cassa e registrazioni della società operativa.') +
-            `<div class="stats">${stat('Patrimonio netto corrente',M(b.patrimonio))}${stat('Rimanenze',M(b.scorte))}
-                ${stat('Crediti commerciali',M(b.crediti))}${stat('Utile ultimo mese',r ? M(r.utile) : '—')}</div>
-            <div class="segment">${tabs.map(([id,x]) => btn(x,'report-tab',id,tab===id?'active':'')).join('')}</div>
-            ${tab === 'annuale' ? '' : selezione}${corpo}`;
+        const c=U.own();
+        const r=c.storico.find(x=>x.mese===F.giornale) || U.last(c);
+        const righe=F.giornale ? r?.giornale || [] : c.righe;
+        return periodo(c)+(r?contoEconomico(r,c.storico.find(x=>x.mese===r.mese-1)):no('In attesa della prima chiusura.'))+
+            `<details><summary>Giornale</summary>${table(['Causale','Conto','Dare','Avere'],righe.slice(-85).reverse().flatMap(v=>v.righe.map(([k,q],i)=>
+                [i?'':E(v.descrizione),E(D.conti[k][0]),q>0?M(q):'—',q<0?M(-q):'—'])))}</details>`;
+    };
+
+    U.views.patrimonio = () => {
+        const c=U.own(),r=c.storico.find(x=>x.mese===F.giornale);
+        const mese=r || U.last(c);
+        return periodo(c)+statoPatrimoniale(c,r)+`<div class="grid">
+            ${card('Flussi · '+(mese?U.date(mese.mese):'In corso'),rendiconto(mese || {cassaInizio:c.cassaInizio,flussi:c.movimenti,cassa:D.cassa(c)}))}
+            ${card('Patrimonio',U.spark(serie(c,'patrimonio',16),'Patrimonio',M))}</div>
+            <details><summary>Scadenze</summary>${scadenziario(c)}</details>`;
     };
 
     function spinOff() {

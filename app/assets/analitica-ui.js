@@ -25,6 +25,35 @@
             [E(k),M(v),P(v/tot)]));
     }
 
+    U.ripartoSede = riparto;
+    U.views.analitica = () => {
+        const s=U.s,c=U.own();
+        const metrica=F.classifica || 'patrimonio';
+        const indicatori={patrimonio:'Patrimonio',utile:'Utile',quota:'Quota'};
+        const classifica=D.classifica(s).sort((a,b)=>(b[metrica] ?? -Infinity)-(a[metrica] ?? -Infinity));
+        const societa=s.societa[F.analisiSocieta] || c;
+        const r=U.last(c);
+        const critici=(r?.centri?.sedi || []).filter(x=>x.cause.length);
+        return `<div class="dashboard-compare">
+            ${card('Classifica',`<div class="segment">${Object.entries(indicatori).map(([id,nome]) => btn(nome,'classifica',id,metrica===id?'active':'')).join('')}</div>
+                ${table(['Società','Patrimonio','Utile','Quota¹'],classifica.map(x=>[
+                    btn(x.nome,'storico-societa',x.id,'text-button'+(x.id===societa.id?' selected-trend':'')),M(x.patrimonio),
+                    x.utile===null?'—':U.valore(x.utile),x.quota===null?'—':P(x.quota)]))}
+                <details><summary>?</summary><small>¹ Quota per unità vendute al dettaglio nelle rilevazioni disponibili. L’utile è quello dell’ultimo consuntivo.</small></details>`)}
+            ${card('Trend',`<div class="segment">${[['patrimonio','Patrimonio'],['utile','Utile'],['ricavi','Ricavi']].map(([id,nome])=>
+                btn(nome,'metrica-trend',id,(F.metricaTrend || 'patrimonio')===id?'active':'')).join('')}</div>
+                <h4>${E(societa.nome)}</h4>${U.spark(societa.storico.slice(-18).map(x=>x[F.metricaTrend || 'patrimonio']),
+                ({...indicatori,ricavi:'Ricavi'})[F.metricaTrend || 'patrimonio'],M)}
+                ${btn('Scheda società','societa-dettaglio',societa.id)}`)}
+        </div>
+        ${card('Diagnostica',critici.length ? table(['Sede','Causa'],critici.map(x=>[btn(titola(x),'centro-report',x.id,'text-button'),E(x.cause[0])])) : no('Nessuna anomalia nel consuntivo.'))}
+        <details${F.apriCentri ? " open" : ""}><summary>Centri di costo</summary>${U.vistaAnalitica(r)}</details>
+        <details><summary>Bilancio annuale</summary>${U.vistaAnnuale()}</details>`;
+    };
+    U.actions.classifica = id => { F.classifica=id; U.render(); };
+    U.actions['storico-societa'] = id => { F.analisiSocieta=id; U.render(); };
+    U.actions['metrica-trend'] = id => { F.metricaTrend=id; U.render(); };
+
     U.vistaAnalitica = r => {
         if (!r?.centri) return card('',no('L’analisi è disponibile dopo una chiusura mensile calcolata con questo motore.'));
         const sedi = r.centri.sedi;
@@ -74,7 +103,7 @@
             [E(c.nome),P(c.quota,2),N(c.mesi),M(c.ricavi),U.valore(c.utile),M(c.patrimonio),M(c.valore)])))}`;
     };
 
-    U.actions['centro-report'] = i => { F.centro = i; U.render(); };
+    U.actions['centro-report'] = i => { F.centro = i; F.apriCentri = true; U.render(); };
     U.changes['centro-report'] = U.actions['centro-report'];
     U.changes['anno-report'] = i => { F.anno = Number(i); U.render(); };
 })();

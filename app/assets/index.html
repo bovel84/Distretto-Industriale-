@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1420">
-<title>Distretto Industriale 5</title>
+<title>Distretto Industriale 5.1</title>
 <link rel="stylesheet" href="stile.css">
 <script defer src="dati.js"></script>
 <script defer src="contabilita.js"></script>
@@ -29,42 +29,36 @@
 <body>
 <header class="masthead">
   <div class="topbar">
-    <div class="brand" aria-label="Distretto Industriale"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><h1>Distretto <em>Industriale</em></h1></div>
-    <label class="company-control"><span>Società</span><select id="company" aria-label="Società operativa"></select></label>
     <div id="header-kpi" class="header-kpi" aria-label="Indicatori finanziari"></div>
+    <div class="timebar">
+      <button id="date" type="button" data-action="tempo" aria-label="Calendario"></button>
+      <div class="clock-buttons" aria-label="Velocità della simulazione">
+        <button type="button" data-action="velocita" data-id="0" aria-pressed="true" aria-label="Pausa">Ⅱ</button>
+        <button type="button" data-action="velocita" data-id="1" aria-pressed="false">1×</button>
+        <button type="button" data-action="velocita" data-id="2" aria-pressed="false">2×</button>
+        <button type="button" data-action="velocita" data-id="4" aria-pressed="false">4×</button>
+      </div>
+    </div>
     <div class="header-tools">
       <button id="open-alerts" data-action="allarmi" class="icon-button" aria-haspopup="dialog" aria-label="Allarmi operativi">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a2 2 0 0 0-2 2 5 5 0 0 0-3 5v3l-2 3v1h14v-1l-2-3v-3a5 5 0 0 0-3-5 2 2 0 0 0-2-2ZM10 20h4"/></svg>
         <span id="alert-count">0</span>
       </button>
-      <button id="open-menu" class="menu-button" aria-haspopup="dialog" aria-label="Menu">☰ <span>Menu</span></button>
-    </div>
-    <div class="timebar">
-      <span id="date"></span>
-      <div class="clock-buttons" aria-label="Velocità della simulazione">
-        <button type="button" data-action="velocita" data-id="0" aria-pressed="true">Pausa</button>
-        <button type="button" data-action="velocita" data-id="1" aria-pressed="false">1×</button>
-        <button type="button" data-action="velocita" data-id="2" aria-pressed="false">2×</button>
-        <button type="button" data-action="velocita" data-id="4" aria-pressed="false">4×</button>
-      </div>
-      <div class="turn-buttons">
-        <button id="advance-day" class="day-button" aria-label="Avanza giorno">+1 g</button>
-        <button id="advance" aria-label="Chiudi mese">Fine mese</button>
-      </div>
     </div>
   </div>
 </header>
 <div class="shell">
   <aside class="sidebar">
     <nav id="nav" aria-label="Navigazione principale"></nav>
-    <div class="side-state" id="side-state"></div>
   </aside>
   <div class="workspace">
     <nav id="subnav" aria-label="Sezioni della schermata"></nav>
+    <div id="partita-tools" class="row" hidden>
+      <label class="company-control">Società <select id="company" aria-label="Società operativa"></select></label>
+    </div>
     <main id="main"></main>
   </div>
 </div>
-<dialog id="menu" aria-labelledby="menu-title"></dialog>
 <dialog id="choices" aria-labelledby="choices-title"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <input id="backup-input" type="file" accept=".json,application/json" hidden>

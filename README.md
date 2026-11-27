@@ -1,4 +1,4 @@
-# Distretto Industriale 5
+# Distretto Industriale 5.1
 
 Simulatore economico offline per Android in italiano. La partita avanza per giorni di produzione, trasporto e vendita. A fine mese registra stipendi, interessi, ammortamenti e consuntivi. A fine anno rivaluta i terreni, aggiorna la frontiera tecnologica e calcola il bilancio di gruppo.
 
@@ -6,11 +6,13 @@ Simulatore economico offline per Android in italiano. La partita avanza per gior
 
 Scegli Startup commerciale, PMI industriale o Conglomerato. La Startup investe parte del capitale di 500.000 € in un negozio e scorte di pane. Le altre modalità partono rispettivamente con 2 e 10 milioni di cassa. Puoi impostare da due a otto rivali, la loro strategia, aggressività, inflazione, volatilità, costo del lavoro e tecnologia iniziale. Lo stesso seed e le stesse impostazioni riproducono lo scenario.
 
-Dalla mappa confronta domanda, costi, quote di vendita e trasporti. Apri un distretto e seleziona un lotto per stimare terreno, cantiere, costi mensili e collegamenti. Nel dettaglio di ogni impianto puoi consultare materiali, capacità e output, scegliere i turni e provare il volume prima di applicarlo. Le proiezioni usano i listini e le disponibilità correnti. I risultati dipendono da rifornimenti, prezzi e decisioni dei concorrenti durante il mese.
+La mappa si apre dalla voce **Territorio**. Confronta domanda, costi, quote e trasporti. Tocca la data per avanzare di un giorno o chiudere il mese. Apri un distretto e seleziona un lotto per stimare terreno, cantiere, costi mensili e collegamenti. Nel dettaglio di ogni impianto puoi consultare materiali, capacità e output, scegliere i turni e provare il volume prima di applicarlo. Le proiezioni usano i listini e le disponibilità correnti. I risultati dipendono da rifornimenti, prezzi e decisioni dei concorrenti durante il mese.
+
+Le viste **Operazioni**, **Finanza** e **Analitica** affiancano l’elenco delle sedi, il controllo per unità, i prospetti espandibili e il confronto tra società. I pannelli contestuali si aprono in basso su smartphone e a lato su tablet orizzontali.
 
 ## Salvataggi
 
-L’aggiornamento firmato con la stessa chiave dell’edizione 4 conserva salvataggio automatico e slot manuali. Puoi anche usare **Menu → Esporta partita** e **Menu → Importa partita** per trasferire un file JSON. Nelle partite delle edizioni 3 e 4 i siti esistenti conservano sedi e valori contabili. La mappa storica offre lotti per le nuove costruzioni.
+L’aggiornamento firmato con la stessa chiave dell’edizione 4 conserva salvataggio automatico e slot manuali. Puoi anche usare **Partita → Esporta partita** e **Partita → Importa partita** per trasferire un file JSON. Nelle partite delle edizioni 3 e 4 i siti esistenti conservano sedi e valori contabili. La mappa storica offre lotti per le nuove costruzioni.
 
 ## Motore e compilazione
 
