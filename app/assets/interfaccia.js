@@ -16,7 +16,8 @@ globalThis.UI = (() => {
     let s = null;
     let datiVista = null;
     let azienda = D.CAPOGRUPPO;
-    let pagina = 'impresa';
+    let pagina = 'home';
+    let partitaSalvata = false;
     let timer;
     let autoOK = true;
     let velocita = 0;
@@ -136,7 +137,8 @@ globalThis.UI = (() => {
 
     function indietro() {
         if (choices.open) choices.close();
-        else if (pagina !== 'impresa') go('impresa');
+        else if (pagina === 'impresa' || pagina === 'partita' || pagina === 'guida') go('home');
+        else if (pagina !== 'home') go('impresa');
         else return false;
         return true;
     }
@@ -163,6 +165,11 @@ globalThis.UI = (() => {
 
     const valida = D.validaSalvataggio;
 
+    function impostazioneTesto() {
+        try { return localStorage.getItem('distretto-testo-ampio') === '1'; }
+        catch { return false; }
+    }
+
     function leggiSlot(slot) {
         try {
             const raw = leggiKey(slot);
@@ -178,6 +185,7 @@ globalThis.UI = (() => {
         } catch {
             autoOK = false;
         }
+        if (autoOK) partitaSalvata = true;
         if (!autoOK) toast('Salvataggio automatico non riuscito. Esporta una copia dal menu.',true);
     }
 
@@ -223,6 +231,44 @@ globalThis.UI = (() => {
         setTimeout(() => URL.revokeObjectURL(url),1200);
     }
 
+    function bottoneHome(testo,azione,id,stile,icona,disabilitato = false) {
+        return `<button type="button" class="home-pulsante ${stile}" data-action="${azione}" data-id="${id}"${disabilitato?' disabled':''}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icona}"/></svg>${testo}</button>`;
+    }
+
+    views.home = () => {
+        const c=own();
+        const azione=bottoneHome;
+        return `<section class="copertina" aria-label="Menu principale">
+            <header class="targa"><span class="targa-ornamento" aria-hidden="true">❧</span>
+                <h1>Distretto Industriale</h1><span class="targa-ornamento" aria-hidden="true">❧</span></header>
+            <div class="home-contenuto">
+                <div class="home-menu">
+                    ${azione('Nuova partita','nuova','','salvia','M3 20V10l6 3V9l6 4V4h5v16ZM7 17h2m3 0h2m3 0h2')}
+                    ${azione('Continua','go','impresa','azzurro','M3 6h7l3 3h8v11H3z M10 11l5 3-5 3z',!partitaSalvata)}
+                    ${azione('Scenari','scenari','','terra','m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15')}
+                    ${azione('Come si gioca','go','guida','albicocca','M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3z M12 7v13')}
+                    ${azione('Impostazioni','impostazioni','','lavanda','M4 7h16M4 17h16M8 4v6m8 4v6')}
+                    ${azione('Salvataggi','go','partita','sabbia','M5 3h12l3 3v15H4V3zM8 3v6h8V3M8 21v-6h8v6')}
+                </div>
+                ${partitaSalvata ? `<aside class="home-ultima"><img src="arte/ufficio.webp" alt="" width="146" height="94">
+                    <div><small>Ultima partita</small><h2>${escape(c.nome)}</h2>
+                    <dl><div><dt>Data</dt><dd>${dataGiorno(D.oggi(s))}</dd></div>
+                    <div><dt>Cassa</dt><dd>${money(D.cassa(c))}</dd></div></dl></div></aside>` : ''}
+            </div>
+        </section>`;
+    };
+
+    actions.impostazioni = () => apri('Impostazioni',`<form data-form="preferenze" class="gapped">
+        <label class="row"><input type="checkbox" name="testo"${impostazioneTesto()?' checked':''}> Testo più grande</label>
+        <div>${send('Applica')}</div></form>`);
+    forms.preferenze = f => {
+        const ampio=f.has('testo');
+        try { localStorage.setItem('distretto-testo-ampio',ampio?'1':'0'); } catch {}
+        document.documentElement.classList.toggle('testo-ampio',ampio);
+        chiudi();
+    };
+
     function contenutoPartita() {
         const dettagli = s.scenario ? D.capitali[s.scenario.config.profilo].nome : s.difficolta === 'difficile' ? 'Difficile' : s.difficolta === 'sandbox' ? 'Libera' : 'Standard';
         const slots = [1,2,3,4].map(i => {
@@ -233,7 +279,7 @@ globalThis.UI = (() => {
                 ${btn('Salva','save',i)}${btn('Carica','load',i,'',!stato)}</div></div>`;
         }).join('');
         return `<div class="menu-stack"><p><b>${date(s.mese)} · ${dettagli}</b><br><small>${autoOK ? 'Salvataggio automatico attivo' : 'Salvataggio automatico non disponibile'}</small></p>
-            <div class="row">${btn('Riprendi','go','mappa','primary')}${btn('Nuova partita','nuova')}${btn('Come si gioca','go','guida')}</div>
+            <div class="row">${btn('Home','go','home')}${btn('Riprendi','continua-partita','','primary',!partitaSalvata)}${btn('Nuova partita','nuova')}${btn('Come si gioca','go','guida')}</div>
             ${s.scenario ? `<div class="row"><span class="seed-code">${escape(s.scenario.config.seme)}</span>${btn('Copia seed','copia-seme',s.scenario.config.seme)}</div>` : ''}
             <h3>Salvataggi manuali</h3>${slots}
             <div class="row">${btn('Esporta partita','export')}${btn('Importa partita','import')}</div></div>`;
@@ -262,7 +308,8 @@ globalThis.UI = (() => {
         if (!views[id]) return;
         chiudi();
         pagina = id;
-        ultimeViste[gruppoPagina(id).id] = id;
+        if (id === 'home') impostaVelocita(0);
+        if (id !== 'home') ultimeViste[gruppoPagina(id).id] = id;
         render(top);
     }
 
@@ -297,6 +344,9 @@ globalThis.UI = (() => {
         document.querySelector('#open-alerts').setAttribute('aria-label','Allarmi operativi · '+allarmi);
         document.querySelector('#partita-tools').hidden = !['impresa','produzione','partita'].includes(pagina);
         document.body.dataset.vista = pagina;
+        const inGame = pagina !== 'home';
+        document.querySelector('.masthead').hidden = !inGame;
+        document.querySelector('.sidebar').hidden = !inGame;
         const attivo = gruppoPagina(pagina).id;
         if (nav.dataset.gruppo !== attivo) {
             nav.dataset.gruppo = attivo;
@@ -304,7 +354,7 @@ globalThis.UI = (() => {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${g.icona}"/></svg><span>${g.nome}</span></button>`).join('');
         }
         const voci = gruppoPagina(pagina).voci;
-        subnav.hidden = voci.length < 2;
+        subnav.hidden = !inGame || voci.length < 2;
         if (subnav.dataset.pagina !== pagina) {
             subnav.dataset.pagina = pagina;
             const sezione = pagina === 'borsa' ? 'banche' : pagina;
@@ -355,13 +405,13 @@ globalThis.UI = (() => {
         return 'DI-'+n[0].toString(36).toUpperCase().padStart(7,'0');
     }
 
-    function nuovaConfigurazione(prima = false) {
+    function nuovaConfigurazione(prima = false, avanzate = false) {
         const h = D.impostazioniIniziali;
         const sc = (nome,voci,sel,change) => `<select name="${nome}"${change ? ' data-change="scenario-anteprima"' : ''}>${voci.map(([v,n]) => option(v,n,sel)).join('')}</select>`;
         const valori = (nome,etichette) => sc(nome,D.valoriScenario[nome].map((v,i) => [v,etichette[i]]),h[nome],true);
         apri('Nuovo scenario',`<form class="grid-form scenario-form" data-form="scenario" data-prima="${prima}">
             ${label('Profilo di partenza',sc('profilo',Object.entries(D.capitali).map(([id,x]) => [id,x.nome+' · '+money(x.cassa)]),h.profilo,true))}
-            <details class="full scenario-options"><summary>Impostazioni avanzate</summary><div class="grid-form">
+            <details class="full scenario-options"${avanzate ? ' open' : ''}><summary>Impostazioni avanzate</summary><div class="grid-form">
             ${label('Rivali',sc('rivali',Array.from({length:7},(_,i) => [i+2,String(i+2)]),h.rivali,true))}
             ${label('Strategie IA',sc('strategia',Object.entries(D.strategie),h.strategia,true))}
             ${label('Aggressività rivali',valori('aggressivita',['Prudente','Standard','Alta']))}
@@ -402,6 +452,7 @@ globalThis.UI = (() => {
 
     Object.assign(actions,{
         go,
+        'continua-partita':() => { if (partitaSalvata) go('impresa'); },
         close:indietro,
         export:esportaBackup,
         import:() => piattaforma() ? piattaforma().scegliSalvataggio() : inputBackup.click(),
@@ -414,7 +465,8 @@ globalThis.UI = (() => {
         passo:id => { chiudi(); avanza(id === 'mese'); },
         allarmi:allarmiOperativi,
         'allarme-sede':id => { go('sedi'); actions.sede(id); },
-        nuova:() => nuovaConfigurazione(),
+        nuova:() => nuovaConfigurazione(!partitaSalvata),
+        scenari:() => nuovaConfigurazione(!partitaSalvata,true),
         'altro-seme':(_,el) => { el.closest('form').elements.seme.value = semeNuovo(); },
         'copia-seme':async id => {
             if (piattaforma()?.copiaTesto) piattaforma().copiaTesto(id);
@@ -466,6 +518,7 @@ globalThis.UI = (() => {
         const scenarioIniziale = () => D.nuovaPartita({...D.impostazioniIniziali,seme:semeNuovo()});
         try {
             s = precedente ? valida(precedente.partita) : scenarioIniziale();
+            partitaSalvata = Boolean(precedente);
             const id = precedente?.azienda;
             if (id && Object.hasOwn(s.societa,id) && D.controllo(s,id)) azienda = id;
         } catch(e) {
@@ -516,8 +569,8 @@ globalThis.UI = (() => {
         const masthead = document.querySelector('.masthead');
         if (window.ResizeObserver) new ResizeObserver(() =>
             document.body.style.setProperty('--mast-height',masthead.offsetHeight+'px')).observe(masthead);
+        document.documentElement.classList.toggle('testo-ampio',impostazioneTesto());
         render();
-        if (!precedente) nuovaConfigurazione(true);
     }
 
     let gestoInCorso = () => false;

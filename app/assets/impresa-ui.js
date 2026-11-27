@@ -11,8 +11,9 @@
     const find=id=>U.own().sedi.find(x=>x.id===id);
     function pianoCard(l) {
         const {x,stima,prodotte}=l, p=D.prodotti[x.p];
+        const copertina=['grano','farina','pasta'].includes(p.id) ? p.id : p.settoreId==='imball' ? 'imballaggi' : 'fabbrica';
         const avanzamento=stima.piano ? Math.min(1,prodotte/stima.piano):0;
-        return '<article class="card linea-industriale"><div class="row between"><div><h3>'+E(p.nome)+'</h3><small>'+E(city(x))+' · Stadio '+p.livello+' · Livello '+x.livello+'</small></div>'+pill(state(x),!x.aperta||x.ultimo.causa?'warm':'')+'</div>'+
+        return '<article class="card linea-industriale"><img class="linea-copertina" src="arte/'+copertina+'.webp" alt="" width="175" height="94"><div class="row between"><div><h3>'+E(p.nome)+'</h3><small>'+E(city(x))+' · Stadio '+p.livello+' · Livello '+x.livello+'</small></div>'+pill(state(x),!x.aperta||x.ultimo.causa?'warm':'')+'</div>'+
             '<div class="industrial-flow"><div><small>INPUT / unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>PROCESSO</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>OUTPUT</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scorta(U.own(),x.luogo,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span></div></div>'+
             '<div class="row between"><small>Avanzamento mensile</small><b>'+P(avanzamento)+'</b></div><progress max="1" value="'+avanzamento+'" aria-label="Avanzamento mensile"></progress>'+
             (stima.collo && x.aperta?'<small class="down">'+E(stima.collo)+' · stima '+N(stima.possibile)+' u.</small>':'')+
@@ -39,6 +40,7 @@
             <h2>${E(titolo)}</h2><p>${E(nota)}</p><div class="row">${azione}${U.last(c)?link('Ultimo bilancio','bilancio'):''}</div></section>`;
     }
 
+    U.actions['portale-logistica']=()=>{U.filters.mappaLayer='logistica';U.go('mappa');};
     U.actions['sede-guidata']=id=>U.actions.sede(id,'stato');
     U.actions['acquisto-guidato']=id=>{
         const [luogo,p,richiesto]=id.split(':').map(Number);
@@ -56,10 +58,23 @@
         const costi=sum(c.sedi.map(x=>{const v=D.costiMensiliSede(s,x);return v.stipendi+v.fissi+v.tasseLocali;}));
         const allarmi=D.allarmi(s,c);
         const prodotti=new Set(attive.filter(x=>x.tipo==='impianto').map(x=>x.p));
-        return heading('',c.nome,'')+schedaProssimoPasso(s,c)+
-            '<div class="row guida-link">'+link('Produzione','produzione')+link('Negozi e sedi','sedi')+link('Mercato','mercato')+'</div>'+
-            '<details class="card impresa-dettagli"><summary>Dettagli impresa</summary><div class="stats impresa-kpi">'+stat('Liquidità',M(b.cassa),costi?'Copertura '+U.decimi.format(b.cassa/costi)+' mesi di costi di sede':'Nessun costo di sede')+
-            stat('Patrimonio netto',M(b.patrimonio))+stat('Ricavi del mese',M(r.ricavi))+stat('Risultato ante imposte',U.valore(r.imponibile))+
+        const portali=[
+            ['Produzione','produzione','fabbrica','salvia'],
+            ['Stabilimenti','sedi','deposito','azzurro'],
+            ['Mercato','mercato','negozio','terra'],
+            ['Logistica','mappa','trasporto','azzurro'],
+            ['Finanza','bilancio','ufficio','lavanda'],
+            ['Società','gruppo','ufficio','albicocca']
+        ];
+        return `<header class="direzione-insegna"><div><small>Direzione generale</small><h2>${E(c.nome)}</h2></div>${btn('Home','go','home')}</header>
+            <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
+                ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
+            ${schedaProssimoPasso(s,c)}
+            <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="${nome==='Logistica'?'portale-logistica':'go'}" data-id="${id}">
+                <img src="arte/${immagine}.webp" alt="" width="175" height="94"><b>${nome}</b></button>`).join('')}</div>
+            <div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
+                ${btn('Bilancio','go','bilancio')}${btn('Allarmi ('+allarmi.length+')','allarmi')}</div>`+
+            '<details class="card impresa-dettagli"><summary>Dettagli impresa</summary><div class="stats impresa-kpi">'+stat('Copertura costi',costi?U.decimi.format(b.cassa/costi)+' mesi':'—')+
             stat('Debito bancario',M(b.mutui))+stat('Scorte contabili',M(b.scorte))+stat('Addetti',N(sum(c.sedi.map(x=>x.personale))))+
             stat('Sedi attive',N(attive.length)+' / '+N(c.sedi.length))+'</div>'+
             '<div class="enterprise-grid">'+card('Produzione', '<div class="stats">'+stat('Fabbriche',N(piano.linee.length))+stat('Prodotti distinti',N(prodotti.size))+stat('Materiali scoperti',N(piano.fabbisogni.filter(m=>m.scoperto).length))+'</div><div class="row">'+link('Piano di produzione','produzione')+link('Sedi e personale','sedi')+link('Filiere','filiere')+'</div>')+

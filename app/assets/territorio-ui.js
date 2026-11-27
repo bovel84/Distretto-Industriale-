@@ -81,11 +81,11 @@
     };
 
     const visteMappa = {
-        base:{nome:"Base",colore:"#87a6b7",legenda:"Edifici e trasporti"},
-        domanda:{nome:'Domanda',colore:'#8adff2',legenda:'Domanda stimata del prodotto e potere d’acquisto locale'},
-        costi:{nome:'Costi',colore:'#edb86d',legenda:'Terreno industriale e salario base mensile'},
-        quote:{nome:'Quote',colore:'#bdabef',legenda:'Quota del primo operatore locale sul volume venduto'},
-        logistica:{nome:'Logistica',colore:'#7be3ad',legenda:'Nolo per spedire 50 unità al nodo più vicino'}
+        base:{nome:"Base",colore:"#7b9699",legenda:"Edifici e trasporti"},
+        domanda:{nome:'Domanda',colore:'#527c9a',legenda:'Domanda stimata del prodotto e potere d’acquisto locale'},
+        costi:{nome:'Costi',colore:'#a96042',legenda:'Terreno industriale e salario base mensile'},
+        quote:{nome:'Quote',colore:'#87649f',legenda:'Quota del primo operatore locale sul volume venduto'},
+        logistica:{nome:'Logistica',colore:'#59805b',legenda:'Nolo per spedire 50 unità al nodo più vicino'}
     };
     const movimentiMappa = new Map();
     let gestiMappa = 0;
@@ -138,21 +138,21 @@
             <div class="atlas-layer"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <defs>
                     <pattern id="bosco" width="3.2" height="3.4" patternUnits="userSpaceOnUse">
-                        <path d="M.3 2.7 1.6 .5 2.9 2.7Z" fill="#4a6d58" opacity=".59"/>
+                        <path d="M.3 2.7 1.6 .5 2.9 2.7Z" fill="#849d71" opacity=".59"/>
                     </pattern>
                     <pattern id="campi" width="3.1" height="3.7" patternUnits="userSpaceOnUse" patternTransform="rotate(31)">
-                        <path d="M0 1h3.1m-3.1 1.6h3.1" stroke="#627354" opacity=".57" stroke-width=".18"/>
+                        <path d="M0 1h3.1m-3.1 1.6h3.1" stroke="#ab996d" opacity=".57" stroke-width=".18"/>
                     </pattern>
                     <pattern id="reticolo" width="10" height="10" patternUnits="userSpaceOnUse">
-                        <path d="M0 10V0h10" fill="none" stroke="#759596" opacity=".25" stroke-width=".18"/>
+                        <path d="M0 10V0h10" fill="none" stroke="#8d9b78" opacity=".25" stroke-width=".18"/>
                     </pattern>
                 </defs>
-                <path fill="#243d38" d="${terreni[zona]}"/>
-                <path fill="none" stroke="#476352" stroke-width=".32" d="M5 14l8-8 9 8 8-5m6 6 10-10 12 13 9-9 8 9m6-6 9-8 10 7"/>
+                <path fill="#c7d4ad" d="${terreni[zona]}"/>
+                <path fill="none" stroke="#8f9b75" stroke-width=".32" d="M5 14l8-8 9 8 8-5m6 6 10-10 12 13 9-9 8 9m6-6 9-8 10 7"/>
                 <path fill="url(#bosco)" d="M4 15l18-5 9 11-6 15-13 2-9-11Z M74 22l17-6 6 12-2 15-9 4-10-7Z"/>
                 <path fill="url(#campi)" d="M6 49l25-12 18 9 12 16-9 19-12 14-23-7-12-14z M61 50l12-5 11 9-3 14-8 8-11-9z"/>
-                <path fill="#214656" d="${acque[zona]}"/>
-                <path fill="none" stroke="#3b7180" stroke-width=".85" d="M54 0C49 16 59 30 53 43S58 66 56 77 67 87 66 98"/>
+                <path fill="#afced2" d="${acque[zona]}"/>
+                <path fill="none" stroke="#82aeb7" stroke-width=".85" d="M54 0C49 16 59 30 53 43S58 66 56 77 67 87 66 98"/>
                 <rect width="100" height="100" fill="url(#reticolo)"/>
                 ${indicatori}${strade.map(x => traccia(x,'map-link')).join('')}${flussi.map(x => traccia(x,'map-flow')).join('')}
             </svg>${marcatori}</div>

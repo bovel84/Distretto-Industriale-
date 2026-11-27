@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.AtomicFile;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -37,14 +38,16 @@ public final class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle stato) {
         super.onCreate(stato);
-        getWindow().setStatusBarColor(0xff0c1420);
-        getWindow().setNavigationBarColor(0xff0c1420);
+        getWindow().setStatusBarColor(0xfff4e7d0);
+        getWindow().setNavigationBarColor(0xfff4e7d0);
+
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
         archivio = new File(getFilesDir(), "salvataggi");
         archivio.mkdirs();
 
         gioco = new WebView(this);
-        gioco.setBackgroundColor(0xff0c1420);
+        gioco.setBackgroundColor(0xfff4e7d0);
         gioco.setWebChromeClient(new WebChromeClient());
         gioco.setWebViewClient(new WebViewClient() {
             @Override
