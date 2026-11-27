@@ -16,3 +16,17 @@ A.equal(D.collegaLinea(c,x,D.indice.farina,fonte.id),'');A.ok(D.collegaLinea(c,x
 A.equal(x.fonti[D.indice.farina],fonte.id);D.validaSalvataggio(D.copia(s));
 D.passaGiorni(s,30);D.validaSalvataggio(D.copia(s));A.equal(D.sum(Object.values(c.conti)),0);
 console.log('Macchinari, colli di bottiglia, manutenzione, collegamenti e quadrature: OK');
+
+const s2=D.nuovaPartita('standard',731),c2=s2.societa[D.CAPOGRUPPO],farina=D.indice.farina;
+const a=D.citta.findIndex((_,i)=>!D.preventivoSede(s2,c2,'impianto',p,i).errore);
+const dest=D.apriSede(s2,c2,'impianto',p,a,100);
+const b=D.citta.findIndex((_,i)=>i!==a&&!D.preventivoSede(s2,c2,'impianto',farina,i).errore);
+const src=D.apriSede(s2,c2,'impianto',farina,b,100);
+A.equal(D.eseguiComando(s2,c2.id,'collegaLinea',{id:dest.id,p:farina,fonte:src.id}).errore,undefined);
+dest.consegna='locale';dest.approvv='interno';src.riservaScorta=3;
+A.equal(D.importa(s2,c2,b,farina,30,'cassa','standard'),'');
+D.passaGiorni(s2,1);
+A.ok(Object.values(s2.flussi).some(t=>t.id===c2.id&&t.p===farina&&t.a===b&&t.b===a&&t.q>0),'Trasferimento automatico');
+A.ok(D.scorta(c2,b,farina)>=3,'Riserva della fonte');
+D.validaSalvataggio(D.copia(s2));
+console.log('Trasferimento automatico della filiera: OK');
