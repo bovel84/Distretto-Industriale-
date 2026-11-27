@@ -233,11 +233,13 @@
         const operativi=impianti.some(pronto);
         if (linea && !operativi && !(negozio && pronto(negozio))) return {tipo:'riattiva',sede:linea};
         const mancante=pianoProduzione(s,c).fabbisogni.find(x=>x.scoperto && !x.scorte &&
-            (s.mese===1 || impianti.some(z=>z.aperta && z.luogo===x.luogo && z.ultimo.causa &&
+            (s.mese===1 || impianti.some(z=>z.aperta && z.luogo===x.luogo && (!z.eta || z.ultimo.causa) &&
                 D.prodotti[z.p].input.some(([p])=>p===x.p))));
         if (mancante && D.quotazione(s,mancante.luogo,mancante.p).disponibili) {
             return {tipo:'compra',p:mancante.p,luogo:mancante.luogo,richiesto:mancante.scoperto};
         }
+        const nuova=impianti.find(x=>pronto(x) && !x.eta && !x.ultimo.prodotte && stimaImpianto(s,c,x).possibile>0);
+        if (nuova) return {tipo:'produci'};
         if (s.mese===1 && !s.aperto) return {tipo:'giorno'};
         return {tipo:'mese'};
     }

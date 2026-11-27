@@ -31,3 +31,21 @@ const consumata=dose*((esterna.ultimo.prodotte || 0)+(interna.ultimo.prodotte ||
 assert.equal(D.scorta(azienda,luogo,farina)+consumata,maxAcquisto);
 D.validaSalvataggio(D.copia(test));
 console.log('Limite acquisti condivisi e salvataggio: OK');
+
+// Una fabbrica appena costruita mostra le forniture prima di suggerire di avanzare.
+const guidata=D.nuovaPartita({...D.impostazioniIniziali,seme:'GUIDA-53'});
+const gruppo=guidata.societa[D.CAPOGRUPPO];
+assert.equal(D.prossimoPasso(guidata,gruppo).tipo,'giorno');
+D.passaGiorni(guidata,1);
+assert.ok(D.risultato(gruppo).ricavi>0);
+D.chiudiMese(guidata);
+const forno=D.apriSede(guidata,gruppo,'impianto',pane,0,75);
+assert.ok(forno.id);
+const bisogno=D.prossimoPasso(guidata,gruppo);
+assert.equal(bisogno.tipo,'compra');
+assert.equal(bisogno.p,farina);
+assert.equal(D.importa(guidata,gruppo,0,farina,bisogno.richiesto,'cassa','standard'),'');
+assert.equal(D.prossimoPasso(guidata,gruppo).tipo,'produci');
+D.passaGiorni(guidata,1);
+assert.ok(forno.ultimo.prodotte>0);
+console.log('Guida iniziale, scorte della nuova fabbrica e prima produzione: OK');

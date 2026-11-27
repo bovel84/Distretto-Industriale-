@@ -31,6 +31,7 @@
             compra:()=>['Rifornisci le scorte',bene+' · '+D.citta[t.luogo].nome+'. Rivedi quantità e prezzo prima di acquistare.',btn('Vedi l’acquisto','acquisto-guidato',t.luogo+':'+t.p+':'+t.richiesto,'primary')],
             cerca:()=>['Cerca un fornitore',bene+' · '+D.citta[t.luogo].nome+'. Controlla le offerte regionali o trasferisci merce da un altro deposito.',btn('Apri forniture','piano-mercato',t.luogo+':'+t.p,'primary')],
             giorno:()=>[sede?'Fai la prima vendita':'Avvia le attività',sede?'Il negozio è pronto. Quando passa un giorno, i clienti possono acquistare dalle scorte.':'Avanza un giorno per vedere la produzione e le consegne.',btn(sede?'Avanza e vendi':'Avanza un giorno','passo','giorno','primary')],
+            produci:()=>['Avvia la fabbrica','I materiali sono disponibili. Avanza un giorno per avviare la lavorazione.',btn('Avanza un giorno','passo','giorno','primary')],
             mese:()=>['Controlla come sta andando l’impresa','Chiudi il mese per vedere ricavi, stipendi e risultato nel bilancio.',btn('Chiudi il mese','passo','mese','primary')]
         };
         const [titolo,nota,azione]=bottoni[t.tipo]();
