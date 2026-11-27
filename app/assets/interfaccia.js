@@ -24,7 +24,7 @@ globalThis.UI = (() => {
     const gruppi = [
         {id:'impresa',nome:'Impresa',icona:'M3 21h18M5 21V5h14v16M9 9h2m2 0h2m-6 4h2m2 0h2m-4 4v4',voci:[['impresa','Direzione'],['gruppo','Società']]},
         {id:'territorio',nome:'Territorio',icona:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15',voci:[['mappa','Territorio']]},
-        {id:'operazioni',nome:'Operazioni',icona:'M3 19V9l6 3V8l6 4V5h4v14z M7 16h2m3 0h2m3 0h2',voci:[['produzione','Produzione'],['sedi','Sedi'],['filiere','Filiere'],['mercato','Mercati'],['commesse','Commesse']]},
+        {id:'operazioni',nome:'Operazioni',icona:'M3 19V9l6 3V8l6 4V5h4v14z M7 16h2m3 0h2m3 0h2',voci:[['produzione','Produzione'],['stabilimenti','Stabilimenti'],['sedi','Sedi'],['filiere','Filiere'],['mercato','Mercati'],['commesse','Commesse']]},
         {id:'finanza',nome:'Finanza',icona:'M3 20h18M6 16v-5m6 5V5m6 11V8',voci:[['bilancio','Conto economico'],['patrimonio','Patrimonio e cassa'],['banche','Credito e borsa']]},
         {id:'analitica',nome:'Analitica',icona:'M3 20h18M4 15l5-6 4 4 7-8',voci:[['analitica','Confronto'],['quadro','Riepilogo']]},
         {id:'partita',nome:'Partita',icona:'M5 3h12l3 3v15H4V3zM8 3v6h8V3M8 21v-6h8v6',voci:[['partita','Partita'],['guida','Guida']]}

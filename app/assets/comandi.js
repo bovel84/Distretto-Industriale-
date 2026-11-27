@@ -24,6 +24,9 @@
     }
 
     const sedi = {
+        macchina:(s,c,x,d)=>D.investimentoMacchina(c,x,d.reparto),
+        manutenzioneMacchina:(s,c,x,d)=>D.manutenzioneMacchina(c,x,d.reparto),
+        collegaLinea:(s,c,x,d)=>D.collegaLinea(c,x,d.p,d.fonte),
         pianoLinea:(s,c,x,d) => {
             if (x.tipo !== 'impianto' || !okIntero(d.priorita,1,3) || !okIntero(d.giorniScorta,1,15) ||
                 !okIntero(d.obiettivo,0,20000) || !okIntero(d.ritmo,0,100) || ![1,2,3].includes(d.turni) ||

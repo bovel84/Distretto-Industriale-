@@ -34,3 +34,7 @@ La verifica degli scenari simula 11 esercizi con otto concorrenti, controlla i s
 La nuova schermata Impresa aggrega gli indicatori della società selezionata e collega operazioni, finanza, logistica e allarmi. Operazioni → Produzione presenta le linee per stadio e il fabbisogno aggregato per materiale e comune, al netto di stock e spedizioni in arrivo. Per ogni impianto si configurano obiettivo, ritmo, turni, priorità tra linee dello stesso stadio e orizzonte di approvvigionamento da 1 a 15 giorni (default 6). Le ricette sono eseguite in ordine di stadio, poi di priorità; non vengono riservate scorte. I salvataggi preesistenti usano priorità normale e sei giorni in assenza dei nuovi campi.
 
 Verifica dedicata: `node scripts/verifica-produzione.cjs`.
+
+## Reparti e macchinari
+
+Operazioni → Stabilimenti raggruppa le linee per comune senza fondere i lotti. Tre reparti in serie con livelli 1–3: il più lento limita la capacità. Investimenti capitalizzati, ammortamento ordinario, costi fissi e risparmio variabile. L'usura dettagliata si attiva al primo investimento; a condizione 25% o inferiore si verifica un fermo riparabile. Le forniture interne prioritarie tra comuni usano stock condivisi, riserva, nolo e capacità logistica, con fallback alla rete normale. Test: `node scripts/verifica-fabbriche.cjs`.

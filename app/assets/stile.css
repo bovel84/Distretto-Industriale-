@@ -382,3 +382,5 @@ progress.bassa{accent-color:var(--down)}
 .executive-alert span{flex:1;min-width:0}
 .executive-alert small{display:block}
 @media(max-width:460px){.industrial-flow>div{padding:6px}.industrial-flow>div>span{font-size:.75rem}}
+
+.reparto-industriale{display:grid;gap:8px;margin:8px 0}.reparto-industriale progress{width:100%}.reparto-industriale small{overflow-wrap:anywhere}

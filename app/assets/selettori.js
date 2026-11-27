@@ -76,7 +76,7 @@
             return {p:k,dose,qualita:lotti.qualita,scorte:lotti.q,inArrivo:transito,prezzo,massimo:Math.floor((unita+esterni)/dose),richiesto:dose*piano};
         });
         const riserva = p.risorsa ? s.riserve[i][x.p] || 0 : Infinity;
-        const variabile = p.costo*s.macro.energia*s.macro.prezzi*(1-D.livelloRicerca(c,x.p)*.045);
+        const variabile = p.costo*s.macro.energia*s.macro.prezzi*(1-D.livelloRicerca(c,x.p)*.045)*D.fattoreEnergia(x);
         const costo = sum(input.map(l => l.prezzo*l.dose))+variabile;
         const limiteScorte = Math.max(0,p.cap*3*x.livello-D.scortaTotale(c,x.p)-D.inArrivo(c,i,x.p));
         const vincoli = [
@@ -133,6 +133,7 @@
                     iscritti.add(x.id);
                 }
             }
+            if(x.macchine&&D.REPARTI.some(k=>D.reparto(x,k).fermo||D.reparto(x,k).stato<45))voci.push({id:x.id+'-macchine',livello:'avviso',titolo:'Reparti da revisionare · '+titolo,nota:'Macchinari usurati o guasti.',sede:x.id});
             if (x.stato < 61 && !iscritti.has(x.id)) voci.push({id:x.id,livello:'avviso',titolo:'Manutenzione · '+titolo,
                 nota:'L’efficienza è scesa sotto il 61%.',sede:x.id});
         }

@@ -29,6 +29,8 @@
                 (x.priorita !== undefined && !intero(x.priorita,1,3)) || (x.giorniScorta !== undefined && !intero(x.giorniScorta,1,15)) ||
                 !intero(x.personale,0,20) || !intero(x.ritmo,0,100) || !oggetto(x.ultimo) ||
                 !campi(x,['valore','fondo','eta','morale','stato','salario','formazione'],Number.isFinite)) throw Error('Sede non valida.');
+            if(x.macchine!==undefined&&(x.tipo!=='impianto'||!oggetto(x.macchine)||Object.keys(x.macchine).length!==D.REPARTI.length||!D.REPARTI.every(k=>{const m=x.macchine[k];return oggetto(m)&&intero(m.livello,1,3)&&Number.isFinite(m.stato)&&m.stato>=0&&m.stato<=100&&intero(m.fermo,0,4);})))throw Error('Macchinari non validi.');
+            if(x.fonti!==undefined&&(x.tipo!=='impianto'||!oggetto(x.fonti)||!Object.entries(x.fonti).every(([p,id])=>D.prodotti[x.p].input.some(([i])=>String(i)===p)&&typeof id==='string'&&id.length<=100)))throw Error('Collegamenti di filiera non validi.');
         }
         let scorte = 0;
         for (const [k,v] of Object.entries(c.magazzini)) {

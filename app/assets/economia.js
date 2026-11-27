@@ -57,6 +57,33 @@
         noloUnitario,trasferisci,preleva,aggiungi,creaLotto,deperimento,oggi,quotaGiorno,datiLotti
     } = DI;
 
+    const REPARTI=['preparazione','lavorazione','finitura'];
+    const NOMI_REPARTI={preparazione:'Preparazione / alimentazione',lavorazione:'Lavorazione',finitura:'Controllo e confezionamento'};
+    const reparto=(x,k)=>x.macchine?.[k]||{livello:1,stato:100,fermo:0};
+    const fattoreReparto=m=>m.fermo>0?0:(1+(m.livello-1)*.42)*(.60+.40*m.stato/100);
+    const fattoreLinea=x=>x.tipo==='impianto'?Math.min(...REPARTI.map(k=>fattoreReparto(reparto(x,k)))):1;
+    const fattoreEnergia=x=>x.tipo==='impianto'?1-.07*sum(REPARTI.map(k=>reparto(x,k).livello-1))/REPARTI.length:1;
+    const costoMacchina=(x,k)=>round(prodotti[x.p].cantiere*.16*(reparto(x,k).livello+1));
+    const costoManutenzione=(x,k)=>{const m=reparto(x,k);return m.stato===100&&!m.fermo?0:Math.max(1,round(prodotti[x.p].cantiere*.0015*(100-m.stato)+m.fermo*25));};
+    function investimentoMacchina(c,x,k){
+        if(x.tipo!=='impianto'||!REPARTI.includes(k))return 'Reparto non valido.';
+        const m=reparto(x,k),costo=costoMacchina(x,k);
+        if(m.livello>=3||cassa(c)<costo||x.valore+costo>1e12)return 'Livello massimo o liquidità insufficiente.';
+        registra(c,'Macchinari · '+NOMI_REPARTI[k],[['impianti',costo],['cassa',-costo]],'investimento');
+        x.macchine??=Object.fromEntries(REPARTI.map(k=>[k,{livello:1,stato:100,fermo:0}]));
+        Object.assign(x.macchine[k],{livello:m.livello+1,stato:100,fermo:0});x.valore+=costo;return '';
+    }
+    function manutenzioneMacchina(c,x,k){
+        if(x.tipo!=='impianto'||!REPARTI.includes(k))return 'Reparto non valido.';
+        const costo=costoManutenzione(x,k);
+        if(!costo||costo>cassa(c))return 'Manutenzione non necessaria o cassa insufficiente.';
+        spesa(c,'gestione',costo,'Manutenzione · '+NOMI_REPARTI[k]);Object.assign(x.macchine[k],{stato:100,fermo:0});return '';
+    }
+    function usuraMacchine(x,q,cap){
+        if(!x.macchine)return;
+        for(const k of REPARTI){const m=x.macchine[k];m.stato=Math.max(0,Math.round((m.stato-q/Math.max(1,cap)*(k==='lavorazione'?9:6)*(x.turni||1))*1000)/1000);
+            if(m.stato<=25)m.fermo=4;}
+    }
     function capacita(c,x) {
         if (!x.aperta || !x.personale || x.tipo === 'deposito') return 0;
         const p = prodotti[x.p];
@@ -64,7 +91,7 @@
         const stato = x.stato/100;
         const turni = (x.turni || 1)-1;
         const qualità = .62 + x.morale*.0048 + x.formazione*.055;
-        return round(base*(1+.58*(x.livello-1))*squadra(x)*qualità*(1+livelloRicerca(c,x.p)*.062)*x.ritmo/100*(.55+.45*stato)*(1+turni*.72)*(x.fattoreLotto || 1));
+        return round(base*(1+.58*(x.livello-1))*squadra(x)*qualità*(1+livelloRicerca(c,x.p)*.062)*x.ritmo/100*(.55+.45*stato)*(1+turni*.72)*(x.fattoreLotto || 1)*fattoreLinea(x));
     }
 
     function posti(s,luogo) {
@@ -77,7 +104,7 @@
         const coefficiente = x.aperta ? 1 : .22;
         const base = x.tipo === 'negozio' ? 78 : x.tipo === 'deposito' ? 90 : 65+prodotti[x.p].cantiere/280;
         return {
-            fissi:base*comune.costo*(.63+x.livello*.37)*coefficiente*s.macro.prezzi*(x.costiLotto || 1),
+            fissi:(base+(x.macchine?sum(REPARTI.map(k=>(reparto(x,k).livello-1)*prodotti[x.p].cantiere*.0008)):0))*comune.costo*(.63+x.livello*.37)*coefficiente*s.macro.prezzi*(x.costiLotto || 1),
             stipendi:stipendio(x,s)*x.personale*coefficiente*DI.costoLocale(s,x.luogo),
             tasseLocali:x.valore*DI.profilo(s,x.luogo).tassa/12,
             ammortamenti:Math.max(0,x.valore-(x.terreno || 0))/(x.tipo === 'impianto' ? 84 : 120)
@@ -400,6 +427,26 @@
         return x.obiettivo > 0 ? Math.min(capienza,x.obiettivo) : capienza;
     }
 
+    function collegaLinea(c,x,p,id){
+        if(x.tipo!=='impianto'||!prodotti[x.p].input.some(([i])=>i===p)||typeof id!=='string')return 'Materiale non valido.';
+        if(id&&!c.sedi.some(y=>y.id===id&&y.tipo==='impianto'&&y.p===p&&y.luogo!==x.luogo))return 'Impianto fornitore non valido.';
+        x.fonti??={};if(id)x.fonti[p]=id;else delete x.fonti[p];return '';
+    }
+    function spedizioniPrioritarie(s,linee){
+        for(const {c,x} of [...linee].sort((a,b)=>(b.x.priorita??2)-(a.x.priorita??2)||a.x.id.localeCompare(b.x.id))){
+            if(!x.fonti)continue;
+            const obiettivo=obiettivoProduzione(c,x),residuo=Math.max(0,obiettivo-(x.ultimo.prodotte||0));
+            const orizzonte=Math.min(residuo,Math.max(1,Math.ceil(obiettivo/30*(x.giorniScorta??6))));
+            for(const [p,dose] of prodotti[x.p].input){
+                const fonte=c.sedi.find(y=>y.id===x.fonti[p]&&y.aperta&&y.tipo==='impianto'&&y.p===p&&y.luogo!==x.luogo);
+                if(!fonte)continue;
+                const mancanti=Math.max(0,orizzonte*dose-scorta(c,x.luogo,p)-DI.inArrivo(c,x.luogo,p));
+                const unitario=noloUnitario(s,fonte.luogo,x.luogo,c);
+                const q=Math.min(mancanti,Math.max(0,scorta(c,fonte.luogo,p)-(fonte.riservaScorta||0)),spazio(c,x.luogo),DI.residuoCorriere(s,fonte.luogo,x.luogo),unitario>0?Math.floor((cassa(c)+.499)/unitario):Infinity);
+                if(q>0)trasferisci(s,c,p,fonte.luogo,x.luogo,q);
+            }
+        }
+    }
     function pianificaMateriali(s,linee) {
         const richieste = new Map();
         for (const {c,x} of linee) {
@@ -433,7 +480,7 @@
         const prodotte = r.prodotte || 0;
         const giornaliera = Math.min(Math.max(0,Math.floor(massima*g/30)-prodotte),Math.ceil(massima/30*2.6));
         if (!giornaliera) {
-            if (!capacità) segnaOstacolo(x,'Impianto fermo per organico insufficiente');
+            if (!capacità) segnaOstacolo(x,REPARTI.some(k=>reparto(x,k).fermo>0)?'Macchinario guasto':!x.ritmo?'Ritmo a zero':'Impianto fermo per organico insufficiente');
             return;
         }
         const riserva = p.risorsa ? s.riserve[x.luogo][x.p] || 0 : Infinity;
@@ -441,7 +488,7 @@
         let q = Math.min(giornaliera,riserva,limite);
         let causa = q < giornaliera ? (!riserva ? 'Riserva locale esaurita' : 'Scorta massima o resa estrattiva raggiunta') : '';
         if (p.risorsa && rinnovabili[x.p] && s.macro.evento === 5 && p.settoreId === 'agro') q = Math.min(q,Math.ceil(giornaliera*.70));
-        const costoUnita = p.costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045);
+        const costoUnita = p.costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045)*fattoreEnergia(x);
         const cassaCap = Math.floor((cassa(c)+.49)/costoUnita);
         if (cassaCap < q) causa = 'Cassa insufficiente per la lavorazione';
         q = Math.min(q,cassaCap);
@@ -470,6 +517,7 @@
         lotto.rettifica = dati.rettifica || 0;
         aggiungi(c,x.luogo,x.p,[lotto]);
         x.stato = Math.max(44,x.stato-(q/Math.max(1,capacità))*1.18);
+        usuraMacchine(x,q,capacità);
         r.prodotte = prodotte+q;
         r.costo = (r.costo || 0)+lotto.costo;
         r.materie = (r.materie || 0)+materie;
@@ -956,9 +1004,11 @@
         for (const c of aziende) {
             deperimento(s,c);
             DI.arrivi(s,c);
+            for(const x of c.sedi)if(x.macchine)for(const k of REPARTI)if(x.macchine[k].fermo>0)x.macchine[k].fermo--;
         }
         const linee = aziende.flatMap(c => c.sedi.filter(x => x.tipo === 'impianto' && x.aperta).map(x => ({c,x})))
             .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
+        spedizioniPrioritarie(s,linee);
         pianificaMateriali(s,linee);
         for (const {c,x} of linee) lineaGiornaliera(s,c,x);
         eseguiCommesse(s);
@@ -1123,7 +1173,7 @@
         return s;
     }
 
-    Object.assign(DI,{VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
+    Object.assign(DI,{REPARTI,NOMI_REPARTI,reparto,fattoreReparto,fattoreLinea,fattoreEnergia,costoMacchina,costoManutenzione,investimentoMacchina,manutenzioneMacchina,collegaLinea,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
         spazio,spazioTotale,pesoStoccato,rilevaCosti,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});

@@ -16,7 +16,7 @@
             '<div class="industrial-flow"><div><small>INPUT / unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>PROCESSO</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>OUTPUT</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scorta(U.own(),x.luogo,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span></div></div>'+
             '<div class="row between"><small>Avanzamento mensile</small><b>'+P(avanzamento)+'</b></div><progress max="1" value="'+avanzamento+'" aria-label="Avanzamento mensile"></progress>'+
             (stima.collo && x.aperta?'<small class="down">'+E(stima.collo)+' · stima '+N(stima.possibile)+' u.</small>':'')+
-            '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Filiera','filiera',x.p)+'</div></article>';
+            '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Reparti e macchine','fabbrica',x.id)+btn('Filiera','filiera',x.p)+'</div></article>';
     }
     U.views.impresa=()=>{
         const c=U.own(),s=U.s,b=D.bilancio(c),r=D.risultato(c),last=U.last(c);
@@ -29,7 +29,7 @@
             stat('Patrimonio netto',M(b.patrimonio))+stat('Ricavi del mese',M(r.ricavi))+stat('Risultato ante imposte',U.valore(r.imponibile))+
             stat('Debito bancario',M(b.mutui))+stat('Scorte contabili',M(b.scorte))+stat('Addetti',N(sum(c.sedi.map(x=>x.personale))))+
             stat('Sedi attive',N(attive.length)+' / '+N(c.sedi.length))+'</div>'+
-            '<div class="enterprise-grid">'+card('Produzione', '<div class="stats">'+stat('Fabbriche',N(piano.linee.length))+stat('Prodotti distinti',N(prodotti.size))+stat('Materiali scoperti',N(piano.fabbisogni.filter(m=>m.scoperto).length))+'</div><div class="row">'+link('Piano di produzione','produzione')+link('Sedi e personale','sedi')+link('Filiere','filiere')+'</div>')+
+            '<div class="enterprise-grid">'+card('Produzione', '<div class="stats">'+stat('Fabbriche',N(piano.linee.length))+stat('Prodotti distinti',N(prodotti.size))+stat('Materiali scoperti',N(piano.fabbisogni.filter(m=>m.scoperto).length))+'</div><div class="row">'+link('Piano di produzione','produzione')+link('Stabilimenti','stabilimenti')+link('Sedi e personale','sedi')+link('Filiere','filiere')+'</div>')+
             card('Commerciale e logistica','<div class="stats">'+stat('Negozi attivi',N(attive.filter(x=>x.tipo==='negozio').length))+stat('Depositi attivi',N(attive.filter(x=>x.tipo==='deposito').length))+stat('Spedizioni',N(c.transito.length))+'</div><div class="row">'+link('Mercati','mercato')+link('Commesse','commesse')+link('Mappa','mappa')+'</div>')+
             card('Finanza e risultati','<div class="stats">'+stat('Ultimo utile chiuso',last?U.valore(last.utile):'—')+stat('Scaduti',M(b.scaduti))+'</div><div class="row">'+link('Bilancio','bilancio')+link('Credito e borsa','banche')+link('Patrimonio e cassa','patrimonio')+'</div>')+
             card('Priorità della direzione',allarmi.length?allarmi.slice(0,6).map(a=>'<div class="row between executive-alert"><span><b>'+E(a.titolo)+'</b><small>'+E(a.nota)+'</small></span>'+btn('Apri',a.sede?'sede':'go',a.sede||a.pagina)+'</div>').join(''):no('Nessun allarme operativo.'))+'</div>';
@@ -48,6 +48,23 @@
             '<div class="row between">'+label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',''+(f.prodCritici?'active':''))+'</div>'+
             '<div class="enterprise-grid">'+(lines.map(pianoCard).join('')||no('Nessuna linea corrispondente.'))+'</div>';
     };
+    U.views.stabilimenti=()=>{
+        const c=U.own(),s=U.s,sedi=c.sedi.filter(x=>x.tipo==='impianto'),comuni=[...new Set(sedi.map(x=>x.luogo))];
+        return heading(c.nome,'Stabilimenti e distretti','Gestisci insieme le linee dello stesso comune; lotti e organici restano distinti.',link('Produzione','produzione'))+
+            (comuni.length?comuni.map(i=>{const linee=sedi.filter(x=>x.luogo===i);return card(D.citta[i].nome,'<div class="stats">'+stat('Linee',N(linee.length))+stat('Addetti',N(sum(linee.map(x=>x.personale))))+stat('Immobilizzazioni',M(sum(linee.map(x=>x.valore))))+stat('Spazio libero comune',N(D.spazio(c,i)))+'</div><div class="enterprise-grid">'+linee.map(x=>'<div class="card"><h3>'+E(name(x))+'</h3><small>'+E(state(x))+' · '+N(D.capacita(c,x))+' u./mese</small><div class="row">'+btn('Reparti','fabbrica',x.id,'primary')+btn('Piano','piano-linea',x.id)+btn('Dettaglio','sede',x.id)+'</div></div>').join('')+'</div>'+btn('Aggiungi linea','build-tipo','impianto:'+i+':'+linee[0].p));}).join(''):no('Non hai ancora stabilimenti.'))+
+            btn('Nuova fabbrica','build-tipo','impianto:'+U.filters.luogo+':'+U.filters.prodotto,'primary');
+    };
+    U.actions.fabbrica=id=>{
+        const x=find(id);if(!x||x.tipo!=='impianto')return;
+        const c=U.own();
+        const rep=D.REPARTI.map(k=>{const m=D.reparto(x,k),cost=D.costoMacchina(x,k),man=D.costoManutenzione(x,k);
+            return '<section class="card reparto-industriale"><div class="row between"><b>'+E(D.NOMI_REPARTI[k])+'</b>'+pill(m.fermo?'Guasto':D.fattoreReparto(m)<=D.fattoreLinea(x)+.000001?'Vincolo capacità':'Operativo',m.fermo?'red':'')+'</div><small>Macchina livello '+m.livello+'/3 · Stato '+N(m.stato)+'% · Capacità relativa '+P(D.fattoreReparto(m))+'</small><progress max="100" value="'+m.stato+'" aria-label="Condizione macchinario"></progress><div class="row">'+btn('Potenzia · '+M(cost),'upgrade-macchina',x.id+':'+k,'primary',m.livello>=3||D.cassa(c)<cost)+btn('Manutenzione · '+M(man),'manutenzione-macchina',x.id+':'+k,'',!man||D.cassa(c)<man)+'</div></section>';}).join('');
+        const fonti=D.prodotti[x.p].input.map(([p,dose])=>{const possibili=c.sedi.filter(y=>y.tipo==='impianto'&&y.p===p&&y.luogo!==x.luogo);
+            return '<form class="grid-form line" data-form="collega-linea" data-id="'+E(id)+'" data-p="'+p+'">'+label(D.prodotti[p].nome+' · '+dose+' u./prodotto',selectName('fonte',option('','Rete normale',x.fonti?.[p]||'')+possibili.map(y=>option(y.id,city(y)+' · '+name(y)+' · '+y.id,x.fonti?.[p])).join('')))+send('Salva collegamento')+'</form>';}).join('');
+        U.apri('Fabbrica · '+name(x),'<div class="stats">'+stat('Capacità effettiva',N(D.capacita(c,x))+' u./mese')+stat('Fattore reparti',P(D.fattoreLinea(x)))+stat('Costo variabile relativo',P(D.fattoreEnergia(x)))+'</div><p class="muted">Il reparto più lento limita la linea. L’usura dettagliata si attiva al primo investimento; la manutenzione ripristina il reparto.</p>'+rep+card('Forniture interne prioritarie','<p class="muted">Trasferimenti da impianti della stessa società in comuni diversi prima degli acquisti normali. Scorte condivise, non prenotate.</p>'+(fonti||no('Nessun materiale richiesto.'))),'cassetto');
+    };
+    for(const [azione,cmd] of [['upgrade-macchina','macchina'],['manutenzione-macchina','manutenzioneMacchina']])U.actions[azione]=key=>{const [id,reparto]=key.split(':');U.comando(cmd,{id,reparto},'Reparto aggiornato',()=>U.actions.fabbrica(id));};
+    U.forms['collega-linea']=(f,el)=>{const id=el.dataset.id;U.comando('collegaLinea',{id,p:Number(el.dataset.p),fonte:f.get('fonte')},'Collegamento aggiornato',()=>U.actions.fabbrica(id));};
     U.actions['prod-critici']=()=>{U.filters.prodCritici=!U.filters.prodCritici;U.render();};
     U.changes['prod-stadio']=v=>{U.filters.prodStadio=v;U.render();};
     U.actions['piano-mercato']=id=>{

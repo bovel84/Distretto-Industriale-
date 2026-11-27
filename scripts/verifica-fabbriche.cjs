@@ -1,0 +1,18 @@
+'use strict';
+const A=require('node:assert/strict'),D=require('./carica-motore.cjs')();
+const s=D.nuovaPartita('standard',731),c=s.societa[D.CAPOGRUPPO],p=D.indice.pane;
+const loc=D.citta.findIndex((_,i)=>!D.preventivoSede(s,c,'impianto',p,i).errore);
+const x=D.apriSede(s,c,'impianto',p,loc,100);A.ok(x.id,'impianto pane');
+const cap=D.capacita(c,x),cash=D.cassa(c),value=x.valore,costo=D.costoMacchina(x,'preparazione');
+A.equal(D.investimentoMacchina(c,x,'preparazione'),'');A.equal(D.cassa(c),cash-costo);A.equal(x.valore,value+costo);A.equal(D.capacita(c,x),cap);
+for(const k of ['lavorazione','finitura'])A.equal(D.investimentoMacchina(c,x,k),'');
+A.ok(D.capacita(c,x)>cap,'capacità dopo upgrade');
+x.macchine.lavorazione.fermo=3;x.macchine.lavorazione.stato=20;A.equal(D.capacita(c,x),0);
+A.equal(D.manutenzioneMacchina(c,x,'lavorazione'),'');A.ok(D.capacita(c,x)>cap,'riparazione');
+A.equal(D.sum(Object.values(c.conti)),0);
+const alt=D.citta.findIndex((_,i)=>i!==loc&&!D.preventivoSede(s,c,'impianto',D.indice.farina,i).errore);
+A.ok(alt>=0,'comune fornitore');const fonte=D.apriSede(s,c,'impianto',D.indice.farina,alt,100);A.ok(fonte.id,'impianto farina');
+A.equal(D.collegaLinea(c,x,D.indice.farina,fonte.id),'');A.ok(D.collegaLinea(c,x,p,fonte.id),'materiale errato');
+A.equal(x.fonti[D.indice.farina],fonte.id);D.validaSalvataggio(D.copia(s));
+D.passaGiorni(s,30);D.validaSalvataggio(D.copia(s));A.equal(D.sum(Object.values(c.conti)),0);
+console.log('Macchinari, colli di bottiglia, manutenzione, collegamenti e quadrature: OK');
