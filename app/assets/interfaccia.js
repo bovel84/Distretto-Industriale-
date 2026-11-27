@@ -21,15 +21,16 @@ globalThis.UI = (() => {
     let autoOK = true;
     let velocita = 0;
     const ultimeViste = {};
+    const percorso = [];
     const gruppi = [
         {id:'impresa',nome:'Impresa',icona:'M3 21h18M5 21V5h14v16M9 9h2m2 0h2m-6 4h2m2 0h2m-4 4v4',voci:[['impresa','Direzione'],['gruppo','Società']]},
         {id:'territorio',nome:'Territorio',icona:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15',voci:[['mappa','Territorio']]},
-        {id:'operazioni',nome:'Operazioni',icona:'M3 19V9l6 3V8l6 4V5h4v14z M7 16h2m3 0h2m3 0h2',voci:[['produzione','Produzione'],['stabilimenti','Stabilimenti'],['sedi','Sedi'],['filiere','Filiere'],['mercato','Mercati'],['commesse','Commesse']]},
+        {id:'operazioni',nome:'Industria',icona:'M3 19V9l6 3V8l6 4V5h4v14z M7 16h2m3 0h2m3 0h2',voci:[['produzione','Produzione'],['stabilimenti','Stabilimenti'],['sedi','Sedi'],['filiere','Filiere'],['mercato','Mercati'],['commesse','Commesse']]},
         {id:'finanza',nome:'Finanza',icona:'M3 20h18M6 16v-5m6 5V5m6 11V8',voci:[['bilancio','Conto economico'],['patrimonio','Patrimonio e cassa'],['banche','Credito e borsa']]},
         {id:'analitica',nome:'Analitica',icona:'M3 20h18M4 15l5-6 4 4 7-8',voci:[['analitica','Confronto'],['quadro','Riepilogo']]},
         {id:'partita',nome:'Partita',icona:'M5 3h12l3 3v15H4V3zM8 3v6h8V3M8 21v-6h8v6',voci:[['partita','Partita'],['guida','Guida']]}
     ];
-    const gruppoPagina = id => id === 'borsa' ? gruppi.find(g=>g.id==='finanza') : gruppi.find(g => g.voci.some(([v]) => v === id)) || gruppi[0];
+    const gruppoPagina = id => id === 'fabbrica-desk' ? gruppi.find(g=>g.id==='operazioni') : id === 'borsa' ? gruppi.find(g=>g.id==='finanza') : gruppi.find(g => g.voci.some(([v]) => v === id)) || gruppi[0];
     const mesi = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
     const euro = new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
     const numeri = new Intl.NumberFormat('it-IT',{maximumFractionDigits:0});
@@ -136,7 +137,8 @@ globalThis.UI = (() => {
 
     function indietro() {
         if (choices.open) choices.close();
-        else if (pagina !== 'mappa') go('mappa');
+        else if (percorso.length) { pagina=percorso.pop(); render(true); }
+        else if (pagina !== 'impresa') { pagina='impresa'; render(true); }
         else return false;
         return true;
     }
@@ -192,7 +194,9 @@ globalThis.UI = (() => {
         impostaVelocita(0);
         chiudi();
         persist();
-        go('mappa',true);
+        percorso.length=0;
+        pagina='impresa';
+        render(true);
     }
 
     function importaBackup(raw) {
@@ -261,8 +265,9 @@ globalThis.UI = (() => {
     function go(id,top = true) {
         if (!views[id]) return;
         chiudi();
+        if(id!==pagina){percorso.push(pagina);if(percorso.length>40)percorso.shift();}
         pagina = id;
-        ultimeViste[gruppoPagina(id).id] = id;
+        ultimeViste[gruppoPagina(id).id] = id==='fabbrica-desk'?'produzione':id;
         render(top);
     }
 
@@ -295,7 +300,10 @@ globalThis.UI = (() => {
         alertCount.textContent = String(allarmi);
         alertCount.classList.toggle('critici',allarmi > 0);
         document.querySelector('#open-alerts').setAttribute('aria-label','Allarmi operativi · '+allarmi);
-        document.querySelector('#partita-tools').hidden = !['impresa','produzione','partita'].includes(pagina);
+        document.querySelector('#partita-tools').hidden = false;
+        const gruppoAttuale=gruppoPagina(pagina);
+        document.querySelector('#workspace-path').textContent=gruppoAttuale.nome+' / '+(pagina==='fabbrica-desk'?'Fabbrica':pagina==='borsa'?'Borsa':gruppoAttuale.voci.find(([v])=>v===pagina)?.[1]||'');
+        document.querySelector('#workspace-back').disabled=!percorso.length&&pagina==='impresa';
         document.body.dataset.vista = pagina;
         const attivo = gruppoPagina(pagina).id;
         if (nav.dataset.gruppo !== attivo) {
@@ -307,7 +315,7 @@ globalThis.UI = (() => {
         subnav.hidden = voci.length < 2;
         if (subnav.dataset.pagina !== pagina) {
             subnav.dataset.pagina = pagina;
-            const sezione = pagina === 'borsa' ? 'banche' : pagina;
+            const sezione = pagina === 'borsa' ? 'banche' : pagina==='fabbrica-desk'?'produzione':pagina;
             subnav.innerHTML = voci.map(([id,nome]) => `<button type="button" data-action="go" data-id="${id}"${sezione === id ? ' aria-current="page"' : ''}>${nome}</button>`).join('');
         }
         main.innerHTML = views[pagina]();
@@ -400,12 +408,13 @@ globalThis.UI = (() => {
 
     Object.assign(actions,{
         go,
+        back:indietro,
         close:indietro,
         export:esportaBackup,
         import:() => piattaforma() ? piattaforma().scegliSalvataggio() : inputBackup.click(),
         'tab-gruppo':id => {
             const g = gruppi.find(x => x.id === id);
-            if (g) go(ultimeViste[id] || g.voci[0][0]);
+            if (g) go(g.voci[0][0]);
         },
         velocita:id => impostaVelocita(Number(id)),
         tempo:() => apri('Calendario',`<div class="row">${pill(dataGiorno(D.oggi(s)))}${btn('Avanza giorno','passo','giorno')}${btn('Chiudi mese','passo','mese','primary')}</div>`),

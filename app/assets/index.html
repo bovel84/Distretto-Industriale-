@@ -25,6 +25,7 @@
 <script defer src="finanza-ui.js"></script>
 <script defer src="analitica-ui.js"></script>
 <script defer src="impresa-ui.js"></script>
+<script defer src="gestionale-ui.js"></script>
 <script defer src="avvio.js"></script>
 </head>
 <body>
@@ -53,8 +54,9 @@
     <nav id="nav" aria-label="Navigazione principale"></nav>
   </aside>
   <div class="workspace">
+    <div id="contextbar" class="contextbar"><button type="button" data-action="back" id="workspace-back" aria-label="Torna indietro">‹ Indietro</button><span id="workspace-path"></span></div>
     <nav id="subnav" aria-label="Sezioni della schermata"></nav>
-    <div id="partita-tools" class="row" hidden>
+    <div id="partita-tools" class="row">
       <label class="company-control">Società <select id="company" aria-label="Società operativa"></select></label>
     </div>
     <main id="main"></main>
