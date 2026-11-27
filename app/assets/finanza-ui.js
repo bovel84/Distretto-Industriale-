@@ -398,7 +398,7 @@
         },
         'societa-tab':id => { F.gruppo = id; U.render(); },
         'societa-dettaglio':id => { const c = lookup(id); if (c) dettaglio(c); },
-        'gestisci-societa':id => { U.chiudi(); F.giornale = 0; U.societa(id); U.go('quadro'); },
+        'gestisci-societa':id => { U.chiudi(); F.giornale = 0; U.societa(id); U.go('impresa'); },
         'nuova-societa':costituisci,
         titolo:id => { F.book = id; F.azioni = 'trading'; U.go('borsa'); },
         'borsa-tab':id => { F.azioni = id; U.render(); },

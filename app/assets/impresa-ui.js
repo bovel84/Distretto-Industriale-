@@ -24,7 +24,7 @@
         const costi=sum(c.sedi.map(x=>{const v=D.costiMensiliSede(s,x);return v.stipendi+v.fissi+v.tasseLocali;}));
         const allarmi=D.allarmi(s,c);
         const prodotti=new Set(attive.filter(x=>x.tipo==='impianto').map(x=>x.p));
-        return heading('Direzione generale',c.nome,E(D.settori[c.settore]||'')+' · '+city({luogo:c.hq}),link('Società e partecipazioni','gruppo'))+
+        return heading('Direzione generale',c.nome,(D.settori[c.settore]||'')+' · '+city({luogo:c.hq}),link('Società e partecipazioni','gruppo'))+
             '<div class="stats impresa-kpi">'+stat('Liquidità',M(b.cassa),costi?'Copertura '+U.decimi.format(b.cassa/costi)+' mesi di costi di sede':'Nessun costo di sede')+
             stat('Patrimonio netto',M(b.patrimonio))+stat('Ricavi del mese',M(r.ricavi))+stat('Risultato ante imposte',U.valore(r.imponibile))+
             stat('Debito bancario',M(b.mutui))+stat('Scorte contabili',M(b.scorte))+stat('Addetti',N(sum(c.sedi.map(x=>x.personale))))+
@@ -41,8 +41,8 @@
             (!f.prodCritici || l.x.aperta&&(l.stima.collo||l.x.ultimo.causa||!l.x.personale||!l.x.ritmo)));
         const max=Math.max(1,...D.prodotti.map(p=>p.livello));
         const materiali=piano.fabbisogni;
-        return heading(c.nome,'Controllo produzione','Pianifica volumi, turni, priorità e approvvigionamenti per ogni impianto.',btn('Nuovo impianto','build','','primary')+link('Filiere','filiere'))+
-            '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Unità pianificate',N(sum(all.map(l=>l.stima.piano))))+stat('Unità prodotte nel mese',N(sum(all.map(l=>l.prodotte))))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
+        return heading(c.nome,'Controllo produzione','Pianifica volumi, turni, priorità e approvvigionamenti per ogni impianto.',btn('Nuovo impianto','build-tipo','impianto:'+U.filters.luogo+':'+U.filters.prodotto,'primary')+link('Filiere','filiere'))+
+            '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Unità pianificate (beni diversi)',N(sum(all.map(l=>l.stima.piano))))+stat('Unità prodotte (beni diversi)',N(sum(all.map(l=>l.prodotte))))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
             card('Piano materiali condiviso','<p class="muted">Orizzonte impostato per linea. Scorte locali e arrivi sono conteggiati una sola volta; la produzione futura e gli acquisti non confermati non sono inclusi.</p>'+
                 (materiali.length?table(['Materiale / città','Fabbisogno residuo','Orizzonte','Stock','In arrivo','Scoperto','Azione'],materiali.map(m=>[E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+m.sedi+' linee</small>',N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),'<b class="'+(m.scoperto?'down':'up')+'">'+N(m.scoperto)+'</b>',btn('Forniture','piano-mercato',m.luogo+':'+m.p)])):no('Nessun materiale richiesto dalle linee attive.')))+
             '<div class="row between">'+label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',''+(f.prodCritici?'active':''))+'</div>'+
