@@ -382,3 +382,13 @@ progress.bassa{accent-color:var(--down)}
 .executive-alert span{flex:1;min-width:0}
 .executive-alert small{display:block}
 @media(max-width:460px){.industrial-flow>div{padding:6px}.industrial-flow>div>span{font-size:.75rem}}
+
+.guida-prossimo{border-color:#4b849a;background:#153042;padding:clamp(15px,3vw,26px);gap:8px}
+.guida-prossimo>small{color:var(--leaf);font-weight:650}
+.guida-prossimo>p{max-width:58ch;color:var(--muted)}
+.guida-prossimo .row{margin-top:4px}
+.guida-link button{min-height:44px}
+.impresa-dettagli>.enterprise-grid{margin-top:10px}
+.scenario-options{margin-block:2px}
+.scenario-options summary{color:var(--blue);padding-inline:0}
+.scenario-options label{min-width:0}

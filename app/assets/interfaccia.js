@@ -136,7 +136,7 @@ globalThis.UI = (() => {
 
     function indietro() {
         if (choices.open) choices.close();
-        else if (pagina !== 'mappa') go('mappa');
+        else if (pagina !== 'impresa') go('impresa');
         else return false;
         return true;
     }
@@ -192,7 +192,7 @@ globalThis.UI = (() => {
         impostaVelocita(0);
         chiudi();
         persist();
-        go('mappa',true);
+        go('impresa',true);
     }
 
     function importaBackup(raw) {
@@ -361,6 +361,7 @@ globalThis.UI = (() => {
         const valori = (nome,etichette) => sc(nome,D.valoriScenario[nome].map((v,i) => [v,etichette[i]]),h[nome],true);
         apri('Nuovo scenario',`<form class="grid-form scenario-form" data-form="scenario" data-prima="${prima}">
             ${label('Profilo di partenza',sc('profilo',Object.entries(D.capitali).map(([id,x]) => [id,x.nome+' · '+money(x.cassa)]),h.profilo,true))}
+            <details class="full scenario-options"><summary>Impostazioni avanzate</summary><div class="grid-form">
             ${label('Rivali',sc('rivali',Array.from({length:7},(_,i) => [i+2,String(i+2)]),h.rivali,true))}
             ${label('Strategie IA',sc('strategia',Object.entries(D.strategie),h.strategia,true))}
             ${label('Aggressività rivali',valori('aggressivita',['Prudente','Standard','Alta']))}
@@ -370,8 +371,9 @@ globalThis.UI = (() => {
             ${label('Tecnologia iniziale',valori('tecnologia',['Pionieristica','Standard','Avanzata']))}
             ${label('Obiettivo',sc('obiettivo',Object.entries(D.obiettiviScenario).map(([id,x]) => [id,x.nome]),h.obiettivo,true))}
             ${label('Seed della mappa',`<input name="seme" type="text" maxlength="40" required value="${semeNuovo()}" spellcheck="false" autocapitalize="off">`)}
+            ${btn('Altro seed','altro-seme')}</div></details>
             <div class="scenario-preview full" id="scenario-anteprima" aria-live="polite"></div>
-            <div class="row">${send('Inizia partita')}${btn('Altro seed','altro-seme')}</div></form>`);
+            <div class="row">${send('Inizia partita')}</div></form>`);
         previewScenario(choices.querySelector('form[data-form="scenario"]'));
     }
 
@@ -379,7 +381,7 @@ globalThis.UI = (() => {
         const profilo = form.elements.profilo.value;
         const obiettivo = form.elements.obiettivo.value;
         const centro = D.capitali[profilo];
-        const inizio = profilo === 'startup' ? 'Dotazione iniziale di un negozio e scorte. Nessun impianto.' : 'Cassa iniziale disponibile per i tuoi investimenti.';
+        const inizio = profilo === 'startup' ? 'Hai già un negozio e scorte di pane per fare le prime vendite.' : 'Cassa iniziale disponibile per i tuoi investimenti.';
         const target = obiettivo === 'patrimonio' ? 'Raggiungi '+money(centro.obiettivo)+' entro 15 anni.' : D.obiettiviScenario[obiettivo].nota;
         form.querySelector('#scenario-anteprima').innerHTML = `<b>${escape(centro.nome)} · ${money(centro.cassa)}</b><p>${escape(inizio)} ${escape(target)}</p>`;
     }

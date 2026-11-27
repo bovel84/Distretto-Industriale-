@@ -40,7 +40,7 @@
         form.elements.ritmo.disabled = tipo === 'deposito';
     }
 
-    function apriBuild(p = F.prodotto,luogo = F.luogo,lotto,distretto = false,tipoScelto) {
+    function apriBuild(p = F.prodotto,luogo = F.luogo,lotto,distretto = false,tipoScelto,guidato = false) {
         const s = U.s;
         const c = U.own();
         const tipo = tipoScelto || (lotto ? D.zoneLotti[lotto.zona].tipo : distretto && !D.prodotti[p].risorsa ? 'negozio' : 'impianto');
@@ -52,7 +52,7 @@
         }
         U.apri('Apri una sede',`
             <p>${E(c.nome)} finanzia l’investimento e assume l’organico iniziale.</p>
-            <form class="grid-form" data-form="build">
+            <form class="grid-form" data-form="build" data-guidato="${guidato}">
                 ${label('Tipo di attività',`<select name="tipo" data-change="build">${Object.entries(D.TIPI).map(([id,x]) => option(id,x,tipo)).join('')}</select>`)}
                 ${label('Prodotto',`<select name="prodotto" data-change="build">${U.prodotti(p)}</select>`)}
                 ${label('Località',`<select name="luogo" data-change="build">${U.luoghi(luogo)}</select>`)}
@@ -380,6 +380,7 @@
     Object.assign(U.actions,{
         build:() => apriBuild(),
         'build-tipo':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo);},
+        'build-guidato':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo,true);},
         'build-local':i => {
             const luogo = Number(i);
             apriBuild(F.prodotto,luogo,undefined,true);
@@ -389,7 +390,7 @@
             if (lotto) apriBuild(F.prodotto,lotto.luogo,lotto);
         },
         'build-prodotto':id => apriBuild(Number(id)),
-        sede:id => { F.pannelloSede='filiera'; dettaglioSede(sito(id)); },
+        sede:(id,origine) => { F.pannelloSede=origine==='stato'?'stato':'filiera'; dettaglioSede(sito(id)); },
         'pannello-sede':(id,el) => {
             F.pannelloSede=id;
             for (const pane of U.choices.querySelectorAll('[data-unita]')) pane.hidden=pane.dataset.unita!==id;
@@ -443,12 +444,12 @@
     });
 
     Object.assign(U.forms,{
-        build:form => {
+        build:(form,el) => {
             const tipo = form.get('tipo');
             const p = n(form,'prodotto');
             const luogo = n(form,'luogo');
             const ritmo = n(form,'ritmo') || 75;
-            U.comando('apriSede',{tipo,p,luogo,ritmo,lotto:form.get('lotto')},'Sede operativa a '+D.citta[luogo].nome,() => U.go('sedi'));
+            U.comando('apriSede',{tipo,p,luogo,ritmo,lotto:form.get('lotto')},'Sede operativa a '+D.citta[luogo].nome,() => U.go(el.dataset.guidato==='true'?'impresa':'sedi'));
         },
         'sede-config':(form,el) => cambiaXSede(el.dataset.id,'impostaSede','Configurazione salvata',{
             ritmo:n(form,'ritmo'),prezzo:n(form,'prezzo'),approvv:form.get('approvv'),consegna:form.get('consegna'),

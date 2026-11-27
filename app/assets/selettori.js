@@ -209,5 +209,38 @@
         return {linee,fabbisogni};
     }
 
-    Object.assign(D,{pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    function prossimoPasso(s,c) {
+        const negozi=c.sedi.filter(x=>x.tipo==='negozio');
+        const pronto=x=>x.aperta && x.personale && x.ritmo;
+        const negozio=negozi.find(x=>pronto(x) && D.scorta(c,x.luogo,x.p)>0) || negozi.find(pronto) || negozi[0];
+        const impianti=c.sedi.filter(x=>x.tipo==='impianto');
+        const allarme=D.allarmi(s,c).find(x=>!x.sede && x.livello==='critico');
+        if (allarme) return {tipo:'cassa',allarme};
+        if (!negozio && (!impianti.length || s.mese===1 && impianti.every(x=>x.p===D.indice.pane))) {
+            return {tipo:'negozio',p:D.indice.pane,luogo:c.hq};
+        }
+        if (negozio && !impianti.length) {
+            const {p,luogo}=negozio, q=D.scorta(c,luogo,p);
+            if (!pronto(negozio)) return {tipo:'riattiva',sede:negozio};
+            if (!q && D.inArrivo(c,luogo,p)) return {tipo:'attendi',p,luogo};
+            if (!q && D.quotazione(s,luogo,p).disponibili) return {tipo:'compra',p,luogo,richiesto:30};
+            if (!q) return {tipo:'cerca',p,luogo};
+            if (s.mese===1) return {tipo:s.aperto ? 'mese' : 'giorno',sede:negozio};
+            if (!D.prodotti[p].risorsa && !D.preventivoSede(s,c,'impianto',p,luogo).errore) return {tipo:'fabbrica',p,luogo};
+            return {tipo:'mese',sede:negozio};
+        }
+        const linea=impianti.find(x=>!pronto(x));
+        const operativi=impianti.some(pronto);
+        if (linea && !operativi && !(negozio && pronto(negozio))) return {tipo:'riattiva',sede:linea};
+        const mancante=pianoProduzione(s,c).fabbisogni.find(x=>x.scoperto && !x.scorte &&
+            (s.mese===1 || impianti.some(z=>z.aperta && z.luogo===x.luogo && z.ultimo.causa &&
+                D.prodotti[z.p].input.some(([p])=>p===x.p))));
+        if (mancante && D.quotazione(s,mancante.luogo,mancante.p).disponibili) {
+            return {tipo:'compra',p:mancante.p,luogo:mancante.luogo,richiesto:mancante.scoperto};
+        }
+        if (s.mese===1 && !s.aperto) return {tipo:'giorno'};
+        return {tipo:'mese'};
+    }
+
+    Object.assign(D,{prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

@@ -18,21 +18,53 @@
             (stima.collo && x.aperta?'<small class="down">'+E(stima.collo)+' · stima '+N(stima.possibile)+' u.</small>':'')+
             '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Filiera','filiera',x.p)+'</div></article>';
     }
+    function schedaProssimoPasso(s,c) {
+        const t=D.prossimoPasso(s,c);
+        const bene=D.prodotti[t.p]?.nome;
+        const sede=t.sede;
+        const bottoni={
+            cassa:()=>[t.allarme.titolo,t.allarme.nota,btn('Controlla i conti','go',t.allarme.pagina,'primary')],
+            negozio:()=>['Apri un negozio','Scegli un prodotto da vendere. Il preventivo mostra quanto spenderai per aprire.',btn('Apri il primo negozio','build-guidato','negozio:'+t.luogo+':'+t.p,'primary')],
+            fabbrica:()=>['Produci ciò che vendi','Apri una fabbrica di '+bene+' nello stesso comune del negozio per usare le scorte locali.',btn('Vedi il preventivo','build-guidato','impianto:'+t.luogo+':'+t.p,'primary')],
+            riattiva:()=>['Rimetti in funzione la sede',name(sede)+' · '+city(sede)+'. Controlla apertura, addetti e ritmo.',btn('Gestisci la sede','sede-guidata',sede.id,'primary')],
+            attendi:()=>['La merce è in viaggio',bene+' · '+D.citta[t.luogo].nome+'. Avanza un giorno per far proseguire la consegna.',btn('Avanza un giorno','passo','giorno','primary')],
+            compra:()=>['Rifornisci le scorte',bene+' · '+D.citta[t.luogo].nome+'. Rivedi quantità e prezzo prima di acquistare.',btn('Vedi l’acquisto','acquisto-guidato',t.luogo+':'+t.p+':'+t.richiesto,'primary')],
+            cerca:()=>['Cerca un fornitore',bene+' · '+D.citta[t.luogo].nome+'. Controlla le offerte regionali o trasferisci merce da un altro deposito.',btn('Apri forniture','piano-mercato',t.luogo+':'+t.p,'primary')],
+            giorno:()=>[sede?'Fai la prima vendita':'Avvia le attività',sede?'Il negozio è pronto. Quando passa un giorno, i clienti possono acquistare dalle scorte.':'Avanza un giorno per vedere la produzione e le consegne.',btn(sede?'Avanza e vendi':'Avanza un giorno','passo','giorno','primary')],
+            mese:()=>['Controlla come sta andando l’impresa','Chiudi il mese per vedere ricavi, stipendi e risultato nel bilancio.',btn('Chiudi il mese','passo','mese','primary')]
+        };
+        const [titolo,nota,azione]=bottoni[t.tipo]();
+        return `<section class="guida-prossimo card" aria-label="Prossimo passo"><small>Prossimo passo</small>
+            <h2>${E(titolo)}</h2><p>${E(nota)}</p><div class="row">${azione}${U.last(c)?link('Ultimo bilancio','bilancio'):''}</div></section>`;
+    }
+
+    U.actions['sede-guidata']=id=>U.actions.sede(id,'stato');
+    U.actions['acquisto-guidato']=id=>{
+        const [luogo,p,richiesto]=id.split(':').map(Number);
+        const s=U.s,c=U.own(),listino=D.quotazione(s,luogo,p);
+        const prezzo=D.prezzoGrado(listino,'standard');
+        const q=Math.min(richiesto,listino.disponibili,D.spazio(c,luogo),Math.floor(D.cassa(c)/prezzo));
+        if (!q) return U.actions['piano-mercato'](luogo+':'+p);
+        U.conferma('Conferma acquisto',N(q)+' u. di '+D.prodotti[p].nome+' a '+D.citta[luogo].nome+' · '+M(prezzo*q),
+            ()=>U.comando('importa',{p,luogo,q,grado:'standard',pagamento:'cassa'},'Merce disponibile nel deposito locale'),'Acquista');
+    };
+
     U.views.impresa=()=>{
         const c=U.own(),s=U.s,b=D.bilancio(c),r=D.risultato(c),last=U.last(c);
         const piano=D.pianoProduzione(s,c),attive=c.sedi.filter(x=>x.aperta);
         const costi=sum(c.sedi.map(x=>{const v=D.costiMensiliSede(s,x);return v.stipendi+v.fissi+v.tasseLocali;}));
         const allarmi=D.allarmi(s,c);
         const prodotti=new Set(attive.filter(x=>x.tipo==='impianto').map(x=>x.p));
-        return heading('Direzione generale',c.nome,(D.settori[c.settore]||'')+' · '+city({luogo:c.hq}),link('Società e partecipazioni','gruppo'))+
-            '<div class="stats impresa-kpi">'+stat('Liquidità',M(b.cassa),costi?'Copertura '+U.decimi.format(b.cassa/costi)+' mesi di costi di sede':'Nessun costo di sede')+
+        return heading('',c.nome,'')+schedaProssimoPasso(s,c)+
+            '<div class="row guida-link">'+link('Produzione','produzione')+link('Negozi e sedi','sedi')+link('Mercato','mercato')+'</div>'+
+            '<details class="card impresa-dettagli"><summary>Dettagli impresa</summary><div class="stats impresa-kpi">'+stat('Liquidità',M(b.cassa),costi?'Copertura '+U.decimi.format(b.cassa/costi)+' mesi di costi di sede':'Nessun costo di sede')+
             stat('Patrimonio netto',M(b.patrimonio))+stat('Ricavi del mese',M(r.ricavi))+stat('Risultato ante imposte',U.valore(r.imponibile))+
             stat('Debito bancario',M(b.mutui))+stat('Scorte contabili',M(b.scorte))+stat('Addetti',N(sum(c.sedi.map(x=>x.personale))))+
             stat('Sedi attive',N(attive.length)+' / '+N(c.sedi.length))+'</div>'+
             '<div class="enterprise-grid">'+card('Produzione', '<div class="stats">'+stat('Fabbriche',N(piano.linee.length))+stat('Prodotti distinti',N(prodotti.size))+stat('Materiali scoperti',N(piano.fabbisogni.filter(m=>m.scoperto).length))+'</div><div class="row">'+link('Piano di produzione','produzione')+link('Sedi e personale','sedi')+link('Filiere','filiere')+'</div>')+
             card('Commerciale e logistica','<div class="stats">'+stat('Negozi attivi',N(attive.filter(x=>x.tipo==='negozio').length))+stat('Depositi attivi',N(attive.filter(x=>x.tipo==='deposito').length))+stat('Spedizioni',N(c.transito.length))+'</div><div class="row">'+link('Mercati','mercato')+link('Commesse','commesse')+link('Mappa','mappa')+'</div>')+
             card('Finanza e risultati','<div class="stats">'+stat('Ultimo utile chiuso',last?U.valore(last.utile):'—')+stat('Scaduti',M(b.scaduti))+'</div><div class="row">'+link('Bilancio','bilancio')+link('Credito e borsa','banche')+link('Patrimonio e cassa','patrimonio')+'</div>')+
-            card('Priorità della direzione',allarmi.length?allarmi.slice(0,6).map(a=>'<div class="row between executive-alert"><span><b>'+E(a.titolo)+'</b><small>'+E(a.nota)+'</small></span>'+btn('Apri',a.sede?'sede':'go',a.sede||a.pagina)+'</div>').join(''):no('Nessun allarme operativo.'))+'</div>';
+            card('Priorità della direzione',allarmi.length?allarmi.slice(0,6).map(a=>'<div class="row between executive-alert"><span><b>'+E(a.titolo)+'</b><small>'+E(a.nota)+'</small></span>'+btn('Apri',a.sede?'sede':'go',a.sede||a.pagina)+'</div>').join(''):no('Nessun allarme operativo.'))+'</div></details>';
     };
     U.views.produzione=()=>{
         const c=U.own(),piano=D.pianoProduzione(U.s,c),f=U.filters;
