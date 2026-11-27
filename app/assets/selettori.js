@@ -184,5 +184,33 @@
             utile:c.storico.at(-1)?.utile ?? null,quota:totale ? (volumi[c.id] || 0)/totale : null}));
     }
 
-    Object.assign(D,{fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    // Fabbisogno condiviso: ogni coppia comune/materiale compare una sola volta.
+    function pianoProduzione(s,c) {
+        const linee = c.sedi.filter(x=>x.tipo==='impianto').map(x=>{
+            const stima=stimaImpianto(s,c,x);
+            const prodotte=s.aperto ? x.ultimo.prodotte || 0 : 0;
+            const residuo=Math.max(0,stima.piano-prodotte);
+            const orizzonte=Math.min(residuo,Math.max(1,Math.ceil(stima.piano/30*(x.giorniScorta ?? 6))));
+            return {x,stima,prodotte,residuo,orizzonte};
+        });
+        const materiali=new Map();
+        for(const l of linee) {
+            if(!l.x.aperta || !l.orizzonte) continue;
+            for(const [p,dose] of D.prodotti[l.x.p].input) {
+                const k=l.x.luogo+':'+p;
+                const m=materiali.get(k) || {p,luogo:l.x.luogo,richiesto:0,mensile:0,sedi:0,
+                    scorte:D.scorta(c,l.x.luogo,p),arrivi:D.inArrivo(c,l.x.luogo,p)};
+                m.richiesto+=l.orizzonte*dose;
+                m.mensile+=l.residuo*dose;
+                m.sedi++;
+                materiali.set(k,m);
+            }
+        }
+        const fabbisogni=Array.from(materiali.values()).map(m=>({...m,
+            scoperto:Math.max(0,m.richiesto-m.scorte-m.arrivi),mancaOggi:Math.max(0,m.richiesto-m.scorte)}))
+            .sort((a,b)=>b.scoperto-a.scoperto || a.luogo-b.luogo || a.p-b.p);
+        return {linee,fabbisogni};
+    }
+
+    Object.assign(D,{pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

@@ -26,6 +26,7 @@
             if (!oggetto(x) || ![1,2,3].includes(x.turni) || !intero(x.terreno,0,1e12) ||
                 !Object.hasOwn(D.TIPI,x.tipo) || !D.citta[x.luogo] || !D.prodotti[x.p] ||
                 typeof x.id !== 'string' || !intero(x.livello,1,5) || !intero(x.prezzo,0,1e7) || (x.tipo === 'negozio' && x.prezzo < 1) ||
+                (x.priorita !== undefined && !intero(x.priorita,1,3)) || (x.giorniScorta !== undefined && !intero(x.giorniScorta,1,15)) ||
                 !intero(x.personale,0,20) || !intero(x.ritmo,0,100) || !oggetto(x.ultimo) ||
                 !campi(x,['valore','fondo','eta','morale','stato','salario','formazione'],Number.isFinite)) throw Error('Sede non valida.');
         }

@@ -367,3 +367,18 @@ progress.bassa{accent-color:var(--down)}
     .plant-flow h4{font-size:.79rem}
     .plant-flow small{font-size:.7rem}
 }
+
+/* Centro direzionale e controllo di produzione */
+.enterprise-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.impresa-kpi{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.linea-industriale{display:grid;gap:12px;min-width:0}
+.linea-industriale h3{margin:0}
+.linea-industriale progress{width:100%}
+.industrial-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.industrial-flow>div{border:1px solid #536779;border-radius:6px;padding:9px;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;min-width:0}
+.industrial-flow>div>small{font-weight:700;letter-spacing:.04em}
+.industrial-flow>div>span{font-size:.82rem}
+.executive-alert{padding:8px 0;border-bottom:1px solid #536779}
+.executive-alert span{flex:1;min-width:0}
+.executive-alert small{display:block}
+@media(max-width:460px){.industrial-flow>div{padding:6px}.industrial-flow>div>span{font-size:.75rem}}

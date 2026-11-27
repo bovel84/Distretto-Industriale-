@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const D=require('./carica-motore.cjs')();
+const s=D.nuovaPartita('standard',731), c=s.societa[D.CAPOGRUPPO];
+const x={id:'test-a',tipo:'impianto',p:D.indice.pane,luogo:0,aperta:true,personale:4,livello:1,stato:100,morale:78,formazione:0,ritmo:100,turni:1,approvv:'interno',consegna:'locale',qualitaAcquisti:'standard',ultimo:{},valore:1000,terreno:0,salario:100};
+const y={...x,id:'test-b',ultimo:{}};
+c.sedi.push(x,y);
+const invalid=D.eseguiComando(s,c.id,'pianoLinea',{id:x.id,priorita:4,giorniScorta:6,obiettivo:30,ritmo:100,turni:1,approvv:'interno'});
+assert.ok(invalid.errore);
+const valid=D.eseguiComando(s,c.id,'pianoLinea',{id:x.id,priorita:3,giorniScorta:15,obiettivo:30,ritmo:100,turni:1,approvv:'interno'});
+assert.ok(!valid.errore);assert.equal(x.priorita,3);assert.equal(x.giorniScorta,15);
+const plan=D.pianoProduzione(s,c);
+const m=plan.fabbisogni.find(m=>m.p===D.indice.farina&&m.luogo===0);
+assert.ok(m.sedi>=2);assert.equal(m.scoperto,Math.max(0,m.richiesto-m.scorte-m.arrivi));
+assert.equal(new Set(plan.fabbisogni.map(m=>m.luogo+':'+m.p)).size,plan.fabbisogni.length);
+console.log('Pianificazione industriale: OK');
