@@ -24,6 +24,14 @@
     }
 
     const sedi = {
+        pianoLinea:(s,c,x,d) => {
+            if (x.tipo !== 'impianto' || !okIntero(d.priorita,1,3) || !okIntero(d.giorniScorta,1,15) ||
+                !okIntero(d.obiettivo,0,20000) || !okIntero(d.ritmo,0,100) || ![1,2,3].includes(d.turni) ||
+                !['interno','misto'].includes(d.approvv)) return 'Piano di produzione non valido.';
+            Object.assign(x,{priorita:d.priorita,giorniScorta:d.giorniScorta,obiettivo:d.obiettivo,
+                ritmo:d.ritmo,turni:d.turni,approvv:d.approvv});
+            return '';
+        },
         forma:(s,c,x) => D.forma(c,x),
         amplia:(s,c,x) => D.amplia(c,x),
         revisione:(s,c,x) => D.revisione(c,x),

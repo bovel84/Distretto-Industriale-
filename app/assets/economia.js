@@ -405,7 +405,7 @@
         for (const {c,x} of linee) {
             const obiettivo = obiettivoProduzione(c,x);
             const restante = obiettivo-(x.ultimo.prodotte || 0);
-            const orizzonte = Math.min(restante,Math.max(1,Math.ceil(obiettivo/30*6)));
+            const orizzonte = Math.min(restante,Math.max(1,Math.ceil(obiettivo/30*(x.giorniScorta ?? 6))));
             if (orizzonte < 1) continue;
             for (const [p,dose] of prodotti[x.p].input) {
                 const k = c.id+':'+x.luogo+':'+p;
@@ -958,7 +958,7 @@
             DI.arrivi(s,c);
         }
         const linee = aziende.flatMap(c => c.sedi.filter(x => x.tipo === 'impianto' && x.aperta).map(x => ({c,x})))
-            .sort((a,b) => a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
+            .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
         pianificaMateriali(s,linee);
         for (const {c,x} of linee) lineaGiornaliera(s,c,x);
         eseguiCommesse(s);

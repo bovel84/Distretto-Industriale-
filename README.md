@@ -28,3 +28,9 @@ node scripts/simula.cjs 5 731
 ```
 
 La verifica degli scenari simula 11 esercizi con otto concorrenti, controlla i saldi e convalida ogni salvataggio annuale. Il secondo argomento di `simula.cjs` è il seed numerico della simulazione comparativa di prezzi e qualità su mappa storica.
+
+## Centro direzionale e piano produzione
+
+La nuova schermata Impresa aggrega gli indicatori della società selezionata e collega operazioni, finanza, logistica e allarmi. Operazioni → Produzione presenta le linee per stadio e il fabbisogno aggregato per materiale e comune, al netto di stock e spedizioni in arrivo. Per ogni impianto si configurano obiettivo, ritmo, turni, priorità tra linee dello stesso stadio e orizzonte di approvvigionamento da 1 a 15 giorni (default 6). Le ricette sono eseguite in ordine di stadio, poi di priorità; non vengono riservate scorte. I salvataggi preesistenti usano priorità normale e sei giorni in assenza dei nuovi campi.
+
+Verifica dedicata: `node scripts/verifica-produzione.cjs`.
