@@ -38,3 +38,9 @@ Verifica dedicata: `node scripts/verifica-produzione.cjs`.
 ## Reparti e macchinari
 
 Operazioni → Stabilimenti raggruppa le linee per comune senza fondere i lotti. Tre reparti in serie con livelli 1–3: il più lento limita la capacità. Investimenti capitalizzati, ammortamento ordinario, costi fissi e risparmio variabile. L'usura dettagliata si attiva al primo investimento; a condizione 25% o inferiore si verifica un fermo riparabile. Le forniture interne prioritarie tra comuni usano stock condivisi, riserva, nolo e capacità logistica, con fallback alla rete normale. Test: `node scripts/verifica-fabbriche.cjs`.
+
+## Nuova esperienza gestionale
+
+Impresa mostra le azioni da compiere, gli allarmi, i risultati e gli accessi alle funzioni. Industria → Produzione offre le schede delle linee, ricerca, filtri per comune e criticità, piano materiali e filiera guidata multilivello. Aprendo una fabbrica si accede a panoramica, materiali, macchinari, costi e personale. La società selezionata rimane visibile in ogni schermata e il pulsante Indietro ripercorre la navigazione. Le azioni restano collegate ai comandi validati del motore.
+
+Verifica statica delle viste e delle azioni: `node scripts/verifica-interfaccia.cjs` (non sostituisce il test su WebView Android).

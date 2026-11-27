@@ -153,7 +153,7 @@
                 ${imp ? flussoImpianto(s,c,x) : `<div class="stats">${stat('Scorte',N(mag ? D.pesoStoccato(c,x.luogo) : D.scorta(c,x.luogo,x.p)))}
                     ${stat('In arrivo',N(D.inArrivo(c,x.luogo,mag ? undefined : x.p)))}
                     ${stat(mag ? 'Spazio' : 'Vendute',N(mag ? D.spazio(c,x.luogo) : r.vendute || 0))}</div>`}
-                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : ''}${!mag ? btn('Ricetta','filiera',x.p) : ''}${imp ? btn('Reparti e macchine','fabbrica',x.id,'primary') : ''}${imp ? btn('Piano produzione','piano-linea',x.id) : ''}</div>
+                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : ''}${!mag ? btn('Ricetta','filiera',x.p) : ''}${imp ? btn('Gestisci fabbrica','fabbrica-desk',x.id,'primary') : ''}${imp ? btn('Piano produzione','piano-linea',x.id) : ''}</div>
             </section>
             <section class="gapped" data-unita="prezzi"${pannello==='prezzi'?'':' hidden'}>
                 ${mercato}

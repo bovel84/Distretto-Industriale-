@@ -137,7 +137,7 @@ globalThis.UI = (() => {
 
     function indietro() {
         if (choices.open) choices.close();
-        else if (percorso.length) { pagina=percorso.pop(); render(true); }
+        else if (percorso.length) { const voce=percorso.pop(); pagina=voce.pagina; if(pagina==='fabbrica-desk')Object.assign(filters,{uxFactory:voce.fabbrica,uxFactoryTab:voce.tab}); render(true); }
         else if (pagina !== 'impresa') { pagina='impresa'; render(true); }
         else return false;
         return true;
@@ -262,11 +262,12 @@ globalThis.UI = (() => {
         return risultato;
     }
 
-    function go(id,top = true) {
+    function go(id,top = true,contesto = null) {
         if (!views[id]) return;
         chiudi();
-        if(id!==pagina){percorso.push(pagina);if(percorso.length>40)percorso.shift();}
+        if(id!==pagina){percorso.push({pagina,fabbrica:filters.uxFactory,tab:filters.uxFactoryTab});if(percorso.length>40)percorso.shift();}
         pagina = id;
+        if(contesto)Object.assign(filters,contesto);
         ultimeViste[gruppoPagina(id).id] = id==='fabbrica-desk'?'produzione':id;
         render(top);
     }

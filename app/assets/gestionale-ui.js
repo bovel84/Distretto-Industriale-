@@ -4,8 +4,6 @@
     const {money:M,num:N,pct:P,escape:E,stat,card,btn,heading,label,option,table,no,pill,send}=U;
     const link=(t,p,css='')=>btn(t,'go',p,css);
     const name=x=>D.prodotti[x.p].nome, city=x=>D.citta[x.luogo].nome;
-    const build=(tipo,p=F.prodotto,i=F.luogo)=>btn('Costruisci '+({impianto:'fabbrica',negozio:'negozio',deposito:'magazzino'}[tipo]),'build-tipo',tipo+':'+i+':'+p,'primary');
-    const n=v=>Number(v)||0;
     const sect=(title,body)=>'<section class="card ux-section"><h3>'+E(title)+'</h3>'+body+'</section>';
     const meter=(v,max=1)=>'<progress value="'+Math.max(0,Math.min(max,v))+'" max="'+Math.max(1,max)+'" aria-label="Avanzamento"></progress>';
     const icon=(k)=>({factory:'▥',store:'▣',warehouse:'▤',finance:'€',market:'⇄',map:'◇',alert:'!',company:'▦'}[k]||'•');
@@ -41,6 +39,7 @@
         const c=U.own(),s=U.s,b=D.bilancio(c),r=D.risultato(c),last=U.last(c),plan=D.pianoProduzione(s,c);
         const allarmi=D.allarmi(s,c),attive=c.sedi.filter(x=>x.aperta),critiche=plan.linee.filter(l=>stato(l).rank<=1);
         const prossima=!c.sedi.length?tile('factory','Apri la tua prima attività','Scegli prodotto, città e investimento','start-attivita',''):
+            !plan.linee.length?tile('factory','Avvia la prima fabbrica','Scegli il prodotto finale e scopri la sua filiera','ux-tab','filiera'):
             critiche.length?tile('alert','Sistema la produzione',critiche.length+' linee da controllare','ux-critici',''):
             plan.fabbisogni.some(m=>m.scoperto)?tile('market','Rifornisci i materiali','Visualizza i fabbisogni scoperti','ux-tab','materiali'):
             tile('market','Cerca nuove opportunità','Confronta prodotti e filiere','go','filiere');
@@ -67,7 +66,7 @@
         return heading(c.nome,'Produzione','Gestisci le linee oppure controlla i materiali mancanti.',btn('Nuova fabbrica','start-attivita','impianto','primary'))+
             '<div class="stats">'+stat('Linee',N(p.linee.length))+stat('Da controllare',N(crit))+stat('Materiali scoperti',N(scop))+stat('Comuni produttivi',N(cities.length))+'</div>'+
             '<div class="ux-tabs" aria-label="Sezioni produzione">'+[['linee','Linee ('+p.linee.length+')'],['materiali','Materiali ('+scop+')'],['filiera','Filiera guidata']].map(([id,t])=>btn(t,'ux-tab',id,tab===id?'active':'')).join('')+'</div>'+
-            (tab==='linee'?'<div class="ux-filters">'+label('Cerca prodotto o città','<input type="search" data-change="ux-query" value="'+E(F.uxQuery||'')+'" placeholder="Es. farina">')+
+            (tab==='linee'?'<div class="ux-filters"><form class="ux-search" data-form="ux-search">'+label('Cerca prodotto o città','<input type="search" name="query" value="'+E(F.uxQuery||'')+'" placeholder="Es. farina">')+send('Cerca')+'</form>'+
                 label('Comune','<select data-change="ux-city">'+option('','Tutti',F.uxCity||'')+cities.map(i=>option(i,D.citta[i].nome,F.uxCity)).join('')+'</select>')+btn(F.uxCrit?'Mostra tutte':'Solo criticità','ux-critici','',F.uxCrit?'active':'')+'</div>'+
                 '<div class="enterprise-grid">'+(linee.map(linea).join('')||no(p.linee.length?'Nessuna linea con questi filtri.':'Costruisci una fabbrica per iniziare a produrre.'))+'</div>':
              tab==='materiali'?'<p class="muted">Fabbisogno aggregato per materiale e comune, al netto delle scorte e degli arrivi confermati.</p>'+materialiCards(p.fabbisogni):
@@ -95,7 +94,7 @@
     U.views['fabbrica-desk']=()=>{
         const c=U.own(),s=U.s,x=find(F.uxFactory);
         if(!x)return heading(c.nome,'Fabbrica non disponibile','La sede è stata ceduta o appartiene a un’altra società.',link('Torna alla produzione','produzione','primary'));
-        const l=D.pianoProduzione(s,c).linee.find(y=>y.x.id===x.id),a=stato(l),p=D.prodotti[x.p],t=l.stima,r=x.ultimo;
+        const l=D.pianoProduzione(s,c).linee.find(y=>y.x.id===x.id),a=stato(l),p=D.prodotti[x.p],t=l.stima;
         const tab=F.uxFactoryTab||'panoramica';
         const mat=t.input.map(m=>{const req=Math.ceil(l.orizzonte*m.dose),gap=Math.max(0,req-m.scorte-m.inArrivo);return {p:m.p,luogo:x.luogo,sedi:1,richiesto:req,mensile:l.residuo*m.dose,scorte:m.scorte,arrivi:m.inArrivo,scoperto:gap};});
         const costi=D.costiMensiliSede(s,x),fissi=D.sum(Object.values(costi)),costoPieno=t.piano?t.costo+fissi/t.piano:null;
@@ -109,11 +108,11 @@
             tab==='costi'?sect('Stima dei costi mensili','<div class="stats">'+stat('Costo variabile unitario',U.decimi.format(t.costo)+' €')+stat('Costi fissi e ammortamenti',M(fissi))+stat('Costo pieno al volume pianificato',costoPieno===null?'—':U.decimi.format(costoPieno)+' €')+'</div>'+table(['Voce','Stima mensile'],[['Stipendi',M(costi.stipendi)],['Costi fissi',M(costi.fissi)],['Imposte locali',M(costi.tasseLocali)],['Ammortamenti',M(costi.ammortamenti)]])+'<small>Stime, non consuntivo. Il costo pieno dipende dalle quantità effettivamente prodotte.</small>'+btn('Contabilità della sede','ux-sede-tab',x.id+':costi')):
             sect('Personale e condizioni','<div class="stats">'+stat('Addetti',N(x.personale)+' / '+N(D.organico(x)))+stat('Morale',N(x.morale)+'%')+stat('Formazione',N(x.formazione)+'/5')+stat('Condizione sede',N(x.stato)+'%')+'</div>'+btn('Gestisci organico','ux-sede-tab',x.id+':stato','primary')));
     };
-    U.actions['fabbrica-desk']=id=>{F.uxFactory=id;F.uxFactoryTab='panoramica';U.go('fabbrica-desk');};
+    U.actions['fabbrica-desk']=id=>U.go('fabbrica-desk',true,{uxFactory:id,uxFactoryTab:'panoramica'});
     U.actions['ux-factory-tab']=id=>{F.uxFactoryTab=id;U.render(true);};
     U.actions['ux-tab']=id=>{F.uxTab=id;U.pagina==='produzione'?U.render(true):U.go('produzione');};
     U.actions['ux-critici']=()=>{F.uxTab='linee';F.uxCrit=U.pagina==='produzione'?!F.uxCrit:true;F.uxQuery='';F.uxCity='';U.pagina==='produzione'?U.render():U.go('produzione');};
-    U.changes['ux-query']=v=>{F.uxQuery=v;U.render();};
+    U.forms['ux-search']=f=>{F.uxQuery=String(f.get('query')||'');U.render();};
     U.changes['ux-city']=v=>{F.uxCity=v;U.render();};
     U.changes['ux-prod']=v=>{F.uxProd=Number(v);U.render();};
     U.changes['ux-place']=v=>{F.uxPlace=Number(v);U.render();};
