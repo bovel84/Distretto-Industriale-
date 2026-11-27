@@ -1,0 +1,12 @@
+'use strict';
+const A=require('node:assert/strict'),D=require('./carica-motore.cjs')();
+const s=D.nuovaPartita('standard',731),c=s.societa[D.CAPOGRUPPO],p=D.indice.pane,k=D.indice.farina;
+const i=D.citta.findIndex((_,i)=>!D.preventivoSede(s,c,'impianto',p,i).errore),x=D.apriSede(s,c,'impianto',p,i,100);
+const j=D.citta.findIndex((_,j)=>j!==i&&!D.preventivoSede(s,c,'impianto',k,j).errore),y=D.apriSede(s,c,'impianto',k,j,100);
+A.ok(x.id&&y.id);A.equal(D.collegaLinea(c,x,k,y.id),'');A.equal(D.importa(s,c,j,k,30,'cassa','standard'),'');x.consegna='locale';
+D.passaGiorni(s,7);
+A.equal(x.ultimo.diario.length,7);A.equal(D.sum(x.ultimo.diario.map(d=>d.q)),x.ultimo.prodotte||0);A.equal(D.sum(x.ultimo.diario.map(d=>d.costo)),x.ultimo.costo||0);
+A.equal(D.reteIndustriale(s,c,x.id).ingressi[0].fonte.id,y.id);D.validaSalvataggio(D.copia(s));
+D.passaGiorni(s,23);A.equal(x.ultimo.diario.length,30);D.validaSalvataggio(D.copia(s));D.passaGiorni(s,1);A.equal(x.ultimo.diario.length,1);
+A.equal(D.sum(Object.values(c.conti)),0);D.validaSalvataggio(D.copia(s));
+console.log('31 giorni: diario, rete industriale, quadrature e salvataggi verificati');
