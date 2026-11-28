@@ -94,3 +94,5 @@ Piani industriali a 24 mesi (risanamento a 6), focalizzati su efficienza, innova
 ## 6.5 — Mercato dei capitali
 
 OPA IA sulle partecipazioni quotate del giocatore: offerta con premio del 15% sulla lettera, accettazione esplicita, trasferimento reale delle azioni e del corrispettivo. Le scalate sono sottoposte a filtro antitrust locale (quota combinata >65%, entrambe ≥10%, almeno 30 unità osservate). Le holding IA possono finanziare o ricapitalizzare le controllate in difficoltà con mezzi propri, con crediti/debiti separati, rate e interessi; liquidazione semplificata dei rapporti in caso di uscita. Pannello OPA e capitale e cronaca delle operazioni. Non è una riproduzione della normativa reale.
+
+Le holding aggressive possono acquistare le azioni residue sul flottante e incorporare una controllata al 100% dei voti, tra due mesi contabili. Trasferiscono immobili, personale, scorte, transiti, mutui e saldi, estinguendo contabilmente la partecipazione. Fusioni sospese in presenza di rapporti incompatibili (prestiti societari, licenze, contratti, altre partecipazioni, arretrati). Le operazioni sono riportate nella cronaca.

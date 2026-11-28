@@ -259,6 +259,7 @@
             else if (inattiva) chiudiConcorrente(s,c,'dopo quattro mesi senza ricavi');
         }
         s.opaIA=(s.opaIA||[]).filter(o=>o.fine>=s.mese&&s.societa[o.target]&&s.societa[o.acquirente]);
+        D.fusioniIA(s);
         cercaEntrante(s,indipendenti(s));
         proponiRami(s,indipendenti(s));
     }

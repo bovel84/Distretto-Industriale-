@@ -65,7 +65,7 @@
     function mercatoCapitale(s){
         return card('Offerte pubbliche di acquisto',(s.opaIA||[]).map(o=>`<article class="filiera-fase"><b>${E(s.societa[o.acquirente]?.nome||o.acquirente)} → ${E(s.societa[o.target]?.nome||o.target)}</b><small>${N(o.q)} azioni · ${M(o.prezzo)}/azione · totale ${M(o.q*o.prezzo)} · scadenza ${U.date(o.fine)}</small><div class="row">${btn('Esamina OPA','opa-esamina',o.id,'primary')}${btn('Rifiuta','opa-rifiuta',o.id)}</div></article>`).join('')||no('Nessuna OPA ricevuta.'))+
             card('Finanziamenti societari',(s.prestitiIA||[]).map(v=>`<article class="filiera-fase"><b>${E(s.societa[v.creditore]?.nome||v.creditore)} → ${E(s.societa[v.debitore]?.nome||v.debitore)}</b><small>Residuo ${M(v.residuo)} · tasso annuo ${P(v.tasso)} · quota capitale ${M(v.rata)}</small></article>`).join('')||no('Nessun finanziamento societario attivo.'))+
-            card('Regolatore di mercato','<p>Le scalate IA vengono bloccate se due gruppi con almeno il 10% ciascuno supererebbero il 65% delle vendite osservate di un prodotto in un comune (almeno 30 unità complessive).</p><small>Regola semplificata di gioco, non normativa reale.</small>');
+            card('Regolatore di mercato','<p>Le scalate IA vengono bloccate se due gruppi con almeno il 10% ciascuno supererebbero il 65% delle vendite osservate di un prodotto in un comune (almeno 30 unità complessive).</p><small>Regola semplificata di gioco, non normativa reale. Le fusioni IA richiedono il possesso di tutti i diritti di voto, risorse finanziarie e assenza di rapporti pendenti incompatibili.</small>');
     }
     U.actions['opa-esamina']=id=>{
         const o=U.s.opaIA?.find(x=>x.id===id);if(!o)return;

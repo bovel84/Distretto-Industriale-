@@ -191,6 +191,7 @@
         delete s.borsa[id];
         delete s.societa[id];
         s.ordini = s.ordini.filter(o => o.titolo !== id);
+        s.opaIA=(s.opaIA||[]).filter(o=>o.target!==id&&o.acquirente!==id);
         return '';
     }
 
@@ -389,6 +390,69 @@
             else finanziaIA(s,c,d,budget);
         }
     }
+    function condizioniFusioneIA(s,c,d){
+        if(!d||!s.borsa[d.id]||DI.controllo(s,c.id)||DI.controllo(s,d.id)||azionistaControllante(s,d.id)!==c.id||
+            c.sedi.length+d.sedi.length>100||c.fido&&d.fido||d.insoluto||bilancio(d).scaduti||
+            (s.prestitiIA||[]).some(v=>v.creditore===d.id||v.debitore===d.id)||
+            (d.contrattiAcquisto||[]).length||(d.ordiniFornitura||[]).length||
+            (s.contratti||[]).some(v=>v.idSoc===d.id)||
+            Object.values(s.societa).some(z=>(z.licenzeMarchio||[]).some(l=>(z===d||l.partner===d.id)&&l.fine>=s.mese))||
+            Object.values(d.investimenti).some(v=>v.q||v.costo)||controllateIA(s,d.id).length)return false;
+        return true;
+    }
+    function incorporaIA(s,c,id){
+        const d=s.societa[id],t=s.borsa[id],parte=c.investimenti[id];
+        if(!condizioniFusioneIA(s,c,d)||!parte||parte.q!==azioniVotanti(t))return false;
+        // Eseguita tra due mesi contabili: nessuna riclassificazione di risultati correnti aperti.
+        const conti=Object.entries(DI.conti).filter(([,v])=>['attivo','passivo'].includes(v[1])).map(([k])=>[k,saldo(d,k)]);
+        const patrimonio=sum(conti.map(([,v])=>v)),costo=parte.costo;
+        registra(c,'Fusione IA · '+d.nome,[...conti,['titoli',-costo],['riserve',costo-patrimonio]],'investimento');
+        c.sedi.push(...d.sedi);c.transito.push(...d.transito);
+        for(const [k,lotti] of Object.entries(d.magazzini)){
+            const [luogo,p,sede]=k.split(':');DI.aggiungi(c,Number(luogo),Number(p),lotti,sede);
+        }
+        c.fatture.push(...d.fatture);c.mutui.push(...d.mutui);c.depositiBanca.push(...d.depositiBanca);c.fido ||= d.fido;
+        for(const [p,v] of Object.entries(d.ricerca))c.ricerca[p]=Math.max(c.ricerca[p]||0,v);
+        for(const [p,v] of Object.entries(d.progetti))if(!c.progetti[p]&&v.obiettivo>(c.ricerca[p]||0))c.progetti[p]=v;
+        for(const [p,v] of Object.entries(d.marchio))c.marchio[p]=Math.max(c.marchio[p]||0,v);
+        for(const [p,v] of Object.entries(d.marchiNomi||{}))(c.marchiNomi||={})[p]??=v;
+        c.rotteFiliera=[...(c.rotteFiliera||[])];
+        for(const r of d.rotteFiliera||[])DI.configuraRotta(c,r.da,r.a,r.q,r.p);
+        delete c.investimenti[id];delete s.borsa[id];delete s.portafoglio[id];delete s.societa[id];
+        s.archivioSocieta[id]=d.nome;
+        s.ordini=s.ordini.filter(v=>v.titolo!==id);
+        s.offerteRami=(s.offerteRami||[]).filter(v=>v.venditore!==id&&v.acquirente!==id);
+        s.opaIA=(s.opaIA||[]).filter(v=>v.acquirente!==id&&v.target!==id);
+        for(const z of Object.values(s.societa)){
+            if(z.alleanzaIA?.partner===id)delete z.alleanzaIA;
+            if(z.ordiniFornitura)z.ordiniFornitura=z.ordiniFornitura.filter(v=>v.fornitore!==id);
+            if(z.licenzeMarchio)z.licenzeMarchio=z.licenzeMarchio.filter(v=>v.partner!==id);
+        }
+        notiziaFinanza(s,'fusione',c.nome+' incorpora '+d.nome+' dopo l’acquisto di tutti i diritti di voto.',c.id);return true;
+    }
+    function fusioniIA(s){
+        if(s.mese<12||s.mese%3)return;
+        for(const c of Object.values(s.societa)){
+            if(DI.controllo(s,c.id)||DI.profiloIA(s,c).pressione<1.15)continue;
+            for(const id of controllateIA(s,c.id)){
+                const d=s.societa[id],t=s.borsa[id],v=c.investimenti[id];
+                if(!condizioniFusioneIA(s,c,d))continue;
+                const mancanti=azioniVotanti(t)-v.q;
+                if(mancanti===0){incorporaIA(s,c,id);break;}
+                if(mancanti>flottante(s,id))continue;
+                const prezzo=DI.quotazioneTitolo(s,id).lettera,riserva=DI.riservaRivale(s,c);
+                if(mancanti*prezzo*1.003+6>cassa(c)-riserva)continue;
+                const q=Math.min(mancanti,Math.max(0,t.capacita-t.volume),1500);
+                if(!q)continue;
+                const valore=q*prezzo,fee=Math.max(6,round(valore*.0025));
+                if(valore+fee>cassa(c)-riserva)continue;
+                registra(c,'Acquisto azioni residue · '+id,[['titoli',valore+fee],['cassa',-valore-fee]],'investimento');
+                v.q+=q;v.costo+=valore+fee;t.volume+=q;t.domanda+=q;
+                if(v.q===azioniVotanti(t))incorporaIA(s,c,id);
+                break;
+            }
+        }
+    }
     function puoScalare(s,c,id){
         const t=s.borsa[id],target=s.societa[id];
         if(!t||!target||c.id===id||DI.controllo(s,c.id)||DI.controllo(s,id)||azionistaControllante(s,c.id)||azionistaControllante(s,id))return false;
@@ -444,6 +508,6 @@
         return quantita;
     }
 
-    Object.assign(DI,{concentrazioneIA,notiziaFinanza,propostaOPA,cercaOPA,rispondiOPA,finanziaIA,servizioPrestitiIA,chiudiPrestitiIA,ricapitalizzaIA,assistenzaHolding,azionistaControllante,controllateIA,pianoCda,alleanzaAttiva,valutaAlleanza,registraAlleanza,puoScalare,cercaScalata,acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
+    Object.assign(DI,{condizioniFusioneIA,incorporaIA,fusioniIA,concentrazioneIA,notiziaFinanza,propostaOPA,cercaOPA,rispondiOPA,finanziaIA,servizioPrestitiIA,chiudiPrestitiIA,ricapitalizzaIA,assistenzaHolding,azionistaControllante,controllateIA,pianoCda,alleanzaAttiva,valutaAlleanza,registraAlleanza,puoScalare,cercaScalata,acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
         preventivoEmissione,emettiAzioni,limiteBuyback,riacquista,portaRamo,incorpora,investiRivale});
 })();
