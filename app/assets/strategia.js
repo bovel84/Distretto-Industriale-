@@ -151,6 +151,7 @@
     function incorpora(s,id) {
         const parent = s.societa[CAPOGRUPPO];
         const target = s.societa[id];
+        if(target?.licenzeMarchio?.length)return 'Chiudi prima le licenze di marchio della società da incorporare.';
         if(target?.contrattiAcquisto?.length)return 'Chiudi prima i contratti di acquisto della società da incorporare.';
         if (!target || target === parent || DI.quota(s,id) < 1) return 'Serve il 100% dei diritti di voto della società da incorporare.';
         if (parent.sedi.length+target.sedi.length > 100 || parent.fido && target.fido) return 'Limite di sedi o due linee di credito attive. Chiudi prima una linea.';

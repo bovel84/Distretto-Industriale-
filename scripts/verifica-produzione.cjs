@@ -236,3 +236,27 @@ assert.equal(cmdInv('inventarioSede',{id:dInv.id,attivo:false}).errore,undefined
 assert.equal(D.scorta(cInv,13,farina),5);
 D.validaSalvataggio(D.copia(sInv));
 console.log('Inventari indipendenti, assegnazione, rotte locali e consegne: OK');
+
+const sMar=D.nuovaPartita({...D.impostazioniIniziali,profilo:'pmi',seme:'MARCHIO-59'}),cMar=sMar.societa[D.CAPOGRUPPO];
+const ownMar=D.apriSede(sMar,cMar,'negozio',pane,0,100);
+assert.ok(ownMar.id);
+const partnerMar=Object.values(sMar.societa).find(x=>x!==cMar);
+const negoMar=partnerMar.sedi.find(x=>x.tipo==='negozio'&&x.p===pane)||D.apriSede(sMar,partnerMar,'negozio',pane,0,100);
+assert.ok(negoMar.id);
+cMar.marchio[pane]=.7;partnerMar.marchio[pane]=.03;
+const cmdMar=(azione,d)=>D.eseguiComando(sMar,cMar.id,azione,d);
+assert.equal(cmdMar('registraMarchio',{p:pane,nome:'Il Pane del Distretto'}).errore,undefined);
+assert.ok(D.licenzePossibili(sMar,cMar,pane,5).some(x=>x.sede===negoMar.id));
+assert.equal(cmdMar('licenzaMarchio',{p:pane,partner:partnerMar.id,sede:negoMar.id,aliquota:5}).errore,undefined);
+assert.equal(D.licenzaSede(sMar,partnerMar,negoMar,pane),null);
+sMar.mese++;
+const accordoMar=D.licenzaSede(sMar,partnerMar,negoMar,pane);
+assert.ok(accordoMar);
+const cassaMar=D.cassa(cMar),cassaPartner=D.cassa(partnerMar);
+D.pagaRoyalty(partnerMar,accordoMar,101);
+assert.equal(D.cassa(cMar),cassaMar+5);
+assert.equal(D.cassa(partnerMar),cassaPartner-5);
+assert.equal(D.saldo(cMar,'royalties'),-5);
+D.validaSalvataggio(D.copia(sMar));
+assert.equal(cmdMar('licenzaMarchio',{azione:'revoca',id:accordoMar.licenza.id}).errore,undefined);
+console.log('Marchi, franchising e royalties a partita doppia: OK');

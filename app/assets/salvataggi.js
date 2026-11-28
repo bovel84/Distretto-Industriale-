@@ -44,6 +44,15 @@
                 r.a.length>80 || r.da===r.a || !intero(r.q,1,5000) || (r.p!==undefined && !intero(r.p,0,D.prodotti.length-1))) ||
                 new Set(rotte.map(r=>JSON.stringify([r.da,r.a,r.p ?? c.sedi.find(x=>x.id===r.da)?.p]))).size!==rotte.length) throw Error('Collegamenti di filiera non validi.');
         }
+        if(c.marchiNomi!==undefined&&(!oggetto(c.marchiNomi)||Object.entries(c.marchiNomi).some(([p,v])=>!/^\d+$/.test(p)||!D.prodotti[Number(p)]||typeof v!=='string'||v.length<2||v.length>48||/[\x00-\x1f\x7f]/.test(v))))throw Error('Marchi non validi.');
+        if(c.licenzeMarchio!==undefined){
+            const l=c.licenzeMarchio;
+            if(!lista(l)||l.length>30||l.some(x=>!oggetto(x)||typeof x.id!=='string'||x.id.length>80||
+                !intero(x.p,0,D.prodotti.length-1)||typeof x.partner!=='string'||x.partner===c.id||x.partner.length>12||
+                typeof x.sede!=='string'||x.sede.length>80||![3,5,7].includes(x.aliquota)||!intero(x.inizio,1,1e6)||
+                x.fine!==x.inizio+11||!intero(x.ricavi,0,1e12)||!intero(x.royalties,0,1e12)||x.royalties!==Math.floor(x.ricavi*x.aliquota/100))||
+                new Set(l.map(x=>x.id)).size!==l.length)throw Error('Licenze commerciali non valide.');
+        }
         if(c.direttore!==undefined){
             const d=c.direttore;
             if(!oggetto(d)||!['manutenzione','produzione','commerciale'].includes(d.ruolo)||!intero(d.riserva,0,1e12)||!intero(d.budget,1000,100000)||

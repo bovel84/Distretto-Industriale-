@@ -195,9 +195,9 @@
         for(const l of linee) {
             if(!l.x.aperta || !l.orizzonte) continue;
             for(const [p,dose] of D.prodotti[l.x.p].input) {
-                const k=l.x.luogo+':'+p;
-                const m=materiali.get(k) || {p,luogo:l.x.luogo,richiesto:0,mensile:0,sedi:0,
-                    scorte:D.scorta(c,l.x.luogo,p),arrivi:D.inArrivo(c,l.x.luogo,p)};
+                const k=l.x.luogo+':'+p+(l.x.inventarioDedicato?':'+l.x.id:'');
+                const m=materiali.get(k) || {p,luogo:l.x.luogo,sede:D.idInventario(l.x),richiesto:0,mensile:0,sedi:0,
+                    scorte:D.scortaSede(c,l.x,p),arrivi:D.arriviSede(c,l.x,p)};
                 m.richiesto+=l.orizzonte*dose;
                 m.mensile+=l.residuo*dose;
                 m.sedi++;
@@ -213,7 +213,7 @@
     function prossimoPasso(s,c) {
         const negozi=c.sedi.filter(x=>x.tipo==='negozio');
         const pronto=x=>x.aperta && x.personale && x.ritmo;
-        const negozio=negozi.find(x=>pronto(x) && D.scorta(c,x.luogo,x.p)>0) || negozi.find(pronto) || negozi[0];
+        const negozio=negozi.find(x=>pronto(x) && D.scortaSede(c,x,x.p)>0) || negozi.find(pronto) || negozi[0];
         const impianti=c.sedi.filter(x=>x.tipo==='impianto');
         const allarme=D.allarmi(s,c).find(x=>!x.sede && x.livello==='critico');
         if (allarme) return {tipo:'cassa',allarme};
@@ -221,9 +221,10 @@
             return {tipo:'negozio',p:D.indice.pane,luogo:c.hq};
         }
         if (negozio && !impianti.length) {
-            const {p,luogo}=negozio, q=D.scorta(c,luogo,p);
+            const {p,luogo}=negozio, q=D.scortaSede(c,negozio,p);
             if (!pronto(negozio)) return {tipo:'riattiva',sede:negozio};
-            if (!q && D.inArrivo(c,luogo,p)) return {tipo:'attendi',p,luogo};
+            if (!q && D.arriviSede(c,negozio,p)) return {tipo:'attendi',p,luogo};
+            if(!q && negozio.inventarioDedicato)return {tipo:'inventario',sede:negozio};
             if (!q && D.quotazione(s,luogo,p).disponibili) return {tipo:'compra',p,luogo,richiesto:30};
             if (!q) return {tipo:'cerca',p,luogo};
             if (s.mese===1) return {tipo:s.aperto ? 'mese' : 'giorno',sede:negozio};
@@ -236,6 +237,7 @@
         const mancante=pianoProduzione(s,c).fabbisogni.find(x=>x.scoperto && !x.scorte &&
             (s.mese===1 || impianti.some(z=>z.aperta && z.luogo===x.luogo && (!z.eta || z.ultimo.causa) &&
                 D.prodotti[z.p].input.some(([p])=>p===x.p))));
+        if(mancante?.sede)return {tipo:'inventario',sede:c.sedi.find(x=>x.id===mancante.sede)};
         if (mancante && D.quotazione(s,mancante.luogo,mancante.p).disponibili) {
             return {tipo:'compra',p:mancante.p,luogo:mancante.luogo,richiesto:mancante.scoperto};
         }

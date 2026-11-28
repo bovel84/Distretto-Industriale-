@@ -27,6 +27,7 @@
             cassa:()=>[t.allarme.titolo,t.allarme.nota,btn('Controlla i conti','go',t.allarme.pagina,'primary')],
             negozio:()=>['Apri un negozio','Scegli un prodotto da vendere. Il preventivo mostra quanto spenderai per aprire.',btn('Apri il primo negozio','build-guidato','negozio:'+t.luogo+':'+t.p,'primary')],
             fabbrica:()=>['Produci ciò che vendi','Apri una fabbrica di '+bene+' nello stesso comune del negozio per usare le scorte locali.',btn('Costruisci la filiera','filiera',t.p+':'+t.luogo,'primary')],
+            inventario:()=>['Rifornisci la sede','L’inventario dedicato richiede una consegna o un trasferimento dal deposito comune.',btn('Apri inventario','inventario-sede',sede.id,'primary')],
             riattiva:()=>['Rimetti in funzione la sede',name(sede)+' · '+city(sede)+'. Controlla apertura, addetti e ritmo.',btn('Gestisci la sede','sede-guidata',sede.id,'primary')],
             attendi:()=>['La merce è in viaggio',bene+' · '+D.citta[t.luogo].nome+'. Avanza un giorno per far proseguire la consegna.',btn('Avanza un giorno','passo','giorno','primary')],
             compra:()=>['Rifornisci le scorte',bene+' · '+D.citta[t.luogo].nome+'. Rivedi quantità e prezzo prima di acquistare.',btn('Vedi l’acquisto','acquisto-guidato',t.luogo+':'+t.p+':'+t.richiesto,'primary')],
@@ -75,6 +76,24 @@
     };
     U.forms.direttore=(f)=>U.comando('direttore',{attivo:true,ruolo:f.get('ruolo'),budget:Number(f.get('budget')),riserva:Number(f.get('riserva'))},'Delega attiva',()=>U.chiudi());
     U.actions['direttore-revoca']=()=>U.comando('direttore',{attivo:false},'Delega revocata',()=>U.chiudi());
+    U.actions.marchi=()=>{
+        const c=U.own(),p=c.sedi.find(x=>x.tipo==='negozio')?.p??D.indice.pane;
+        U.apri('Marchi e franchising',`<form class="grid-form" data-form="marchio-scegli">${label('Prodotto',selectName('p',U.prodotti(p)))}${send('Gestisci prodotto')}</form>`+
+            card('Rete commerciale',(c.licenzeMarchio||[]).map(l=>`<article class="filiera-fase"><b>${E(D.prodotti[l.p].nome)} · ${E(U.s.societa[l.partner]?.nome||l.partner)}</b><small>${l.aliquota}% · ${U.s.mese<l.inizio?'In attesa':U.s.mese>l.fine?'Scaduta':'Attiva'} · Royalties ${M(l.royalties)} · fino a ${U.date(l.fine)}</small>${btn('Chiudi licenza','licenza-revoca',l.id,'text-button')}</article>`).join('')||no('Nessuna licenza attiva.')),'cassetto');
+    };
+    U.forms['marchio-scegli']=f=>U.actions['marchio-prodotto'](Number(f.get('p')));
+    U.actions['marchio-prodotto']=id=>{
+        const p=Number(id),s=U.s,c=U.own(),nome=c.marchiNomi?.[p]||'',opzioni=D.licenzePossibili(s,c,p,5);
+        U.apri('Marchio · '+D.prodotti[p].nome,
+            card('Identità e reputazione',`<div class="row">${pill('Notorietà '+P(c.marchio[p]||.03))}${pill(nome?'Marchio registrato':'Non registrato')}</div>
+                <form class="grid-form" data-form="marchio-nome" data-id="${p}">${label('Nome commerciale',`<input name="nome" maxlength="48" required value="${E(nome)}">`)}${send(nome?'Rinomina · 250 €':'Registra · 500 €')}</form>`)+
+            card('Affilia un negozio indipendente',`<p>Licenza per 12 mesi, dal mese successivo. Il partner acquista e vende la propria merce, usa la reputazione del tuo marchio e versa il 5% dei suoi ricavi effettivi. Avvio: 2.500 €. Serve una notorietà di almeno il 25%, una tua rete di vendita e un vantaggio sul partner.</p>`+
+                (opzioni.length?`<form class="grid-form" data-form="licenza-proponi" data-id="${p}">${label('Partner',selectName('partner',opzioni.map(v=>option(v.partner+':'+v.sede,s.societa[v.partner].nome+' · '+D.citta[v.luogo].nome)).join('')))}${send('Attiva licenza')}</form>`:no('Nessun partner disponibile con questi requisiti.')))+
+                btn('Torna ai marchi','marchi'),'cassetto');
+    };
+    U.forms['marchio-nome']=(f,el)=>{const p=Number(el.dataset.id);U.comando('registraMarchio',{p,nome:f.get('nome')},'Marchio aggiornato',()=>U.actions['marchio-prodotto'](p));};
+    U.forms['licenza-proponi']=(f,el)=>{const p=Number(el.dataset.id),[partner,sede]=f.get('partner').split(':');U.conferma('Attiva franchising','Investimento 2.500 €, royalties del 5% sulle vendite reali per 12 mesi.',()=>U.comando('licenzaMarchio',{p,partner,sede,aliquota:5},'Licenza attivata',()=>U.actions.marchi()),'Attiva');};
+    U.actions['licenza-revoca']=id=>U.conferma('Chiudi licenza','Il rapporto termina senza recuperare il costo di avvio.',()=>U.comando('licenzaMarchio',{azione:'revoca',id},'Licenza chiusa',()=>U.actions.marchi()),'Chiudi');
     function cardDirettore(c){
         const d=c.direttore?.inattivo?null:c.direttore,ruoli={manutenzione:'Manutenzione',produzione:'Produzione',commerciale:'Marketing'};
         return card('Direttore aziendale',`<div class="direttore-card"><img src="arte/direttore.svg" alt=""><div><b>${d?ruoli[d.ruolo]:'Gestione manuale'}</b><p>${d?'Budget '+M(d.budget)+' · speso '+M(d.speso)+' · '+N(d.interventi)+' interventi':'Delega attività ripetitive senza perdere il controllo della cassa.'}</p>${btn(d?'Modifica delega':'Nomina direttore','direttore','','primary')}</div></div>`);
@@ -98,8 +117,9 @@
             <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
                 ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
             ${schedaProssimoPasso(s,c)}${quadroOperativo(s,c,piano)}${cardDirettore(c)}
+            ${card('Marchi e rete commerciale',`<div class="direttore-card"><div class="arte-distretto arte-negozio" aria-hidden="true"></div><div><b>${N(Object.keys(c.marchiNomi||{}).length)} marchi · ${N((c.licenzeMarchio||[]).filter(l=>l.fine>=s.mese).length)} licenze</b><p>Royalties incassate nel mese ${M(-D.saldo(c,'royalties'))}</p>${btn('Gestisci marchi e franchising','marchi','','primary')}</div></div>`)}
             <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
-                <img src="arte/${immagine}.webp" alt="" width="175" height="94"><b>${nome}</b></button>`).join('')}</div>
+                ${["fabbrica","deposito","farina","negozio","ufficio"].includes(immagine)?`<span class="arte-distretto arte-${immagine==="fabbrica"?"pane":immagine==="farina"?"mulino":immagine}" aria-hidden="true"></span>`:`<img src="arte/${immagine}.webp" alt="" width="175" height="94">`}<b>${nome}</b></button>`).join('')}</div>
             <div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
                 ${btn('Bilancio','go','bilancio')}${btn('Allarmi ('+allarmi.length+')','allarmi')}</div>`+
             '<details class="card impresa-dettagli"><summary>Dettagli impresa</summary><div class="stats impresa-kpi">'+stat('Copertura costi',costi?U.decimi.format(b.cassa/costi)+' mesi':'—')+
@@ -119,8 +139,8 @@
         const materiali=piano.fabbisogni;
         const scoperti=materiali.filter(m=>m.scoperto);
         const tableMateriali=righe=>table(['Materiale / città','Residuo','Orizzonte','Stock','In arrivo','Scoperto','Azione'],righe.map(m=>[
-            E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+m.sedi+' linee</small>',
-            N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),U.valore(-m.scoperto,()=>N(m.scoperto)),btn('Forniture','piano-mercato',m.luogo+':'+m.p)]));
+            E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+(m.sede?'inventario dedicato':m.sedi+' linee')+'</small>',
+            N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),U.valore(-m.scoperto,()=>N(m.scoperto)),m.sede?btn('Inventario','inventario-sede',m.sede):btn('Forniture','piano-mercato',m.luogo+':'+m.p)]));
         return heading(c.nome,'Controllo produzione','Pianifica volumi, turni, priorità e approvvigionamenti per ogni impianto.',btn('Nuovo impianto','build-tipo','impianto:'+U.filters.luogo+':'+U.filters.prodotto,'primary')+link('Filiere','filiere'))+
             '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Linee in produzione',N(all.filter(l=>l.prodotte).length))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
             card('Materiali da coprire',(scoperti.length?tableMateriali(scoperti):no('Nessun fabbisogno scoperto.'))+

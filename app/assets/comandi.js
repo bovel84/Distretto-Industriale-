@@ -92,6 +92,8 @@
         esporta:(s,c,d) => beneficio(d) ? D.esporta(s,c,d.luogo,d.p,d.q) : postoNonValido,
         fornitore:(s,c,d) => beneficio(d) ? D.compraDomestico(s,c,d.luogo,d.p,d.id,d.q) : postoNonValido,
         trasferisci:(s,c,d) => beneficio(d) && okIntero(d.dest,0,D.citta.length-1) ? D.trasferisci(s,c,d.p,d.luogo,d.dest,d.q) : postoNonValido,
+        registraMarchio:(s,c,d)=>D.registraMarchio(c,d.p,d.nome),
+        licenzaMarchio:(s,c,d)=>D.configuraLicenza(s,c,d),
         contrattoAcquisto:(s,c,d)=>D.contrattoAcquisto(s,c,d),
         direttore:(s,c,d)=>D.configuraDirettore(c,d),
         ordineFornitura:(s,c,d) => D.configuraFornitura(s,c,d),

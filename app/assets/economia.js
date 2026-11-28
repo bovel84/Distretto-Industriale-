@@ -342,6 +342,57 @@
         return '';
     }
 
+    // Licenze di marchio: solo negozi di società indipendenti e royalties sulle vendite reali.
+    function registraMarchio(c,p,nome){
+        if(!Number.isSafeInteger(p)||!prodotti[p]||typeof nome!=='string')return 'Prodotto o marchio non valido.';
+        nome=nome.trim();
+        if(nome.length<2||nome.length>48||/[\x00-\x1f\x7f]/.test(nome))return 'Il nome deve contenere da 2 a 48 caratteri.';
+        const costo=c.marchiNomi?.[p]?250:500;
+        if(c.marchiNomi?.[p]===nome)return '';
+        if(cassa(c)<costo)return 'Liquidità insufficiente.';
+        spesa(c,'campagne',costo,'Registrazione marchio · '+nome);
+        (c.marchiNomi||={})[p]=nome;return '';
+    }
+    function licenzaSede(s,partner,x,p){
+        for(const titolare of Object.values(s.societa)){
+            if(titolare===partner||DI.controllo(s,titolare.id)===DI.controllo(s,partner.id)&&DI.controllo(s,partner.id))continue;
+            const licenza=titolare.licenzeMarchio?.find(l=>l.partner===partner.id&&l.sede===x.id&&l.p===p&&s.mese>=l.inizio&&s.mese<=l.fine);
+            if(licenza)return {titolare,licenza};
+        }
+        return null;
+    }
+    function licenzePossibili(s,c,p,aliquota=5){
+        const notorieta=c.marchio[p]||.03;
+        if(!c.marchiNomi?.[p]||notorieta<.25||!c.sedi.some(x=>x.aperta&&articoliNegozio(x).some(v=>v.p===p)))return [];
+        return Object.values(s.societa).filter(v=>v!==c&&!DI.controllo(s,v.id)&&notorieta-(v.marchio[p]||.03)>=.15+aliquota/100)
+            .flatMap(v=>v.sedi.filter(x=>x.aperta&&x.personale&&articoliNegozio(x).some(z=>z.p===p)&&
+            !Object.values(s.societa).some(t=>t.licenzeMarchio?.some(l=>l.partner===v.id&&l.sede===x.id&&l.p===p&&l.fine>=s.mese)))
+            .map(x=>({partner:v.id,sede:x.id,luogo:x.luogo})));
+    }
+    function configuraLicenza(s,c,d){
+        const lista=c.licenzeMarchio||[];
+        if(d.azione==='revoca'){
+            if(!lista.some(l=>l.id===d.id))return 'Licenza assente.';
+            c.licenzeMarchio=lista.filter(l=>l.id!==d.id);return '';
+        }
+        if(!Number.isSafeInteger(d.p)||!prodotti[d.p]||![3,5,7].includes(d.aliquota))return 'Parametri non validi.';
+        if(lista.length>=30||!licenzePossibili(s,c,d.p,d.aliquota).some(v=>v.partner===d.partner&&v.sede===d.sede))return 'Nessun accordo: controlla notorietà, partner e royalty.';
+        if(cassa(c)<2500)return 'Servono 2.500 € per attivare la licenza.';
+        spesa(c,'campagne',2500,'Avvio franchising · '+c.marchiNomi[d.p]);
+        c.licenzeMarchio=[...lista,{id:DI.nuovaVoce(s,'licenza'),p:d.p,partner:d.partner,sede:d.sede,aliquota:d.aliquota,inizio:s.mese+1,fine:s.mese+12,ricavi:0,royalties:0}];
+        return '';
+    }
+    function pagaRoyalty(c,accordo,ricavo){
+        if(!accordo)return;
+        const {titolare,licenza}=accordo;
+        licenza.ricavi+=ricavo;
+        const dovuta=Math.floor(licenza.ricavi*licenza.aliquota/100)-licenza.royalties;
+        if(dovuta>0){
+            registra(c,'Royalty marchio · '+titolare.nome,[['royaltiesCosti',dovuta],['cassa',-dovuta]],'operativo');
+            registra(titolare,'Royalty da '+c.nome,[['cassa',dovuta],['royalties',-dovuta]],'operativo');
+            licenza.royalties+=dovuta;
+        }
+    }
     // Contratto esterno: prezzo bloccato, quantità mensile impegnativa, consegne frazionate.
     function preventivoContrattoAcquisto(s,p,luogo,q,mesi){
         if(!Number.isSafeInteger(p)||!prodotti[p]||!Number.isSafeInteger(luogo)||!citta[luogo]||
@@ -715,10 +766,12 @@
                 const prezzo = prezzoGrado(d,x.qualitaAcquisti);
                 if (x.prezzo >= prezzo*1.03 || x.approvv === 'interno') rifornisci(s,c,x,p,Math.ceil(xDom/30*5));
                 const qualita = DI.qualitàLocale(c,luogo,p,DI.idInventario(x)) || 60;
-                const w = DI.attrattiva(s,x,d.prezzo,qualita,clamp((c.marchio[p] || .03)+Math.min(.30,(c.campagne[p] || 0)/18000),0,1.1));
+                const accordo=licenzaSede(s,c,x,p);
+                const marchio=Math.max(c.marchio[p]||.03,accordo?(accordo.titolare.marchio[p]||.03)*.90:0);
+                const w = DI.attrattiva(s,x,d.prezzo,qualita,clamp(marchio+Math.min(.30,(c.campagne[p] || 0)/18000),0,1.1));
                 x.ultimo.cap = (x.ultimo.cap || 0)+cap;
                 x.ultimo.domanda = (x.ultimo.domanda || 0)+domanda;
-                return {c,x,cap,w};
+                return {c,x,cap,w,accordo};
             });
             if (!domanda) continue;
             candidati.sort((a,b) => b.w-a.w || a.x.id.localeCompare(b.x.id));
@@ -743,6 +796,7 @@
                     const q = Math.min(z.cap,restano,turno === 1 && forza ? Math.ceil(blocco*z.w/forza) : restano,massimo,DI.scortaSede(c,x,p));
                     if (!q) continue;
                     const a = registraVendita(c,p,luogo,q,x.prezzo,'vendite','Vendita · '+prodotti[p].nome,0,d.prezzo,DI.idInventario(x));
+                    pagaRoyalty(c,z.accordo,a.ricavo);
                     const r = x.ultimo;
                     r.vendute = (r.vendute || 0)+q;
                     r.ricavi = (r.ricavi || 0)+a.ricavo;
@@ -1333,7 +1387,7 @@
         return s;
     }
 
-    Object.assign(DI,{preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
+    Object.assign(DI,{registraMarchio,licenzePossibili,configuraLicenza,licenzaSede,pagaRoyalty,preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
         spazio,spazioTotale,pesoStoccato,rilevaCosti,postiNegozio,articoliNegozio,vistaReferenza,risultatiNegozio,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});
