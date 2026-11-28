@@ -145,8 +145,7 @@
             const target = clamp(base+f.posti+pressione+(m.spesa-1)*.11,.65,.99);
             v.occupazione = clamp(v.occupazione*.79+target*.21,.65,.99);
             v.reddito *= 1+(m.inflazione*.72+f.posti*.67+pressione*.33)/12;
-            const incremento = round((v.occupazione-base)*s.pop[i]*.006+addetti*.30+(DI.casuale(s)-.5)*2.2);
-            s.pop[i] = clamp(s.pop[i]+incremento,round(.65*loc.abitanti),loc.abitanti*2);
+            DI.demografiaComune(s,i,base,addetti,(DI.casuale(s)-.5)*2.2);
         }
     }
 

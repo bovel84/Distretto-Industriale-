@@ -21,6 +21,7 @@ jobs:
           node scripts/verifica-produzione.cjs
           node scripts/verifica-motore.cjs
           node scripts/verifica-scenari.cjs
+          node scripts/verifica-territorio-vivo.cjs
   apk-prova:
     needs: verifica
     runs-on: ubuntu-latest

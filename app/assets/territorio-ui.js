@@ -87,6 +87,7 @@
         domanda:{nome:'Domanda',colore:'#527c9a',legenda:'Domanda stimata del prodotto e potere d’acquisto locale'},
         costi:{nome:'Costi',colore:'#a96042',legenda:'Terreno industriale e salario base mensile'},
         quote:{nome:'Quote',colore:'#87649f',legenda:'Quota del primo operatore locale sul volume venduto'},
+        abitanti:{nome:'Abitanti',colore:'#538568',legenda:'Popolazione attuale e variazione del mese. Tocca un comune per vedere i bisogni.'},
         logistica:{nome:'Logistica',colore:'#59805b',legenda:'Nolo per spedire 50 unità al nodo più vicino'}
     };
     const movimentiMappa = new Map();
@@ -95,6 +96,11 @@
     const classeSede = (x,allarmi) => !x.aperta ? 'sospesa' : allarmi.has(x.id) ? 'ferma' : 'owned';
 
     function misureMappa(s,c,i,p,visuale,occupati) {
+        if (visuale==='abitanti') {
+            const v=s.vitaComuni[i];
+            const delta=v ? ' · '+(v.variazione>0?'+':'')+N(v.variazione)+' nel mese' : '';
+            return {intensita:Math.min(1,Math.sqrt(s.pop[i]/85000)),nota:N(s.pop[i])+' abitanti'+delta};
+        }
         if (visuale === 'base') return {intensita:0,nota:D.portuale(s,i) ? 'Scalo commerciale' : D.comune(s,i).tipo};
         if (visuale === 'costi') {
             const lotti = (s.mondo?.lotti[i] || []).filter(l => l.zona === 'industriale' && !occupati.has(l.id));
@@ -302,7 +308,22 @@
         }).join('');
     }
 
-    function apriDistretto(luogo,tab='mercato') {
+    function vitaLocale(s,luogo) {
+        const v=s.vitaComuni[luogo];
+        if (!v) return no('I dati sui bisogni e sulla popolazione arrivano dopo la prima chiusura mensile.');
+        return card('Bisogni locali · '+U.date(v.mese),`<div class="row">
+            ${pill('Copertura media '+P(v.media))}${pill('Occupazione '+P(v.lavoro),'blue')}
+            ${pill('Saldo mensile '+(v.variazione>0?'+':'')+N(v.variazione),v.variazione<0?'red':'blue')}</div>
+            ${v.bisogni.map((b,i)=>`<div class="vita-bisogno"><b>${E(D.panieri[i].nome)}</b><span>${P(b.copertura)} coperto</span>
+            <progress value="${b.copertura}" max="1" aria-label="${E(D.panieri[i].nome)}"></progress>
+            <small>${P(b.locale)} della domanda servita da negozi locali</small></div>`).join('')}
+            <small>La copertura considera disponibilità, forniture esterne e prezzi. Lavoro e bisogni influenzano chi arriva e chi parte.</small>`)+
+            card('Popolazione',`<div class="row">${pill('Saldo naturale '+N(v.saldoNaturale))}
+                ${pill('Saldo migratorio '+(v.migrazione>0?'+':'')+N(v.migrazione))}</div>`+
+                U.spark(v.storico,'Abitanti',N));
+    }
+
+    function apriDistretto(luogo,tab='vita') {
         const s=U.s,c=U.own(),l=D.comune(s,luogo),t=D.profilo(s,luogo);
         const occupati=D.terreniOccupati(s);
         const sedi=c.sedi.filter(x=>x.luogo===luogo);
@@ -324,9 +345,10 @@
         const risorse=risorseDistretto(s,luogo);
         U.apri(l.nome,`<div class="stats">${stat('Abitanti',N(s.pop[luogo]))}${stat('Reddito',M(t.reddito))}
             ${stat('Salario',M(D.round(l.paga*s.macro.salario)))}${stat('Oneri',P(t.tassa))}</div>
-            <div class="segment">${btn('Mercato','distretto-tab',luogo+':mercato',tab==='mercato'?'active':'')}
+            <div class="segment">${btn('Vita locale','distretto-tab',luogo+':vita',tab==='vita'?'active':'')}
+                ${btn('Mercato','distretto-tab',luogo+':mercato',tab==='mercato'?'active':'')}
                 ${btn('Costruisci','distretto-tab',luogo+':costruisci',tab==='costruisci'?'active':'')}${btn('Servizi','distretto-tab',luogo+':servizi',tab==='servizi'?'active':'')}</div>
-            ${tab==='mercato'? `<div class="gapped">${label('Prodotto',`<select data-change="prodotto-distretto" data-luogo="${luogo}">${U.prodotti(p)}</select>`)}
+            ${tab==='vita'?vitaLocale(s,luogo):tab==='mercato'? `<div class="gapped">${label('Prodotto',`<select data-change="prodotto-distretto" data-luogo="${luogo}">${U.prodotti(p)}</select>`)}
                 ${table(['Bene','Domanda','Offerta','Prezzo'],righe)}
                 <details><summary>?</summary><small>Offerta come venduto nei mercati rilevati, altrimenti capacità stimata. Prezzo medio delle vendite locali o listino.</small></details>
                 ${btn('Scambi','mercato-luogo',luogo)}</div>`:
@@ -667,7 +689,7 @@
         ricerca:p => U.comando('ricerca',{p:Number(p)},'Progetto di ricerca avviato')
     });
     Object.assign(U.changes,{
-        'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo));},
+        'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo),'mercato');},
         'prodotto-mappa':v => { F.prodotto = Number(v); U.render(); },
         'prodotto-filiera':v => { F.prodotto = Number(v); F.stadioFiliera=undefined; U.render(); },
         'quantita-filiera':v => { F.quantita = Number(v); U.render(); },

@@ -1021,9 +1021,12 @@
         return {x,preventivo,beneficio,rientro:preventivo/beneficio};
     }
     function decisioniRivali(s,c) {
-        const i = imprese.findIndex(x => x.id === c.id);
-        if (i < 0) return;
-        const imp = imprese[i];
+        const originario = imprese.findIndex(x => x.id === c.id);
+        if (originario < 0 && !c.ingressoMercato) return;
+        const i = originario<0 ? Number(c.id.slice(1)) : originario;
+        const preferiti = originario<0 ? [c.ingressoMercato.p,...prodotti.flatMap((p,id)=>
+            p.settoreId===c.settore && p.consumo && p.livello<=4 && id!==c.ingressoMercato.p?[id]:[]).slice(0,4)] :
+            imprese[originario].priorita.map(id=>indice[id]);
         const strategia = c.strategia || DI.classi[c.id];
         const aggressivita = DI.scenario(s)?.aggressivita || 1;
         const patrimonio = bilancio(c).patrimonio;
@@ -1110,7 +1113,7 @@
             }
         }
         const candidati = [];
-        for (const p of imp.priorita.map(id => indice[id])) for (const luogo of DI.connessi(s,c.hq).slice(0,10)) {
+        for (const p of preferiti) for (const luogo of DI.connessi(s,c.hq).slice(0,10)) {
             if (punti.some(x => x.luogo === luogo && x.p === p)) continue;
             const preventivo=preventivoSede(s,c,'negozio',p,luogo);
             if(preventivo.errore||cassa(c)-preventivo.totale<riserva)continue;
@@ -1245,7 +1248,8 @@
         s.flussi = {};
         rinnovaRiserve(s);
         nuovoMese(s);
-        for (const c of aziende) DI.arrivi(s,c);
+        DI.aggiornaSocietaVive(s);
+        for (const c of Object.values(s.societa)) DI.arrivi(s,c);
         s.novita = s.novita.slice(0,60);
         return parent.storico.at(-1);
     }
@@ -1297,6 +1301,7 @@
         s.mondo ??= null;
         s.scenario ??= null;
         DI.baseTerritorio(s);
+        DI.inizializzaVita(s);
         for (const c of Object.values(s.societa)) {
             c.progetti ??= {};
             c.sediCedute ??= [];

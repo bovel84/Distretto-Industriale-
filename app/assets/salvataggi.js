@@ -86,9 +86,35 @@
         }
         if (scorte !== D.saldo(c,'scorte') || D.sum(c.mutui.map(x => x.residuo)) !== D.debiti(c) ||
             (c.fido?.debito || 0) !== 0-D.saldo(c,'fidi')) throw Error('Saldi del salvataggio incoerenti.');
+        if (c.ingressoMercato!==undefined && (!oggetto(c.ingressoMercato) ||
+            !intero(c.ingressoMercato.mese,1,s.mese) || !intero(c.ingressoMercato.p,0,D.prodotti.length-1) ||
+            !/^R\d+$/.test(id) || !D.archetipo(id,s))) throw Error('Ingresso del concorrente non valido.');
         if (c.mutui.some(m => !D.banca(m.bancaId) || !intero(m.mesi,1,120) || !intero(m.residuo,1,1e12)) ||
             c.depositiBanca.some(d => !D.banca(d.bancaId)) ||
             (c.fido && (!D.banca(c.fido.bancaId) || !intero(c.fido.debito,0,c.fido.limite)))) throw Error('Dati bancari non validi.');
+    }
+
+    function validaVita(s) {
+        D.inizializzaVita(s);
+        const percentuale = v=>Number.isFinite(v) && v>=0 && v<=1;
+        if (!lista(s.vitaComuni) || s.vitaComuni.length!==D.citta.length || s.vitaComuni.some(v=>v!==null &&
+            (!oggetto(v) || !intero(v.mese,1,s.mese) || !campi(v,['media','lavoro'],percentuale) ||
+                !campi(v,['variazione','saldoNaturale','migrazione'],Number.isSafeInteger) ||
+                !lista(v.storico) || !v.storico.length || v.storico.length>18 || !v.storico.every(q=>intero(q,1,1e9)) ||
+                !lista(v.bisogni) || v.bisogni.length!==D.panieri.length ||
+                v.bisogni.some(b=>!oggetto(b)||!campi(b,['copertura','locale'],percentuale))))) {
+            throw Error('Dati demografici non validi.');
+        }
+        if (!lista(s.offerteRami) || s.offerteRami.length>32 || s.offerteRami.some(o=>!oggetto(o) ||
+            typeof o.id!=='string' || !/^\d+-ramo$/.test(o.id) || !campi(o,['venditore','acquirente'],v=>typeof v==='string'&&/^[A-Z0-9]{2,12}$/.test(v)) ||
+            o.venditore===o.acquirente || !intero(o.luogo,0,D.citta.length-1) || !intero(o.prezzo,1,1e12) ||
+            !intero(o.mese,1,s.mese) || o.scadenza!==o.mese+2 || !lista(o.sedi) || !intero(o.sedi.length,1,3) ||
+            new Set(o.sedi).size!==o.sedi.length || o.sedi.some(id=>typeof id!=='string'||!id||id.length>80)) ||
+            new Set(s.offerteRami.map(o=>o.id)).size!==s.offerteRami.length) throw Error('Offerte di acquisizione non valide.');
+        if (!lista(s.cronacaEconomica) || s.cronacaEconomica.length>48 || s.cronacaEconomica.some(v=>!oggetto(v) ||
+            !intero(v.mese,1,s.mese) || !['ingresso','uscita','cessione'].includes(v.tipo) ||
+            typeof v.testo!=='string' || v.testo.length>300 || typeof v.id!=='string' || v.id.length>12 ||
+            v.luogo!==null&&!intero(v.luogo,0,D.citta.length-1))) throw Error('Cronaca economica non valida.');
     }
 
     function validaSalvataggio(dati) {
@@ -110,6 +136,7 @@
             s.mondo = D.generaMondo(cfg.seme);
         } else if (s.mondo?.formato === 0) s.mondo = D.attivaLottiStorici();
         else if (s.mondo) throw Error('Mappa e configurazione non corrispondono.');
+        validaVita(s);
         for (const [id,c] of Object.entries(s.societa)) statoSocieta(s,c,id);
         for (const [id,t] of Object.entries(s.borsa)) {
             if (!Object.hasOwn(s.societa,id) || t.id !== id || !intero(t.azioni,1,1e7) || !intero(t.proprie,0,t.azioni-1) ||

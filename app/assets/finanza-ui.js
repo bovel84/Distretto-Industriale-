@@ -20,7 +20,8 @@
         return `<section class="card">
             <div class="row between"><h3>${E(c.nome)}</h3>${pill(ticker ? ticker.id : gestibile ? 'Gruppo' : 'Privata',ticker ? 'blue' : '')}</div>
             <small>${E(D.settori[c.settore])} · ${E(D.citta[c.hq].nome)} · ${N(c.sedi.length)} sedi</small>
-            ${strategia && !gestibile ? `<div>${pill(strategia.nome,'warm')}</div>` : ''}
+            ${strategia && !gestibile ? `<div class="row">${pill(strategia.nome,'warm')}
+                ${c.ingressoMercato?pill('Sul mercato da '+U.date(c.ingressoMercato.mese),'blue'):''}</div>` : ''}
             <p>Patrimonio <b>${M(b.patrimonio)}</b> · ultimo utile ${ult ? U.valore(ult.utile) : '—'}</p>
             <small>Partecipazione ${P(detenuta,2)}${ticker ? ' · Capitalizzazione '+M(ticker.prezzo*ticker.azioni) : ''}
             ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>
@@ -30,23 +31,80 @@
         </section>`;
     }
 
+    function offerteRami(s,c) {
+        const offerte = s.offerteRami.filter(o=>o.acquirente===c.id||o.venditore===c.id)
+            .flatMap(o=>{const v=D.valutaRamo(s,o);return v?[{o,v}]:[];});
+        const sezione = (acquisto,titolo,vuoto)=>card(titolo,offerte.filter(({o})=>(o.acquirente===c.id)===acquisto)
+            .map(({o,v})=>`<article class="filiera-fase"><b>${E(D.comune(s,o.luogo).nome)} · ${N(o.sedi.length)}
+                ${U.plural(o.sedi.length,'sede','sedi')}</b>
+                <small>${E(acquisto?v.venditore.nome:v.acquirente.nome)} · fino a ${U.date(o.scadenza)}</small>
+                <div class="row">${pill('Totale '+M(v.costo),acquisto?'warm':'blue')}${btn('Esamina offerta','ramo-dettaglio',o.id)}</div></article>`)
+            .join('')||no(vuoto));
+        return sezione(true,'Rami da acquistare','Nessuna proposta di cessione per la società selezionata.')+
+            sezione(false,'Offerte per le tue sedi','Non hai offerte di acquisto in corso.')+
+            '<small>Le proposte si aggiornano alla chiusura del mese. Il prezzo delle scorte dedicate è calcolato al momento della decisione.</small>';
+    }
+
+    function cronacaEconomica(s) {
+        const tipi = {ingresso:'Nuova impresa',uscita:'Uscita dal mercato',cessione:'Cessione di ramo'};
+        return card('Cronaca economica',s.cronacaEconomica.length?s.cronacaEconomica.slice(0,18).map(v=>
+            `<article class="line"><small>${U.date(v.mese)} · ${tipi[v.tipo]}</small><p>${E(v.testo)}</p>
+            ${v.luogo!==null?btn('Vai al comune','luogo-mappa',v.luogo,'text-button'):''}</article>`).join(''):
+            no('Le nuove imprese, le liquidazioni e le cessioni compariranno qui.'));
+    }
+
     U.views.gruppo = () => {
         const s = U.s;
         const gestite = D.controllate(s);
         const altre = Object.values(s.societa).filter(c => !D.controllo(s,c.id));
         const portafoglio = Object.entries(s.portafoglio).filter(([,v]) => v.q > 0);
         const padre = U.parent();
-        const sezione = F.gruppo;
-        const mostra = sezione === 'gruppo' ? gestite : sezione === 'rivali' ? altre : portafoglio.map(([id]) => s.societa[id]);
+        const c = U.own();
+        const offerte = s.offerteRami.filter(o=>(o.acquirente===c.id||o.venditore===c.id)&&D.valutaRamo(s,o)).length;
+        const elenco = (lista,dettagli=false)=>`<div class="grid">${lista.map(v=>compSocieta(v,dettagli)).join('')||
+            card('',no('Nessuna società in questa sezione.'))}</div>`;
         return heading('Assetto proprietario','Società e partecipazioni','Ogni società ha cassa, organico, impianti, contratti e bilancio propri.',
             btn('Costituisci società','nuova-societa','','primary')+btn('Conferisci ramo','spin-off','', '',!padre.sedi.length)) +
             `<div class="stats">${stat('Società controllate',N(gestite.length))}${stat('Cassa capogruppo',M(D.cassa(padre)))}
                 ${stat('Liquidità delle controllate',M(D.sum(gestite.filter(c => c !== padre).map(D.cassa))))}
                 ${stat('Partecipazioni quotate',N(portafoglio.length))}</div>
-            <div class="segment">${[['gruppo','Gruppo'],['rivali','Concorrenti'],['possessi','Partecipazioni']].map(([i,nome]) =>
-                btn(nome,'societa-tab',i,i===sezione?'active':'')).join('')}</div>
-            <div class="grid">${mostra.map(c => compSocieta(c,sezione === 'rivali')).join('') || card('',no('Nessuna società in questa sezione.'))}</div>`;
+            ${U.pannelli('Pannelli delle società',[
+                ['gruppo','Gruppo',()=>elenco(gestite)],
+                ['rivali','Concorrenti ('+N(altre.length)+')',()=>elenco(altre,true)],
+                ['possessi','Partecipazioni',()=>elenco(portafoglio.map(([id])=>s.societa[id]))],
+                ['offerte','Offerte rami ('+N(offerte)+')',()=>offerteRami(s,c)],
+                ['cronaca','Cronaca',()=>cronacaEconomica(s)]
+            ])}`;
     };
+
+    U.actions['offerte-rami']=()=>U.apriPannello('gruppo','offerte');
+    U.actions['ramo-dettaglio']=id=>{
+        const s=U.s,c=U.own(),o=s.offerteRami.find(x=>x.id===id);
+        if (!o || ![o.acquirente,o.venditore].includes(c.id)) return;
+        const v=D.valutaRamo(s,o);
+        if (!v) return U.toast('L’offerta non è più disponibile.',true);
+        const compra = o.acquirente===c.id;
+        U.apri(compra?'Acquisto di ramo':'Offerta per le tue sedi',`
+            <p><b>${E(v.venditore.nome)}</b> → <b>${E(v.acquirente.nome)}</b><br>${E(D.comune(s,o.luogo).nome)} · fino a ${U.date(o.scadenza)}</p>
+            <div class="row">${pill('Sedi '+M(o.prezzo))}${pill('Scorte dedicate '+M(v.scorte))}
+                ${pill('Totale '+M(v.costo),'blue')}</div>
+            ${card('Sedi incluse',`<ul>${v.sedi.map(x=>`<li>${E(D.TIPI[x.tipo])}${x.tipo==='deposito'?'':' · '+E(D.prodotti[x.p].nome)}
+                · ${N(x.personale)} ${U.plural(x.personale,'addetto','addetti')} · ${x.aperta?'Aperta':'Sospesa'}</li>`).join('')}</ul>`)}
+            <small>Passano sedi, personale, inventari dedicati e rispettive consegne in viaggio. Scorte comuni, contratti e debiti restano al venditore.</small>
+            ${v.errore?no(v.errore):''}<div class="row">
+                ${btn(compra?'Acquista il ramo':'Vendi il ramo','ramo-accetta',id,'primary',Boolean(v.errore))}
+                ${btn('Rifiuta','ramo-rifiuta',id)}</div>`,'cassetto');
+    };
+    U.actions['ramo-accetta']=id=>{
+        const s=U.s,c=U.own(),o=s.offerteRami.find(x=>x.id===id);
+        const v=o&&D.valutaRamo(s,o);
+        if (!v || ![o.acquirente,o.venditore].includes(c.id) || v.errore) return U.toast(v?.errore||'Offerta non disponibile.',true);
+        const compra = o.acquirente===c.id;
+        U.conferma(compra?'Conferma acquisto':'Conferma cessione',
+            (compra?'La società pagherà ':'La società incasserà ')+M(v.costo)+' per '+N(v.sedi.length)+' '+U.plural(v.sedi.length,'sede','sedi')+'.',
+            ()=>U.comando('trattaRamo',{id,accetta:true},compra?'Ramo acquisito':'Ramo ceduto',()=>U.chiudi()),'Conferma');
+    };
+    U.actions['ramo-rifiuta']=id=>U.comando('trattaRamo',{id,accetta:false},'Offerta rifiutata',()=>U.chiudi());
 
     function dettaglio(c) {
         const s = U.s;
@@ -142,6 +200,7 @@
         const t = s.borsa[F.book] || Object.values(s.borsa)[0];
         const view = F.azioni;
         const listino = Object.values(s.borsa);
+        if (!listino.length) return strumentiCapitale()+card('Borsa',no('Al momento nessuna società è quotata.'));
         const p = Object.entries(s.portafoglio).filter(([,v]) => v.q > 0);
         const valore = D.sum(p.map(([id,q]) => q.q*s.borsa[id].prezzo));
         const ordini = s.ordini;
@@ -401,7 +460,6 @@
             U.conferma('Incorpora '+c.nome,'La società confluirà nella capogruppo insieme a sedi, scorte, cassa, crediti e debiti.',() =>
                 U.comando('incorpora',{id},'Incorporazione completata',U.chiudi),'Incorpora');
         },
-        'societa-tab':id => { F.gruppo = id; U.render(); },
         'societa-dettaglio':id => { const c = lookup(id); if (c) dettaglio(c); },
         'gestisci-societa':id => { U.chiudi(); F.giornale = 0; U.societa(id); U.go('impresa'); },
         'nuova-societa':costituisci,

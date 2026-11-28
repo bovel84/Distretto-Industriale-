@@ -82,6 +82,7 @@
     }
 
     const azioni = {
+        trattaRamo:(s,c,d) => D.trattaRamo(s,c,d.id,d.accetta),
         avanza:(s,c,d) => ({report:d.mese ? D.chiudiMese(s) : D.passaGiorni(s,d.giorni)}),
         apriSede:(s,c,d) => beneficio(d) && okIntero(d.ritmo,0,100) ?
             D.apriSede(s,c,d.tipo,d.p,d.luogo,d.ritmo,d.lotto || undefined) : postoNonValido,
