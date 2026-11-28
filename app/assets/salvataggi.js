@@ -22,6 +22,12 @@
             !campi(c,['magazzini','movimenti','ricerca','marchio','campagne','progetti','analitica','investimenti'],oggetto) ||
             !Object.entries(c.conti).every(([k,v]) => Object.hasOwn(D.conti,k) && Number.isSafeInteger(v)) ||
             D.sum(Object.values(c.conti)) !== 0 || D.cassa(c) < 0) throw Error('Dati societari non validi.');
+        if(c.mandatoCda!==undefined&&(!oggetto(c.mandatoCda)||!Object.hasOwn(D.mandatiCda,c.mandatoCda.tipo)||
+            !intero(c.mandatoCda.riserva,0,1e12)))throw Error('Mandato del CDA non valido.');
+        if(c.revisioniCda!==undefined&&(!lista(c.revisioniCda)||c.revisioniCda.length>8||c.revisioniCda.some(v=>
+            !oggetto(v)||!Object.hasOwn(D.esitiCda,v.esito)||!intero(v.mese,1,s.mese)||!intero(v.riserva,0,1e12)||
+            !campi(v,['ricavi','utile'],Number.isSafeInteger)||!intero(v.perdite,0,3)||!intero(v.sedi,0,100))))
+            throw Error('Revisioni del CDA non valide.');
         if(c.pianoIA!==undefined){
             const v=c.pianoIA;
             if(!oggetto(v)||!['risanamento','efficienza','innovazione','filiera','holding'].includes(v.tipo)||
@@ -53,7 +59,9 @@
             const rotte=c.rotteFiliera;
             if (!lista(rotte) || rotte.length>100 || rotte.some(r=>!oggetto(r) ||
                 typeof r.da!=='string' || r.da.length<1 || r.da.length>80 || typeof r.a!=='string' || r.a.length<1 ||
-                r.a.length>80 || r.da===r.a || !intero(r.q,1,5000) || (r.p!==undefined && !intero(r.p,0,D.prodotti.length-1))) ||
+                r.a.length>80 || r.da===r.a || !intero(r.q,1,5000) || (r.p!==undefined && !intero(r.p,0,D.prodotti.length-1)) ||
+                (r.servizio!==undefined&&r.servizio!=='mandato'&&!D.servizioValido(r.servizio)) ||
+                (r.priorita!==undefined&&!intero(r.priorita,1,3)) || (r.maxGiorno!==undefined&&!intero(r.maxGiorno,0,5000))) ||
                 new Set(rotte.map(r=>JSON.stringify([r.da,r.a,r.p ?? c.sedi.find(x=>x.id===r.da)?.p]))).size!==rotte.length) throw Error('Collegamenti di filiera non validi.');
         }
         if(c.marchiNomi!==undefined&&(!oggetto(c.marchiNomi)||Object.entries(c.marchiNomi).some(([p,v])=>!/^\d+$/.test(p)||!D.prodotti[Number(p)]||typeof v!=='string'||v.length<2||v.length>48||/[\x00-\x1f\x7f]/.test(v))))throw Error('Marchi non validi.');
@@ -93,9 +101,14 @@
         }
         for (const t of c.transito) {
             if (!oggetto(t) || !D.citta[t.a] || !D.citta[t.b] || !D.prodotti[t.p] || !intero(t.arriva,D.oggi(s),4e6) ||
+                (t.servizio!==undefined&&!D.servizioValido(t.servizio)) ||
                 (t.sedeDest!==undefined&&!c.sedi.some(x=>x.id===t.sedeDest&&x.luogo===t.b&&x.inventarioDedicato))||!lista(t.lotti) || !t.lotti.length || !t.lotti.every(statoLotto)) throw Error('Spedizione non valida.');
             scorte += D.valoreLotti(t.lotti);
         }
+        if(c.consegne!==undefined&&(!lista(c.consegne)||c.consegne.length>36||c.consegne.some(v=>!oggetto(v)||
+            !intero(v.a,0,D.citta.length-1)||!intero(v.b,0,D.citta.length-1)||!intero(v.p,0,D.prodotti.length-1)||
+            !intero(v.giorno,1,D.oggi(s))||!intero(v.costo,0,1e12)||!intero(v.unita,1,1e9)||
+            !intero(v.ricevute,0,v.unita)||!D.servizioValido(v.servizio))))throw Error('Storico consegne non valido.');
         if (scorte !== D.saldo(c,'scorte') || D.sum(c.mutui.map(x => x.residuo)) !== D.debiti(c) ||
             (c.fido?.debito || 0) !== 0-D.saldo(c,'fidi')) throw Error('Saldi del salvataggio incoerenti.');
         if (c.ingressoMercato!==undefined && (!oggetto(c.ingressoMercato) ||

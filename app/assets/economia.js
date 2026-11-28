@@ -459,9 +459,10 @@
         if(!d||d.inattivo||d.mese===s.mese||!DI.controllo(s,c.id))return;
         d.mese=s.mese;d.speso=0;d.interventi=0;
         const stipendio=900;
-        if(Math.min(d.budget,cassa(c)-d.riserva)<stipendio)return;
+        const riserva=Math.max(d.riserva,c.mandatoCda?.riserva||0);
+        if(Math.min(d.budget,cassa(c)-riserva)<stipendio)return;
         spesa(c,'stipendi',stipendio,'Compenso direttore aziendale');d.speso=stipendio;
-        const margine=()=>Math.max(0,Math.min(d.budget-d.speso,cassa(c)-d.riserva));
+        const margine=()=>Math.max(0,Math.min(d.budget-d.speso,cassa(c)-riserva));
         for(const x of c.sedi.filter(x=>x.aperta)){
             if(d.ruolo==='manutenzione'&&x.stato<80){
                 const costo=prezzoRevisione(x);
@@ -508,7 +509,7 @@
             if(s.mese>o.scadenza)continue;
             const {p,luogo,target,prezzoMax,riserva,fornitore}=o;
             const mancano=Math.max(0,target-scorta(c,luogo,p)-DI.inArrivo(c,luogo,p));
-            const budget=Math.max(0,cassa(c)-riserva);
+            const budget=Math.max(0,cassa(c)-Math.max(riserva,c.mandatoCda?.riserva||0));
             if(!mancano||!budget)continue;
             let q=Math.min(mancano,spazio(c,luogo));
             if(!fornitore){
@@ -1243,6 +1244,7 @@
             scadenze(c,s.mese);
             DI.maturazioni(s,c);
             DI.progressoRicerca(s,c);
+            DI.revisioneCda(s,c);
             if (!DI.controllo(s,c.id)) decisioniRivali(s,c);
             for (const x of c.sedi) {
                 x.ultimo={};

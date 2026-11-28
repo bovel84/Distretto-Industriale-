@@ -20,9 +20,12 @@
         const perdite=ultimi.filter(x=>x.utile<0).length;
         const strategia=c.pianoIA?.tipo||profili[D.profiloIA(s,c).strategia]||'efficienza';
         const ciclo=D.fase(s).consumi;
-        const prudenza=clamp(1-perdite*.09+Math.min(0,ciclo)*1.2,.62,1);
+        const indirizzo=c.revisioniCda?.[0]?.esito;
+        const prudenza=clamp(1-perdite*.09+Math.min(0,ciclo)*1.2+
+            (indirizzo==='difesa'?-.18:indirizzo==='sviluppo'?.08:0),.52,1);
         const capitale=difficolta?0:Math.max(0,Math.floor((cassa(c)-riserva)*prudenza));
-        const orizzonte=Math.max(12,round(D.profiloIA(s,c).ritorno*prudenza*(strategia==='filiera'?1.12:1)));
+        const orizzonte=Math.max(12,round(D.profiloIA(s,c).ritorno*prudenza*(strategia==='filiera'?1.12:1)*
+            (indirizzo==='sviluppo'?1.10:1)));
         return {strategia,riserva,difficolta,perdite,capitale,orizzonte};
     }
 

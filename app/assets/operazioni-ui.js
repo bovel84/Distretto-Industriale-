@@ -322,7 +322,8 @@
         const analisi = D.datiLotti(D.lotto(c,loc,p));
         const offres = D.offerteDomestiche(s,c,loc,p);
         const ritiro = Math.min(mercato.ritiro,dispon);
-        const destinazione = D.connessi(s,loc)[1];
+        const destinazione = D.connessi(s,loc).find(i => i !== loc) ?? (loc === 0 ? 1 : 0);
+        const iniziale=D.limiteTrasferimento(s,c,p,loc,destinazione,undefined,undefined);
         const mandato=c.ordiniFornitura?.find(o=>o.p===p&&o.luogo===loc);
         return card('Rifornimento programmato',`<p>${mandato?(mandato.scadenza>=s.mese?'Attivo':'Scaduto')+' · scorta obiettivo '+N(mandato.target)+' u. · massimo '+M(mandato.prezzoMax)+'/u.':'Imposta un riordino automatico con prezzo massimo e liquidità minima.'}</p>${btn(mandato?'Modifica mandato':'Programma acquisti','ordine-fornitura',loc+':'+p,'primary')}${btn('Contratto a prezzo fisso','contratto-acquisto',loc+':'+p)}`)+`<div class="grid">
             ${card('Grossisti esterni',`<div class="row">${pill('Acquisto '+M(mercato.acquisto))}${pill('Ritiro '+M(mercato.offerta))}</div>
@@ -347,8 +348,10 @@
         ${card('Trasferisci tra depositi',`<form class="grid-form" data-form="trasferimento">
             ${label('Destinazione',`<select name="dest" data-change="preventivo-trasporto">${U.luoghi(destinazione,(_,i) => i !== loc)}</select>`)}
             ${label('Unità di '+x.nome,`<input name="q" type="number" min="1" max="${dispon}" value="1" data-input="preventivo-trasporto" inputmode="numeric" required>`)}
-            <p class="form-help" id="stima-trasporto">${N(D.distanza(s,loc,destinazione))} km · ${D.giorniRotta(s,loc,destinazione,c)} g · ${M(D.nolo(s,loc,destinazione,1,c))} di nolo.</p>
-            <div class="row">${send('Spedisci',!dispon)}</div></form>`)}
+            ${label('Servizio',`<select name="servizio" data-change="preventivo-trasporto">${Object.entries(D.serviziTrasporto)
+                .map(([id,v])=>option(id,v.nome,'standard')).join('')}</select>`)}
+            <p class="form-help" id="stima-trasporto">${N(D.distanza(s,loc,destinazione))} km · ${D.giorniRotta(s,loc,destinazione,c)} g · ${M(D.nolo(s,loc,destinazione,1,c))} di nolo · spedibili ${N(iniziale)} u.</p>
+            <div class="row">${send('Spedisci',!iniziale)}</div></form>`)}
         ${card('Lotti nel deposito',analisi.q ? `<div class="row">${pill('Qualità media '+N(analisi.qualita)+'/100','blue')}${pill('Costo medio '+U.decimi.format(analisi.unitario)+' €/u.')}</div>`+
             table(['Carico','Unità','Qualità','Valore','Scadenza'],D.lotto(c,loc,p).slice(0,16).map(l => [
                 U.dataGiorno(l.creato),N(l.q),N(l.qualita)+'/100',M(l.costo),l.fino ? U.dataGiorno(l.fino) : '—'
@@ -572,16 +575,23 @@
                 tipo === 'esporta' ? 'Merce venduta' : 'Acquisto registrato');
         },
         domestico:form => U.comando('fornitore',{luogo:F.luogo,p:F.prodotto,id:form.get('fornitore'),q:n(form,'q')},'Fornitura registrata'),
-        trasferimento:form => U.comando('trasferisci',{luogo:F.luogo,p:F.prodotto,dest:n(form,'dest'),q:n(form,'q')},'Spedizione in viaggio'),
+        trasferimento:form => U.comando('trasferisci',{luogo:F.luogo,p:F.prodotto,dest:n(form,'dest'),q:n(form,'q'),servizio:form.get('servizio')},'Spedizione in viaggio'),
         marketing:(form,el) => U.comando('pubblicita',{p:Number(el.dataset.prodotto ?? F.prodotto),importo:n(form,'importo')},
             'Campagna avviata',el.dataset.sede ? () => dettaglioSede(sito(el.dataset.sede)) : undefined)
     });
 
     U.vistaSpedizioni = (c,p) => {
         const rr = c.transito.filter(x => p === undefined || x.p === p).sort((a,b) => a.arriva-b.arriva);
-        return card('Spedizioni in viaggio',rr.length ? table(['Merce','Da','A','Unità','Arrivo','Nolo'],rr.slice(0,32).map(t => [
-            E(D.prodotti[t.p].nome),E(D.citta[t.a].nome),E(D.citta[t.b].nome),N(D.quantitaLotti(t.lotti)),U.dataGiorno(t.arriva),M(t.costo)
-        ])) : no('Nessuna merce in transito.'));
+        return card('Spedizioni in viaggio',rr.length ? rr.slice(0,32).map(t=>{
+            const avanzamento=D.clamp((D.oggi(U.s)-t.parte)/Math.max(1,t.arriva-t.parte),0,1);
+            const giorni=Math.max(0,t.arriva-D.oggi(U.s));
+            const sede=c.sedi.find(x=>x.id===t.sedeDest);
+            return `<article class="filiera-fase"><b>${E(D.prodotti[t.p].nome)} · ${N(D.quantitaLotti(t.lotti))} u.</b>
+                <small>${E(D.citta[t.a].nome)} → ${E(D.citta[t.b].nome)}${sede?' · '+E(nombre(sede)):''}</small>
+                <progress max="1" value="${avanzamento}" aria-label="Avanzamento della spedizione"></progress>
+                <div class="row">${pill(giorni?'Arrivo fra '+N(giorni)+' g · '+U.dataGiorno(t.arriva):'Arrivo oggi','blue')}
+                    ${pill(D.serviziTrasporto[t.servizio||'standard'].nome)}${pill(M(t.costo))}</div></article>`;
+        }).join('') : no('Nessuna merce in transito.'));
     };
 
     Object.assign(U.changes,{
@@ -606,8 +616,12 @@
             const forma = el.form;
             const a = Number(forma.elements.dest.value);
             const q = Math.max(0,Number(forma.elements.q.value));
-            forma.querySelector('#stima-trasporto').textContent = N(D.distanza(U.s,F.luogo,a))+' km · '+M(D.nolo(U.s,F.luogo,a,q,U.own()))+
-                ' di nolo · arrivo '+U.dataGiorno(D.oggi(U.s)+D.giorniRotta(U.s,F.luogo,a,U.own()))+' · spazio libero '+N(D.spazio(U.own(),a))+' u.';
+            const servizio=forma.elements.servizio.value;
+            const s=U.s,c=U.own(),da=F.luogo;
+            const limite=D.limiteTrasferimento(s,c,F.prodotto,da,a,undefined,undefined,servizio);
+            forma.querySelector('#stima-trasporto').textContent = N(D.distanza(s,da,a))+' km · '+M(D.nolo(s,da,a,q,c,servizio))+
+                ' di nolo · arrivo '+U.dataGiorno(D.oggi(s)+D.giorniServizio(s,da,a,c,servizio))+' · spedibili '+N(limite)+' u.';
+            forma.querySelector('[type=submit]').disabled=q<1||q>limite;
         }
     });
 })();

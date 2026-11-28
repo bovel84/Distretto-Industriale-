@@ -13,7 +13,7 @@
 
     function aggiornaRotta(form) {
         const c=U.own(),s=U.s;
-        const {da,a,q}=form.elements;
+        const {da,a,q,servizio,priorita,maxGiorno}=form.elements;
         const anteprima=form.querySelector('.projection');
         const spedisci=form.querySelector('[value=spedisci]');
         const salva=form.querySelector('[value=salva]');
@@ -29,11 +29,15 @@
         if (form.dataset.origine!==da.value || form.dataset.arrivo!==a.value) {
             const rotta=c.rotteFiliera?.find(r=>r.da===da.value && r.a===a.value && (r.p ?? origine.p)===p);
             q.value=rotta?.q ?? form.dataset.qIniziale;
+            servizio.value=rotta?.servizio ?? 'mandato';
+            priorita.value=rotta?.priorita ?? 2;
+            maxGiorno.value=rotta?.maxGiorno ?? 0;
             form.dataset.origine=da.value;
             form.dataset.arrivo=a.value;
         }
         const unità=Number(q.value);
         const locale=partenza===arrivo;
+        form.querySelector('.opzioni-trasporto').hidden=locale;
         const scorte=D.scortaSede(c,origine,p);
         if (locale && D.idInventario(origine)===D.idInventario(destinazione)) {
             anteprima.innerHTML=`<b>Scorte condivise · ${N(scorte)} u.</b>
@@ -43,13 +47,16 @@
             return;
         }
         const pronto=Number.isSafeInteger(unità) && unità>=1 && unità<=5000;
-        const limite=D.limiteRotta(s,c,sedi);
-        const viaggio=locale?'Consegna immediata': 'Viaggio '+D.giorniRotta(s,partenza,arrivo,c)+' g';
-        const nolo=locale?'Nolo gratuito': pronto?'Nolo '+M(D.nolo(s,partenza,arrivo,unità,c)):'';
+        const modo=D.servizioRotta(c,{servizio:servizio.value,priorita:Number(priorita.value)});
+        const limite=D.limiteRotta(s,c,sedi,modo);
+        const viaggio=locale?'Consegna immediata':D.serviziTrasporto[modo].nome+' · '+D.giorniServizio(s,partenza,arrivo,c,modo)+' g';
+        const nolo=locale?'Nolo gratuito': pronto?'Nolo '+M(D.nolo(s,partenza,arrivo,unità,c,modo)):'';
         anteprima.innerHTML=`<div class="row">${pill('Scorte in partenza '+N(scorte)+' u.')}
                 ${pill('Scorte a destinazione '+N(D.scortaSede(c,destinazione,p))+' u.')}
-                ${pill('Spedibili ora '+N(limite)+' u.')}${pill(viaggio,'blue')}${nolo?pill(nolo):''}</div>
-                <small>Con un rifornimento automatico la scorta obiettivo comprende anche la merce in viaggio.</small>`;
+                ${pill('Spedibili ora '+N(limite)+' u.')}${pill(viaggio,'blue')}${nolo?pill(nolo):''}
+                ${locale?'':pill('Capacità residua '+N(D.residuoCorriere(s,partenza,arrivo))+' u.')}</div>
+                <small>${locale?'':'La capacità è condivisa sulla tratta. I lotti che scadono prima dell’arrivo restano al deposito. '}
+                La scorta obiettivo comprende anche la merce in viaggio.</small>`;
         spedisci.disabled=!pronto || unità>limite;
         salva.disabled=!pronto;
     }
@@ -81,6 +88,14 @@
             ${label('Da',selettore('da',sorgenti,da))}${label('A',selettore('a',destinazioni,a))}
             ${label('Quantità o scorta obiettivo',`<input type="number" name="q" required min="1" max="5000" value="${qIniziale}"
                 inputmode="numeric" data-input="preventivo-rotta">`)}
+            <div class="opzioni-trasporto full">
+                ${label('Servizio',`<select name="servizio" data-change="preventivo-rotta">${option('mandato','Da mandato CDA','mandato')}
+                    ${Object.entries(D.serviziTrasporto).map(([id,v])=>option(id,v.nome,'mandato')).join('')}</select>`)}
+            </div>
+            <details class="full"><summary>Opzioni del rifornimento automatico</summary>
+                ${label('Priorità',`<select name="priorita" data-change="preventivo-rotta">${[[1,'Bassa'],[2,'Normale'],[3,'Alta']].map(([id,n])=>option(id,n,2)).join('')}</select>`)}
+                ${label('Limite unità al giorno (0 = capacità disponibile)',`<input type="number" name="maxGiorno" min="0" max="5000" value="0" required inputmode="numeric">`)}
+            </details>
             <div class="projection full" aria-live="polite"></div>
             <div class="row"><button type="submit" value="spedisci" class="primary">Spedisci ora</button>
                 <button type="submit" value="salva">Rifornisci in automatico</button></div>
@@ -139,7 +154,9 @@
         const sedi=D.sediRotta(U.own(),da,a,p);
         if (!sedi) return;
         const locale=sedi.origine.luogo===sedi.destinazione.luogo;
-        U.comando(automatico?'rottaFiliera':'spedisciRotta',{da,a,p,q:Number(f.get('q'))},
+        const priorita=Number(f.get('priorita')),maxGiorno=Number(f.get('maxGiorno'));
+        const servizio=automatico?f.get('servizio'):D.servizioRotta(U.own(),{servizio:f.get('servizio'),priorita});
+        U.comando(automatico?'rottaFiliera':'spedisciRotta',{da,a,p,q:Number(f.get('q')),servizio,priorita,maxGiorno},
             automatico?'Rifornimento automatico attivo':locale?'Merce consegnata':'Merce in viaggio',()=>U.chiudi());
     };
 
@@ -152,12 +169,20 @@
             return [`<article class="filiera-fase"><b>${E(D.prodotti[p].nome)} · ${N(r.q)} u. obiettivo</b>
                 <small>${E(nome(origine))} → ${E(nome(destinazione))}</small>
                 <div class="row">${pill(attiva(destinazione)?'Attivo':'In pausa','warm')}
+                    ${pill('Priorità '+(['','bassa','normale','alta'][r.priorita??2]))}
+                    ${origine.luogo===destinazione.luogo?'':pill(D.serviziTrasporto[D.servizioRotta(c,r)].nome)}
+                    ${r.maxGiorno?pill(N(r.maxGiorno)+' u./giorno'):''}
                     ${pill('In viaggio '+N(D.arriviSede(c,destinazione,p))+' u.','blue')}
                     ${btn('Modifica','rotta-modifica',id)}${btn('Rimuovi','rotta-rimuovi',id,'text-button')}</div></article>`];
         });
         const ordini=c.ordiniFornitura||[];
         return heading('','Logistica','',btn('Mappa','go','mappa'))+U.pannelli('Pannelli della logistica',[
             ['spedizioni','Spedizioni ('+N(c.transito.length)+')',()=>U.vistaSpedizioni(c)],
+            ['consegne','Consegne',()=>card('Ultime consegne',(c.consegne||[]).slice(0,12).map(t=>
+                `<article class="filiera-fase"><b>${E(D.prodotti[t.p].nome)} · ${N(t.ricevute)} su ${N(t.unita)} u.</b>
+                <small>${E(D.citta[t.a].nome)} → ${E(D.citta[t.b].nome)} · ${U.dataGiorno(t.giorno)}</small>
+                <div class="row">${pill(D.serviziTrasporto[t.servizio].nome,'blue')}${pill('Nolo '+M(t.costo))}
+                ${t.ricevute<t.unita?pill(N(t.unita-t.ricevute)+' u. scadute','red'):''}</div></article>`).join('')||no('Nessuna consegna registrata.'))],
             ['rifornimenti','Rifornimenti ('+N(attive.length)+')',()=>card('Rifornimenti automatici',attive.length?`<div class="filiera-elenco">${attive.join('')}</div>`:
                 no('Apri una scheda di filiera e scegli una sede di partenza e una di destinazione.')+btn('Apri filiere','go','filiere'))],
             ['contratti','Contratti',()=>card('Contratti a prezzo fisso',(c.contrattiAcquisto||[]).map(x=>

@@ -36,7 +36,7 @@
             ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>
             ${dettagli && ticker ? U.spark(ticker.storia.slice(-12).map(q => q.prezzo),'Prezzo per azione',M) : ''}
             <div class="row">${gestibile ? btn('Amministra','gestisci-societa',c.id,'primary') : ''}
-                ${btn('Scheda','societa-dettaglio',c.id)}${gestibile?'':btn('Parla con la direzione','direzione-rivale',c.id)}
+                ${btn('Scheda','societa-dettaglio',c.id)}${btn('CDA','apri-cda',c.id)}${gestibile?'':btn('Parla con la direzione','direzione-rivale',c.id)}
                 ${ticker ? btn('Quotazione','titolo',c.id) : ''}</div>
         </section>`;
     }
@@ -99,6 +99,38 @@
     };
 
     U.actions['offerte-rami']=()=>U.apriPannello('gruppo','offerte');
+    function apriCda(id=U.own().id) {
+        const s=U.s,c=lookup(id);
+        if(!c)return;
+        const controllata=D.controllo(s,id);
+        const v=D.quadroCda(s,c);
+        const ultima=c.revisioniCda?.[0];
+        const piano=c.pianoIA;
+        const mandato=c.mandatoCda||{tipo:'equilibrio',riserva:0};
+        const consegne=c.consegne||[];
+        const spedite=D.sum(consegne.map(x=>x.unita));
+        const ricevute=D.sum(consegne.map(x=>x.ricevute));
+        U.apri('CDA · '+c.nome,`
+            <div class="stats">${stat('Cassa',M(D.cassa(c)))}${stat('Riserva obiettivo',M(v.riserva))}
+                ${stat('Esito ultimi 3 mesi',U.valore(v.utile))}${stat('Sedi aperte',N(v.sedi))}</div>
+            ${card('Delibera del consiglio',`<b>${E(D.esitiCda[ultima?.esito??v.esito])}</b>
+                <small>${ultima?'Ultima revisione '+U.date(ultima.mese):'Valutazione corrente'} · ${N(v.perdite)} mesi in perdita negli ultimi tre.</small>
+                ${piano?`<small>Piano ${E(piano.tipo)} · ${N(v.sedi)} sedi su ${N(piano.obiettivoSedi)} a obiettivo · fino a ${U.date(piano.fine)}</small>`:''}
+                ${spedite?`<small>Ultime consegne registrate · ${P(ricevute/spedite)} delle unità a destinazione.</small>`:''}`)}
+            ${controllata?card('Mandato operativo',`<form class="grid-form" data-form="mandato-cda" data-id="${E(id)}">
+                ${label('Indirizzo',selectName('tipo',Object.entries(D.mandatiCda).map(([k,x])=>option(k,x.nome,mandato.tipo)).join('')))}
+                ${label('Riserva minima (€)',inputNum('riserva',mandato.riserva,0,1e12))}
+                <small class="full">${E(D.mandatiCda[mandato.tipo].nota)} La riserva vale per il direttore, gli ordini programmati e i rifornimenti tra sedi.</small>
+                <div class="row">${send('Salva mandato')}</div></form>`):''}
+            ${c.revisioniCda?.length?`<details><summary>Verbali precedenti</summary>
+                ${table(['Data','Delibera','Risultato','Riserva'],c.revisioniCda.map(r=>[
+                    U.date(r.mese),E(D.esitiCda[r.esito]),M(r.utile),M(r.riserva)]))}</details>`:''}`,'cassetto');
+    }
+    U.actions['apri-cda']=id=>apriCda(id||undefined);
+    U.forms['mandato-cda']=(f,el)=>{
+        const id=el.dataset.id;
+        U.comando('mandatoCda',{id,tipo:f.get('tipo'),riserva:n(f,'riserva')},'Mandato aggiornato',()=>apriCda(id));
+    };
     function direzioneRivale(id,argomento='piano') {
         const s=U.s,c=lookup(id);
         if(!c||D.controllo(s,id))return;

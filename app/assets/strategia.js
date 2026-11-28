@@ -237,6 +237,48 @@
         return Object.values(s.societa).find(c=>c.id!==id&&(c.investimenti[id]?.q||0)*2>azioniVotanti(t))?.id||'';
     }
     const controllateIA=(s,id)=>Object.keys(s.borsa).filter(k=>azionistaControllante(s,k)===id&&id!==CAPOGRUPPO);
+    const mandatiCda = {
+        equilibrio:{nome:'Equilibrio',nota:'Le rotte senza preferenze usano il servizio standard.'},
+        liquidita:{nome:'Tutela della liquidità',nota:'Le rotte senza preferenze usano il servizio economico.'},
+        continuita:{nome:'Continuità della filiera',nota:'Le rotte di priorità alta senza preferenze usano il servizio espresso.'}
+    };
+    const esitiCda = {
+        difesa:'Ridurre il rischio',
+        selettivo:'Investire con prudenza',
+        sviluppo:'Accelerare gli investimenti'
+    };
+
+    function impostaMandatoCda(c,tipo,riserva) {
+        if(!Object.hasOwn(mandatiCda,tipo)||!Number.isSafeInteger(riserva)||riserva<0||riserva>1e12)
+            return 'Controlla indirizzo e riserva minima.';
+        c.mandatoCda={tipo,riserva};
+        return '';
+    }
+
+    function quadroCda(s,c) {
+        const ultimi=c.storico.slice(-3);
+        const ricavi=sum(ultimi.map(v=>v.ricavi||0)),utile=sum(ultimi.map(v=>v.utile||0));
+        const perdite=ultimi.filter(v=>v.utile<0).length;
+        const riserva=DI.controllo(s,c.id)?(c.mandatoCda?.riserva||0):DI.riservaRivale(s,c);
+        const cassaAttuale=cassa(c);
+        const stato=bilancio(c);
+        const margine=ricavi?utile/ricavi:0;
+        const tensione=Boolean(c.insoluto||stato.scaduti||cassaAttuale<riserva*.65);
+        const esito=tensione||perdite>=2&&cassaAttuale<riserva*1.35?'difesa':
+            ultimi.length>=2&&margine>=.08&&cassaAttuale>Math.max(22000,riserva*1.85)?'sviluppo':'selettivo';
+        return {mese:s.mese,esito,riserva,ricavi,utile,perdite,sedi:c.sedi.filter(x=>x.aperta).length};
+    }
+
+    function revisioneCda(s,c) {
+        const quadro=quadroCda(s,c);
+        const ultima=c.revisioniCda?.[0];
+        if(ultima?.mese===s.mese||s.mese>1&&s.mese%3!==1&&!(quadro.esito==='difesa'&&ultima?.esito!=='difesa'))
+            return;
+        c.revisioniCda=[quadro,...(c.revisioniCda||[])].slice(0,8);
+        if(ultima&&ultima.esito!==quadro.esito&&!DI.controllo(s,c.id))
+            DI.notizia(s,c.nome+' aggiorna le priorità del CDA: '+esitiCda[quadro.esito].toLowerCase()+'.',c.id);
+    }
+
     function pianoCda(s,c){
         if(DI.controllo(s,c.id))return null;
         const precedente=c.pianoIA,ultimi=c.storico.slice(-3);
@@ -417,7 +459,7 @@
         for(const [p,v] of Object.entries(d.marchio))c.marchio[p]=Math.max(c.marchio[p]||0,v);
         for(const [p,v] of Object.entries(d.marchiNomi||{}))(c.marchiNomi||={})[p]??=v;
         c.rotteFiliera=[...(c.rotteFiliera||[])];
-        for(const r of d.rotteFiliera||[])DI.configuraRotta(c,r.da,r.a,r.q,r.p);
+        for(const r of d.rotteFiliera||[])DI.configuraRotta(c,r.da,r.a,r.q,r.p,r);
         delete c.investimenti[id];delete s.borsa[id];delete s.portafoglio[id];delete s.societa[id];
         s.archivioSocieta[id]=d.nome;
         s.ordini=s.ordini.filter(v=>v.titolo!==id);
@@ -508,6 +550,6 @@
         return quantita;
     }
 
-    Object.assign(DI,{condizioniFusioneIA,incorporaIA,fusioniIA,concentrazioneIA,notiziaFinanza,propostaOPA,cercaOPA,rispondiOPA,finanziaIA,servizioPrestitiIA,chiudiPrestitiIA,ricapitalizzaIA,assistenzaHolding,azionistaControllante,controllateIA,pianoCda,alleanzaAttiva,valutaAlleanza,registraAlleanza,puoScalare,cercaScalata,acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
+    Object.assign(DI,{mandatiCda,esitiCda,impostaMandatoCda,quadroCda,revisioneCda,condizioniFusioneIA,incorporaIA,fusioniIA,concentrazioneIA,notiziaFinanza,propostaOPA,cercaOPA,rispondiOPA,finanziaIA,servizioPrestitiIA,chiudiPrestitiIA,ricapitalizzaIA,assistenzaHolding,azionistaControllante,controllateIA,pianoCda,alleanzaAttiva,valutaAlleanza,registraAlleanza,puoScalare,cercaScalata,acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
         preventivoEmissione,emettiAzioni,limiteBuyback,riacquista,portaRamo,incorpora,investiRivale});
 })();

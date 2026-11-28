@@ -5,6 +5,12 @@
     const chiave = (luogo,p,sede) => luogo+':'+p+(sede?':'+sede:'');
     const idInventario=x=>x?.inventarioDedicato?x.id:undefined;
     const COSTI_LOTTO = ['materie','lavorazione','nolo'];
+    const serviziTrasporto = {
+        economico:{nome:'Economico',tariffa:.78,tempo:1.6},
+        standard:{nome:'Standard',tariffa:1,tempo:1},
+        espresso:{nome:'Espresso',tariffa:1.55,tempo:.55}
+    };
+    const servizioValido = id => Object.hasOwn(serviziTrasporto,id);
     const lotto = (c,luogo,p,sede) => c.magazzini[chiave(luogo,p,sede)] || [];
     const quantitaLotti = arr => sum(arr.map(x => x.q));
     const valoreLotti = arr => sum(arr.map(x => x.costo));
@@ -63,14 +69,15 @@
         lotti.sort((a,b) => ((a.fino || Infinity)-(b.fino || Infinity)) || a.creato-b.creato);
     }
 
-    function preleva(c,luogo,p,q,sede) {
+    function preleva(c,luogo,p,q,sede,seleziona) {
         const k = chiave(luogo,p,sede);
         const lotti = c.magazzini[k] || [];
-        if (q > quantitaLotti(lotti)) throw Error('Scorte insufficienti durante il prelievo');
+        if (q > quantitaLotti(seleziona ? lotti.filter(seleziona) : lotti)) throw Error('Scorte insufficienti durante il prelievo');
         const uscita = [];
         let restante = q;
         while (restante > 0) {
-            const l = lotti[0];
+            const posizione = seleziona ? lotti.findIndex(seleziona) : 0;
+            const l = lotti[posizione];
             const n = Math.min(l.q,restante);
             const componenti = {};
             for (const k of COSTI_LOTTO) {
@@ -84,7 +91,7 @@
             l.rettifica = (l.rettifica || 0)-rettifica;
             l.q -= n;
             l.costo -= costo;
-            if (!l.q) lotti.shift();
+            if (!l.q) lotti.splice(posizione,1);
             restante -= n;
         }
         if (!lotti.length) delete c.magazzini[k];
@@ -111,8 +118,15 @@
         return c?.sedi.some(x => x.tipo === 'deposito' && x.zonaLotto==='logistica' && x.aperta && x.personale && (x.luogo === a || x.luogo === b)) ? 1.22 : 1;
     }
 
-    const noloUnitario = (s,a,b,c) => DI.distanza(s,a,b)*.038*s.macro.energia/efficienzaHub(c,a,b);
-    const nolo = (s,a,b,q,c) => round(noloUnitario(s,a,b,c)*q);
+    const noloUnitario = (s,a,b,c,servizio='standard') => DI.distanza(s,a,b)*.038*s.macro.energia/efficienzaHub(c,a,b)*serviziTrasporto[servizio].tariffa;
+    const nolo = (s,a,b,q,c,servizio) => round(noloUnitario(s,a,b,c,servizio)*q);
+    function giorniServizio(s,a,b,c,servizio='standard') {
+        const giorni=giorniRotta(s,a,b,c);
+        if(!giorni||servizio==='standard')return giorni;
+        return servizio==='espresso'?Math.max(1,Math.floor(giorni*serviziTrasporto.espresso.tempo)):
+            Math.ceil(giorni*serviziTrasporto.economico.tempo);
+    }
+    const scadeDopo = giorno => l => !l.fino || l.fino>giorno;
     const capacitàCorriere = (s,a,b) => round(220*Math.min(DI.profilo(s,a).infrastruttura,DI.profilo(s,b).infrastruttura));
     function residuoCorriere(s,a,b) {
         if (a === b) return Infinity;
@@ -120,14 +134,14 @@
         return Math.max(0,capacitàCorriere(s,a,b)-(s.carichi[k] || 0));
     }
 
-    function spedizione(s,c,p,a,b,lotti,costo,sedeDest) {
+    function spedizione(s,c,p,a,b,lotti,costo,sedeDest,servizio='standard') {
         if (a === b) return aggiungi(c,b,p,lotti,sedeDest);
         const q = quantitaLotti(lotti);
         const k = a+':'+b;
         s.carichi[k] = (s.carichi[k] || 0)+q;
         lotti[0].componenti.nolo += costo;
         lotti[0].costo += costo;
-        const partita = {id:DI.nuovaVoce(s,'sped'),p,a,b,parte:oggi(s),arriva:oggi(s)+giorniRotta(s,a,b,c),lotti,costo};
+        const partita = {id:DI.nuovaVoce(s,'sped'),p,a,b,parte:oggi(s),arriva:oggi(s)+giorniServizio(s,a,b,c,servizio),lotti,costo,servizio};
         if(sedeDest)partita.sedeDest=sedeDest;
         c.transito.push(partita);
         const flusso = c.id+':'+a+':'+b+':'+p;
@@ -136,15 +150,18 @@
         r.costo += costo;
     }
 
-    function trasferisci(s,c,p,a,b,q,sedeDa,sedeDest) {
-        if (!Number.isSafeInteger(q) || q < 1 || a === b && sedeDa===sedeDest || !citta[a] || !citta[b] || !prodotti[p] ||
+    function trasferisci(s,c,p,a,b,q,sedeDa,sedeDest,servizio='standard') {
+        if (!servizioValido(servizio)||!Number.isSafeInteger(q) || q < 1 || a === b && sedeDa===sedeDest || !citta[a] || !citta[b] || !prodotti[p] ||
             q > scorta(c,a,p,sedeDa) || a!==b && q > spazio(c,b)) return 'Controlla quantità, spazio e destinazione.';
         if (q > residuoCorriere(s,a,b)) return 'Capacità della tratta esaurita oggi. Riduci il carico o avanza un giorno.';
-        const costo = nolo(s,a,b,q,c);
+        const utilizzabili=a!==b?scadeDopo(oggi(s)+giorniServizio(s,a,b,c,servizio)):undefined;
+        if(utilizzabili&&q>quantitaLotti(lotto(c,a,p,sedeDa).filter(utilizzabili)))
+            return 'Parte della merce scade prima della consegna. Riduci il carico o scegli un servizio più rapido.';
+        const costo = nolo(s,a,b,q,c,servizio);
         if (costo > cassa(c)) return 'Cassa insufficiente per la spedizione.';
-        const lotti = preleva(c,a,p,q,sedeDa);
+        const lotti = preleva(c,a,p,q,sedeDa,utilizzabili);
         registra(c,'Nolo tra depositi',[['scorte',costo],['cassa',-costo]],'operativo');
-        spedizione(s,c,p,a,b,lotti,costo,sedeDest);
+        spedizione(s,c,p,a,b,lotti,costo,sedeDest,servizio);
         return '';
     }
 
@@ -162,12 +179,14 @@
         return {origine,destinazione,p};
     }
 
-    function limiteTrasferimento(s,c,p,a,b,sedeDa,sedeDest) {
+    function limiteTrasferimento(s,c,p,a,b,sedeDa,sedeDest,servizio='standard',riserva=0) {
         if(a===b)return sedeDa===sedeDest?0:scorta(c,a,p,sedeDa);
-        return Math.min(scorta(c,a,p,sedeDa),spazio(c,b),residuoCorriere(s,a,b),Math.floor((cassa(c)+.499)/noloUnitario(s,a,b,c)));
+        const fino = oggi(s)+giorniServizio(s,a,b,c,servizio);
+        const spedibili = quantitaLotti(lotto(c,a,p,sedeDa).filter(scadeDopo(fino)));
+        return Math.min(spedibili,spazio(c,b),residuoCorriere(s,a,b),Math.floor((Math.max(0,cassa(c)-riserva)+.499)/noloUnitario(s,a,b,c,servizio)));
     }
-    function limiteRotta(s,c,v){return limiteTrasferimento(s,c,v.p,v.origine.luogo,v.destinazione.luogo,idInventario(v.origine),idInventario(v.destinazione));}
-    function spedisciSedi(s,c,v,q){return trasferisci(s,c,v.p,v.origine.luogo,v.destinazione.luogo,q,idInventario(v.origine),idInventario(v.destinazione));}
+    function limiteRotta(s,c,v,servizio,riserva){return limiteTrasferimento(s,c,v.p,v.origine.luogo,v.destinazione.luogo,idInventario(v.origine),idInventario(v.destinazione),servizio,riserva);}
+    function spedisciSedi(s,c,v,q,servizio){return trasferisci(s,c,v.p,v.origine.luogo,v.destinazione.luogo,q,idInventario(v.origine),idInventario(v.destinazione),servizio);}
     function liberaInventario(c,x){
         for(const [k,lotti] of Object.entries(c.magazzini)){
             const [luogo,p,id]=k.split(':');
@@ -181,7 +200,7 @@
         if(!attivo)liberaInventario(c,x);
         x.inventarioDedicato=attivo;
         // Ricostruisci il grafo: due inventari separati possono coincidere dopo una disattivazione.
-        if(c.rotteFiliera?.length){const vecchie=c.rotteFiliera;c.rotteFiliera=[];for(const r of vecchie)configuraRotta(c,r.da,r.a,r.q,r.p);}
+        if(c.rotteFiliera?.length){const vecchie=c.rotteFiliera;c.rotteFiliera=[];for(const r of vecchie)configuraRotta(c,r.da,r.a,r.q,r.p,r);}
         return '';
     }
     function assegnaInventario(s,c,x,p,q,verso){
@@ -194,7 +213,7 @@
         return prodotti.map((_,p)=>({p,q:scortaSede(c,x,p),arrivi:arriviSede(c,x,p)})).filter(v=>v.q||v.arrivi);
     }
 
-    function configuraRotta(c,da,a,q,bene) {
+    function configuraRotta(c,da,a,q,bene,opzioni={}) {
         const rotte=c.rotteFiliera || [];
         const origine=c.sedi.find(x=>x.id===da);
         const attuale=rotte.find(r=>r.da===da && r.a===a && (r.p ?? origine?.p)===(bene ?? origine?.p));
@@ -205,7 +224,12 @@
         }
         const sedi=sediRotta(c,da,a,bene);
         if (!sedi || sedi.origine.luogo===sedi.destinazione.luogo && idInventario(sedi.origine)===idInventario(sedi.destinazione) || !Number.isSafeInteger(q) || q<1 || q>5000) return 'Controlla sedi e scorta obiettivo.';
-        if (attuale) attuale.q=q;
+        const {servizio=attuale?.servizio??'mandato',priorita=attuale?.priorita??2,maxGiorno=attuale?.maxGiorno??0}=opzioni;
+        if((servizio!=='mandato'&&!servizioValido(servizio))||![1,2,3].includes(priorita)||
+            !Number.isSafeInteger(maxGiorno)||maxGiorno<0||maxGiorno>5000)return 'Servizio, priorità o limite giornaliero non valido.';
+        const rotta={da,a,q,servizio,priorita,maxGiorno};
+        if(sedi.origine.tipo==='deposito')rotta.p=sedi.p;
+        if (attuale) Object.assign(attuale,rotta);
         else if (rotte.length>=100) return 'Raggiunto il limite dei collegamenti.';
         else {
             // Evita cicli di rifornimento dello stesso bene tra comuni.
@@ -218,25 +242,33 @@
                 return rotte.some(r=>{const v=sediRotta(c,r.da,r.a,r.p);return v && v.p===sedi.p && nodo(v.origine)===i && raggiunge(nodo(v.destinazione));});
             };
             if(raggiunge(nodo(sedi.destinazione)))return 'Collegamento circolare: scegli una destinazione a valle.';
-            c.rotteFiliera=[...rotte,sedi.origine.tipo==='deposito'?{da,a,q,p:sedi.p}:{da,a,q}];
+            c.rotteFiliera=[...rotte,rotta];
         }
         return '';
     }
 
+    function servizioRotta(c,r) {
+        if(r.servizio&&r.servizio!=='mandato')return r.servizio;
+        if(c.mandatoCda?.tipo==='liquidita')return 'economico';
+        if(c.mandatoCda?.tipo==='continuita'&&r.priorita===3)return 'espresso';
+        return 'standard';
+    }
+
     function eseguiRotteFiliera(s,c) {
         if (!c.rotteFiliera?.length) return;
-        c.rotteFiliera=c.rotteFiliera.filter(r=>{
+        const valide=new Set(c.rotteFiliera);
+        for(const r of [...c.rotteFiliera].sort((a,b)=>(b.priorita??2)-(a.priorita??2))){
             const sedi=sediRotta(c,r.da,r.a,r.p);
-            if (!sedi) return false;
+            if (!sedi) {valide.delete(r);continue;}
             const {origine,destinazione,p}=sedi;
-            if (origine.tipo==='deposito' && (!origine.aperta || !origine.personale)) return true;
-            if (!destinazione.aperta || !destinazione.personale || destinazione.tipo!=='deposito' && !destinazione.ritmo) return true;
-            const a=origine.luogo,b=destinazione.luogo;
+            if (origine.tipo==='deposito' && (!origine.aperta || !origine.personale)) continue;
+            if (!destinazione.aperta || !destinazione.personale || destinazione.tipo!=='deposito' && !destinazione.ritmo) continue;
+            const servizio=servizioRotta(c,r);
             const mancanti=r.q-scortaSede(c,destinazione,p)-arriviSede(c,destinazione,p);
-            const q=Math.min(mancanti,limiteRotta(s,c,sedi));
-            if (q>0) spedisciSedi(s,c,sedi,q);
-            return true;
-        });
+            const q=Math.min(mancanti,r.maxGiorno||Infinity,limiteRotta(s,c,sedi,servizio,c.mandatoCda?.riserva||0));
+            if (q>0) spedisciSedi(s,c,sedi,q,servizio);
+        }
+        if(valide.size!==c.rotteFiliera.length)c.rotteFiliera=c.rotteFiliera.filter(r=>valide.has(r));
     }
 
     function prelevaDaRete(s,c,p,luogo,q) {
@@ -244,9 +276,7 @@
         if (!mancanti) return 0;
         for (const a of DI.connessi(s,luogo)) {
             if (a === luogo) continue;
-            const unitario = noloUnitario(s,a,luogo,c);
-            const n = Math.min(mancanti,scorta(c,a,p),spazio(c,luogo),residuoCorriere(s,a,luogo),
-                Math.floor((cassa(c)+.499)/unitario));
+            const n = Math.min(mancanti,limiteTrasferimento(s,c,p,a,luogo,undefined,undefined));
             if (n < 1) continue;
             const saldo = trasferisci(s,c,p,a,luogo,n);
             if (!saldo) mancanti -= n;
@@ -265,6 +295,9 @@
             }
             const lotti = rimuoviScaduti(s,c,t.lotti);
             if (lotti.length) aggiungi(c,t.b,t.p,lotti,t.sedeDest && c.sedi.some(x=>x.id===t.sedeDest&&x.inventarioDedicato)?t.sedeDest:undefined);
+            (c.consegne ||= []).unshift({p:t.p,a:t.a,b:t.b,costo:t.costo,giorno:oggiNumero,
+                unita:quantitaLotti(t.lotti),ricevute:quantitaLotti(lotti),servizio:t.servizio||'standard'});
+            if(c.consegne.length>36)c.consegne.length=36;
         }
         c.transito = future;
     }
@@ -285,5 +318,6 @@
 
     Object.assign(DI,{idInventario,scortaSede,arriviSede,limiteRotta,spedisciSedi,liberaInventario,configuraInventario,assegnaInventario,contenutoInventario,COSTI_LOTTO,lotto,quantitaLotti,valoreLotti,scorta,valoreScorta,scortaTotale,movimento,inArrivo,
         pesoStoccato,spazioTotale,spazio,valoreInViaggio,datiLotti,qualitàLocale,efficienzaHub,creaLotto,aggiungi,preleva,
-        deperimento,noloUnitario,nolo,spedizione,residuoCorriere,trasferisci,limiteTrasferimento,sorgentiRotta,destinazioniRotta,sediRotta,configuraRotta,eseguiRotteFiliera,prelevaDaRete,arrivi,normalizzaLotti});
+        deperimento,noloUnitario,nolo,spedizione,residuoCorriere,trasferisci,limiteTrasferimento,sorgentiRotta,destinazioniRotta,sediRotta,configuraRotta,eseguiRotteFiliera,prelevaDaRete,arrivi,normalizzaLotti,
+        serviziTrasporto,servizioValido,giorniServizio,servizioRotta,capacitàCorriere});
 })();

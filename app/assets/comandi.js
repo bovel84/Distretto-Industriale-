@@ -95,16 +95,21 @@
             ? D.importa(s,c,d.luogo,d.p,d.q,d.pagamento,d.grado) : postoNonValido,
         esporta:(s,c,d) => beneficio(d) ? D.esporta(s,c,d.luogo,d.p,d.q) : postoNonValido,
         fornitore:(s,c,d) => beneficio(d) ? D.compraDomestico(s,c,d.luogo,d.p,d.id,d.q) : postoNonValido,
-        trasferisci:(s,c,d) => beneficio(d) && okIntero(d.dest,0,D.citta.length-1) ? D.trasferisci(s,c,d.p,d.luogo,d.dest,d.q) : postoNonValido,
+        trasferisci:(s,c,d) => beneficio(d) && okIntero(d.dest,0,D.citta.length-1) ?
+            D.trasferisci(s,c,d.p,d.luogo,d.dest,d.q,undefined,undefined,d.servizio) : postoNonValido,
         registraMarchio:(s,c,d)=>D.registraMarchio(c,d.p,d.nome),
         licenzaMarchio:(s,c,d)=>D.configuraLicenza(s,c,d),
         contrattoAcquisto:(s,c,d)=>D.contrattoAcquisto(s,c,d),
         direttore:(s,c,d)=>D.configuraDirettore(c,d),
         ordineFornitura:(s,c,d) => D.configuraFornitura(s,c,d),
-        rottaFiliera:(s,c,d) => D.configuraRotta(c,d.da,d.a,d.q,d.p),
+        mandatoCda:(s,c,d) => {
+            const societa=societaScelta(s,d.id??c.id);
+            return societa?D.impostaMandatoCda(societa,d.tipo,d.riserva):'Società assente o non controllata.';
+        },
+        rottaFiliera:(s,c,d) => D.configuraRotta(c,d.da,d.a,d.q,d.p,d),
         spedisciRotta:(s,c,d) => {
             const sedi=D.sediRotta(c,d.da,d.a,d.p);
-            return sedi ? D.spedisciSedi(s,c,sedi,d.q) : 'Sedi non compatibili.';
+            return sedi ? D.spedisciSedi(s,c,sedi,d.q,d.servizio) : 'Sedi non compatibili.';
         },
         firma:(s,c,d) => D.firma(s,c,d.id),
         rinuncia:(s,c,d) => D.rinuncia(s,c,d.id),
