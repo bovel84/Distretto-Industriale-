@@ -114,7 +114,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:8px 7px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle;white-space:nowrap}
 th{color:var(--muted);font-size:.74rem;font-weight:710}
 td{font-size:.855rem}
-th:first-child,td:first-child{text-align:left;white-space:normal}
+th:first-child,td:first-child{text-align:left;white-space:normal;overflow-wrap:normal}
 table.wide td:last-child{min-width:95px}
 table td>button{white-space:normal}
 .text-button{background:transparent;border-color:transparent;color:var(--blue);text-align:left;padding:5px 6px;min-height:37px}
@@ -310,7 +310,21 @@ progress.bassa{accent-color:var(--down)}
 #partita-tools{padding-bottom:10px}
 #partita-tools label{font-size:.82rem;color:var(--muted);width:min(100%,360px)}
 .menu-stack{grid-template-columns:minmax(0,1fr);max-width:680px}
-.dashboard-compare{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;align-items:start}
+.dashboard-compare{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px;align-items:start}
+.analisi-elenco{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:9px;margin-bottom:8px}
+.analisi-scheda{min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#faf0db}
+.analisi-intestazione{display:grid;grid-template-columns:54px minmax(0,1fr);gap:9px;align-items:center}
+.analisi-intestazione .arte-distretto,.analisi-intestazione img{width:54px;height:54px;border-radius:8px;object-fit:cover}
+.analisi-intestazione .text-button{font-size:1rem;padding:2px 0;white-space:normal;min-height:44px;line-height:1.2}
+.analisi-intestazione small{display:block}
+.analisi-indicatori{margin:8px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+.analisi-indicatori>div{border-top:1px solid var(--line);padding:5px 2px 1px}
+.analisi-indicatori dt{font-size:.77rem;color:var(--muted);line-height:1.25}
+.analisi-indicatori dd{margin:2px 0 0;font-size:.9rem;font-weight:640;font-variant-numeric:tabular-nums}
+.analisi-indicatori .analisi-risultato{background:#e7ead8;border-radius:4px;border-color:transparent;padding-inline:5px}
+.analisi-avvisi{margin:8px 0 0;padding:7px 0 0 18px;border-top:1px solid var(--line);font-size:.9rem}
+.analisi-avvisi li+li{margin-top:5px}
+.analisi-dettaglio{scroll-margin-top:calc(var(--mast-height, 120px) + 8px)}
 .riga-operativa{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(42px,.85fr) minmax(63px,.85fr) 37px;gap:8px;align-items:center;width:100%;text-align:left;padding:6px 8px}
 .ops-master{gap:1px}
 .ops-master button{min-height:52px;border-radius:3px;border-color:transparent;border-bottom-color:var(--line);text-align:left}

@@ -7,6 +7,35 @@
     const {money:M,num:N,pct:P,escape:E,stat,card,table,pill,btn,heading,no,label,option,selectName} = U;
     const euro = v => U.decimi.format(v)+' €';
     const titola = r => (r.tipo === 'deposito' ? 'Magazzino' : D.prodotti[r.p].nome)+' · '+D.citta[r.luogo].nome;
+    const arteFiliera = {grano:'grano',farina:'mulino',pane:'pane'};
+
+    function miniatura(prodotto,tipo) {
+        const arte = tipo === 'deposito' || tipo === 'negozio' ? tipo : arteFiliera[prodotto.id];
+        if (arte) return `<span class="arte-distretto arte-${arte}" aria-hidden="true"></span>`;
+        const immagine = prodotto.id === 'pasta' ? 'pasta' : prodotto.settoreId === 'imball' ? 'imballaggi' :
+            prodotto.risorsa ? 'paesaggio' : 'fabbrica';
+        return `<img src="arte/${immagine}.webp" width="54" height="54" loading="lazy" alt="">`;
+    }
+
+    function intestazione(r) {
+        const prodotto = D.prodotti[r.p];
+        const tipo = {deposito:'Magazzino',negozio:'Negozio',impianto:'Impianto'}[r.tipo];
+        return `<div class="analisi-intestazione">${miniatura(prodotto,r.tipo)}
+            <div>${btn(r.tipo === 'deposito' ? 'Magazzino' : prodotto.nome,'centro-report',r.id,'text-button')}
+            <small>${E(D.citta[r.luogo].nome)}${r.tipo === 'deposito' ? '' : ' · '+tipo}</small></div></div>`;
+    }
+
+    function indicatori(voci) {
+        return `<dl class="analisi-indicatori">${voci.map(([nome,valore,rilievo]) =>
+            `<div${rilievo ? ' class="analisi-risultato"' : ''}><dt>${nome}</dt><dd>${valore}</dd></div>`).join('')}</dl>`;
+    }
+
+    function diagnostica(centri) {
+        if (!centri.length) return no('Nessuna anomalia nel consuntivo.');
+        return `<div class="analisi-elenco">${centri.map(x=>`<article class="analisi-scheda">
+            ${intestazione(x)}<ul class="analisi-avvisi">${x.cause.map(causa=>`<li>${E(causa)}</li>`).join('')}</ul>
+            </article>`).join('')}</div>`;
+    }
 
     function riparto(r) {
         const dati = r.centro;
@@ -46,9 +75,9 @@
                 ({...indicatori,ricavi:'Ricavi'})[F.metricaTrend || 'patrimonio'],M)}
                 ${btn('Scheda società','societa-dettaglio',societa.id)}`)}
         </div>
-        ${card('Diagnostica',critici.length ? table(['Sede','Causa'],critici.map(x=>[btn(titola(x),'centro-report',x.id,'text-button'),E(x.cause[0])])) : no('Nessuna anomalia nel consuntivo.'))}
-        <details${F.apriCentri ? " open" : ""}><summary>Centri di costo</summary>${U.vistaAnalitica(r)}</details>
-        <details><summary>Bilancio annuale</summary>${U.vistaAnnuale()}</details>`;
+        ${card('Diagnostica',diagnostica(critici))}
+        <details data-report="apriCentri"${F.apriCentri ? " open" : ""}><summary>Centri di costo</summary>${U.vistaAnalitica(r)}</details>
+        <details data-report="apriAnnuale"${F.apriAnnuale ? " open" : ""}><summary>Bilancio annuale</summary>${U.vistaAnnuale()}</details>`;
     };
     U.actions.classifica = id => { F.classifica=id; U.render(); };
     U.actions['storico-societa'] = id => { F.analisiSocieta=id; U.render(); };
@@ -65,20 +94,29 @@
             ${riparto(selezionata)}
             ${selezionata.cause.length ? `<div class="line"><h4>Cause rilevate</h4><ul>${selezionata.cause.map(v => `<li>${E(v)}</li>`).join('')}</ul></div>` : ''}
             <small>${selezionata.tipo === 'impianto' ? 'Il costo unitario include materiali, lavorazione, noli e costi del centro.' :
-                'Il margine di contribuzione sottrae dai ricavi il costo delle unità vendute.'}</small>`);
+                'Il margine di contribuzione sottrae dai ricavi il costo delle unità vendute.'}</small>`,'analisi-dettaglio');
         return `<div class="grid">
             ${card('Centri di costo · '+U.date(r.mese),sedi.length ? `
                 <div class="row controls">${label('Sede',`<select data-change="centro-report">${sedi.map(x =>
                     option(x.id,titola(x),selezionata.id)).join('')}</select>`)}</div>
-                ${table(['Sede','Utilizzo','Contributo','Costi periodo'],sedi.map(x =>
-                    [btn(titola(x),'centro-report',x.id,'text-button'),P(x.utilizzo),x.tipo==='negozio'?U.valore(x.margine):'—',
-                    M(D.sum(Object.values(x.centro)))]))}` : no('Nessuna sede nel periodo.'))}
+                <div class="analisi-elenco">${sedi.map(x=>`<article class="analisi-scheda">
+                    ${intestazione(x)}
+                    ${indicatori([['Utilizzo',P(x.utilizzo)],['Costi periodo',M(D.sum(Object.values(x.centro)))],
+                        ...(x.tipo === 'negozio' ? [['Contribuzione',U.valore(x.margine)]] : [])])}
+                </article>`).join('')}</div>` : no('Nessuna sede nel periodo.'))}
             ${aSede || ''}
         </div>
-        ${card('Margini per prodotto',linee.length ? table(['Prodotto','Ricavi','Costo del venduto','Contribuzione','Costi sede','Risultato di linea'],
-            linee.map(([p,x]) => [btn(D.prodotti[p].nome,'filiera',p,'text-button'),M(x.ricavi),M(x.costoVenduto),U.valore(x.margine),
-                M(x.stipendi+x.fissi+x.ammortamenti),U.valore(x.risultato)]))+
-            '<small>Il risultato di linea include i costi delle sedi associate. Gli impianti interni possono sostenere costi anche quando consegnano a un’altra linea anziché vendere.</small>' :
+        ${card('Margini per prodotto',linee.length ? `<div class="analisi-elenco analisi-prodotti">${linee.map(([p,x])=>{
+            const prodotto = D.prodotti[p];
+            return `<article class="analisi-scheda">
+                <div class="analisi-intestazione">${miniatura(prodotto)}
+                    ${btn(prodotto.nome,'filiera',p,'text-button')}</div>
+                ${indicatori([['Ricavi',M(x.ricavi)],['Risultato di linea',U.valore(x.risultato),true],
+                    ['Costo del venduto',M(x.costoVenduto)],['Contribuzione',U.valore(x.margine)],
+                    ['Costi sede',M(x.stipendi+x.fissi+x.ammortamenti)]])}
+                </article>`;
+        }).join('')}</div>
+            <small>Il risultato di linea include i costi delle sedi associate. Anche le consegne interne possono generare costi senza ricavi.</small>` :
             no('Nessun movimento registrato.'))}`;
     };
 
@@ -103,7 +141,20 @@
             [E(c.nome),P(c.quota,2),N(c.mesi),M(c.ricavi),U.valore(c.utile),M(c.patrimonio),M(c.valore)])))}`;
     };
 
-    U.actions['centro-report'] = i => { F.centro = i; F.apriCentri = true; U.render(); };
+    U.main.addEventListener('toggle',e => {
+        if (e.target.matches('details[data-report]')) F[e.target.dataset.report] = e.target.open;
+    },true);
+    U.actions['centro-report'] = i => {
+        F.centro = i;
+        F.apriCentri = true;
+        U.render();
+        const dettaglio = U.main.querySelector('.analisi-dettaglio');
+        if (dettaglio) {
+            dettaglio.tabIndex = -1;
+            dettaglio.focus({preventScroll:true});
+            dettaglio.scrollIntoView({block:'start'});
+        }
+    };
     U.changes['centro-report'] = U.actions['centro-report'];
     U.changes['anno-report'] = i => { F.anno = Number(i); U.render(); };
 })();
