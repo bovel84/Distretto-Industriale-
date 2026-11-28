@@ -1,0 +1,119 @@
+'use strict';
+
+(() => {
+    const U=UI,D=DI;
+    const {escape:E,money:M,num:N,btn,pill,card,no,heading,label,option}=U;
+    const tipi={grano:'Campo di grano',farina:'Mulino',pane:'Forno'};
+    const nome=x=>{
+        const prodotto=D.prodotti[x.p];
+        const nomeSede=x.tipo==='negozio'?'Negozio · '+prodotto.nome : tipi[prodotto.id] || prodotto.nome+' · Impianto';
+        return nomeSede+' · '+D.citta[x.luogo].nome;
+    };
+    const attiva=x=>x.aperta && x.personale && x.ritmo;
+
+    function aggiornaRotta(form) {
+        const c=U.own(),s=U.s;
+        const {da,a,q}=form.elements;
+        const sedi=D.sediRotta(c,da.value,a.value);
+        if (!sedi) return;
+        const {origine,destinazione,p}=sedi;
+        const partenza=origine.luogo,arrivo=destinazione.luogo;
+        if (form.dataset.origine!==da.value || form.dataset.arrivo!==a.value) {
+            const rotta=c.rotteFiliera?.find(r=>r.da===da.value && r.a===a.value);
+            q.value=rotta?.q ?? form.dataset.qIniziale;
+            form.dataset.origine=da.value;
+            form.dataset.arrivo=a.value;
+        }
+        const unità=Number(q.value);
+        const stesso=partenza===arrivo;
+        const limite=D.limiteTrasferimento(s,c,p,partenza,arrivo);
+        const pronto=Number.isSafeInteger(unità) && unità>=1 && unità<=5000;
+        const viaggio=D.giorniRotta(s,partenza,arrivo,c);
+        const nolo=pronto?D.nolo(s,partenza,arrivo,unità,c):0;
+        form.querySelector('.projection').innerHTML=stesso?
+            '<b>Stesso comune</b><p>Le due sedi usano già le stesse scorte locali.</p>':
+            `<div class="row">${pill('Scorte in partenza '+N(D.scorta(c,partenza,p))+' u.')}
+                ${pill('Spedibili ora '+N(limite)+' u.')}${pill('Viaggio '+viaggio+' g','blue')}
+                ${pronto?pill('Nolo '+M(nolo)):''}</div>
+                <small>Con un rifornimento automatico la scorta obiettivo comprende anche la merce in viaggio.</small>`;
+        form.querySelector('[value=spedisci]').disabled=stesso || !pronto || unità>limite;
+        form.querySelector('[value=salva]').disabled=stesso || !pronto;
+    }
+
+    function apriRotta(p,da,a) {
+        const c=U.own(),s=U.s,bene=D.prodotti[p];
+        if (!bene) return;
+        const sorgenti=D.sorgentiRotta(c,p),destinazioni=D.destinazioniRotta(c,p);
+        const origine=sorgenti.find(x=>x.id===da);
+        const arrivo=destinazioni.find(x=>x.id===a);
+        sorgenti.sort((x,y)=>Number(D.scorta(c,y.luogo,p)>0)-Number(D.scorta(c,x.luogo,p)>0) ||
+            D.distanza(s,arrivo?.luogo ?? c.hq,x.luogo)-D.distanza(s,arrivo?.luogo ?? c.hq,y.luogo));
+        destinazioni.sort((x,y)=>Number(Boolean(attiva(y)))-Number(Boolean(attiva(x))) ||
+            D.distanza(s,origine?.luogo ?? c.hq,x.luogo)-D.distanza(s,origine?.luogo ?? c.hq,y.luogo));
+        if (!sorgenti.length || !destinazioni.length) {
+            U.apri('Logistica · '+bene.nome,`<p>${!sorgenti.length?'Ti serve una sede che produca questo bene.':'Ti serve un impianto che usi questo bene o un negozio che lo venda.'}</p>
+                <div class="row">${btn('Apri filiera','filiera',p+':'+(origine?.luogo ?? arrivo?.luogo ?? c.hq),'primary')}
+                ${arrivo?btn('Cerca fornitori','piano-mercato',arrivo.luogo+':'+p):''}</div>`,'cassetto');
+            return;
+        }
+        da=origine?.id ?? sorgenti[0].id;
+        a=arrivo?.id ?? destinazioni[0].id;
+        const sedi=D.sediRotta(c,da,a);
+        const massimo=D.limiteTrasferimento(s,c,p,sedi.origine.luogo,sedi.destinazione.luogo);
+        const qIniziale=Math.min(25,massimo) || 25;
+        const selettore=(id,sedi,scelta)=>`<select name="${id}" data-change="preventivo-rotta">
+            ${sedi.map(x=>option(x.id,nome(x),scelta)).join('')}</select>`;
+        U.apri('Spedisci · '+bene.nome,`<form class="grid-form" data-form="rotta-materiale" data-q-iniziale="${qIniziale}">
+            ${label('Da',selettore('da',sorgenti,da))}${label('A',selettore('a',destinazioni,a))}
+            ${label('Quantità o scorta obiettivo',`<input type="number" name="q" required min="1" max="5000" value="${qIniziale}"
+                inputmode="numeric" data-input="preventivo-rotta">`)}
+            <div class="projection full" aria-live="polite"></div>
+            <div class="row"><button type="submit" value="spedisci" class="primary">Spedisci ora</button>
+                <button type="submit" value="salva">Rifornisci in automatico</button></div>
+        </form>`,'cassetto');
+        aggiornaRotta(U.choices.querySelector('[data-form=rotta-materiale]'));
+    }
+
+    U.actions['rotta-spedisci']=id=>{
+        const x=U.own().sedi.find(x=>x.id===id && x.tipo==='impianto');
+        if (x) apriRotta(x.p,x.id);
+    };
+    U.actions['rotta-ricevi']=id=>{
+        const [sede,p]=id.split(':');
+        apriRotta(Number(p),undefined,sede);
+    };
+    U.actions['rotta-modifica']=id=>{
+        const [da,a]=id.split(':');
+        const sedi=D.sediRotta(U.own(),da,a);
+        if (sedi) apriRotta(sedi.p,da,a);
+    };
+    U.actions['rotta-rimuovi']=id=>{
+        const [da,a]=id.split(':');
+        U.comando('rottaFiliera',{da,a,q:0},'Rifornimento automatico rimosso');
+    };
+    U.changes['preventivo-rotta']=(_,el)=>aggiornaRotta(el.form);
+    U.forms['rotta-materiale']=(f,_,submitter)=>{
+        if (!['salva','spedisci'].includes(submitter?.value) || submitter.disabled) return;
+        const automatico=submitter.value==='salva';
+        U.comando(automatico?'rottaFiliera':'spedisciRotta',{da:f.get('da'),a:f.get('a'),q:Number(f.get('q'))},
+            automatico?'Rifornimento automatico attivo':'Merce in viaggio',()=>U.chiudi());
+    };
+
+    U.views.logistica=()=>{
+        const c=U.own();
+        const attive=(c.rotteFiliera || []).flatMap(r=>{
+            const sedi=D.sediRotta(c,r.da,r.a);
+            if (!sedi) return [];
+            const {origine,destinazione,p}=sedi,id=r.da+':'+r.a;
+            return [`<article class="filiera-fase"><b>${E(D.prodotti[p].nome)} · ${N(r.q)} u. obiettivo</b>
+                <small>${E(nome(origine))} → ${E(nome(destinazione))}</small>
+                <div class="row">${pill(attiva(destinazione)?'Attivo':'In pausa','warm')}
+                    ${pill('In viaggio '+N(D.inArrivo(c,destinazione.luogo,p))+' u.','blue')}
+                    ${btn('Modifica','rotta-modifica',id)}${btn('Rimuovi','rotta-rimuovi',id,'text-button')}</div></article>`];
+        });
+        return heading('Operazioni','Logistica','',btn('Mappa','go','mappa'))+
+            card('Rifornimenti automatici',attive.length?`<div class="filiera-elenco">${attive.join('')}</div>`:
+                no('Apri una scheda di filiera e scegli una sede di partenza e una di destinazione.')+btn('Apri filiere','go','filiere'))+
+            U.vistaSpedizioni(c);
+    };
+})();

@@ -448,7 +448,7 @@
             <div class="row">
                 ${q?btn('Compra '+x.nome.toLocaleLowerCase('it-IT'),'filiera-compra',luogo+':'+p+':'+q,'primary'):''}
                 ${!produttivo && deposito!==undefined && manca?btn('Trasferisci scorte','filiera-trasferisci',deposito+':'+luogo+':'+p+':'+manca):''}
-                ${sede?btn('Gestisci sede','sede',sede.id):progetto?btn(nomeImpianto(x),'build-filiera','impianto:'+progetto.luogo+':'+p):''}
+                ${sede?btn('Spedisci a una sede','rotta-spedisci',sede.id)+btn('Gestisci sede','sede',sede.id,'text-button'):progetto?btn(nomeImpianto(x),'build-filiera','impianto:'+progetto.luogo+':'+p):''}
                 ${btn('Fornitori','piano-mercato',luogo+':'+p,'text-button')}
             </div>
         </article>`;
@@ -463,7 +463,7 @@
             ${pill('Domanda '+N(q.domanda)+' u./mese','blue')}${pill('Prezzo '+M(q.prezzo)+'/u.')}</div>
             <div class="row">${negozio?btn('Gestisci il negozio','sede',negozio.id,'primary'):
                 btn('Apri punto vendita','build-filiera','negozio:'+luogo+':'+p,'primary')}
-                ${btn('Confronta i comuni','filiera-sbocchi',p)}${btn('Commesse','go','commesse','text-button')}</div>`,'filiera-sbocco');
+                ${negozio?btn('Ricevi da una sede','rotta-ricevi',negozio.id+':'+p):''}${btn('Confronta i comuni','filiera-sbocchi',p)}${btn('Commesse','go','commesse','text-button')}</div>`,'filiera-sbocco');
     }
 
     U.views.filiere = () => {

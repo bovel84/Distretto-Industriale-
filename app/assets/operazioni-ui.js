@@ -73,7 +73,7 @@
         const input = prodotto.risorsa ? `<small>Riserva locale</small><b>${N(piano.riserva)} u.</b>` :
             piano.input.map(l => `<div class="flow-material">${btn(D.prodotti[l.p].nome,'scambi-sede',x.id+':'+l.p,'text-button')}
                 <small>${N(l.scorte)} u. · ${U.decimi.format(l.prezzo)} €/u.${l.qualita ? ` · Q ${N(l.qualita)}/100` : ''}${l.inArrivo ? ' · '+N(l.inArrivo)+' in arrivo' : ''}</small>
-                <small class="${l.massimo < piano.piano ? 'down' : ''}">${N(l.richiesto)} u. richieste per il piano</small></div>`).join('');
+                <small class="${l.massimo < piano.piano ? 'down' : ''}">${N(l.richiesto)} u. richieste</small>${btn('Ricevi da una sede','rotta-ricevi',x.id+':'+l.p,'text-button')}</div>`).join('');
         const lotti = D.datiLotti(D.lotto(c,x.luogo,x.p));
         return `<div class="gapped line"><div class="plant-flow" aria-label="Flusso di produzione">
             <section><h4>Input</h4>${input || '<small>Nessuna materia prima distinta</small>'}</section>
@@ -82,7 +82,7 @@
                 <progress class="${sat>.95 ? 'satura' : sat<.50 && cap ? 'bassa' : ''}" value="${Math.min(1,sat)}" max="1" aria-label="Capacità utilizzata"></progress>
                 <small>${cap ? P(sat)+' di capacità utilizzata' : 'In attesa di produzione'}</small></section>
             <section><h4>Output</h4><b>${E(prodotto.nome)}</b><small>${N(r.prodotte || 0)} u. prodotte</small>
-                <small>${N(lotti.q)} u. in deposito${lotti.q ? ' · Qualità '+N(lotti.qualita)+'/100' : ''}</small><small>${x.exportAuto ? 'Ingrosso '+x.exportAuto+'%' : 'Rete interna'}</small></section>
+                <small>${N(lotti.q)} u. in deposito${lotti.q ? ' · Qualità '+N(lotti.qualita)+'/100' : ''}</small><small>${x.exportAuto ? 'Ingrosso '+x.exportAuto+'%' : 'Rete interna'}</small>${btn('Spedisci a una sede','rotta-spedisci',x.id)}</section>
             </div>${stato ? `<small class="${x.aperta ? 'down' : 'warm-text'}">${E(stato)}</small>` : ''}</div>`;
     }
 
@@ -153,7 +153,7 @@
                 ${imp ? flussoImpianto(s,c,x) : `<div class="stats">${stat('Scorte',N(mag ? D.pesoStoccato(c,x.luogo) : D.scorta(c,x.luogo,x.p)))}
                     ${stat('In arrivo',N(D.inArrivo(c,x.luogo,mag ? undefined : x.p)))}
                     ${stat(mag ? 'Spazio' : 'Vendute',N(mag ? D.spazio(c,x.luogo) : r.vendute || 0))}</div>`}
-                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
+                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : ''}${negozio ? btn('Ricevi da una sede','rotta-ricevi',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
             </section>
             <section class="gapped" data-unita="prezzi"${pannello==='prezzi'?'':' hidden'}>
                 ${mercato}

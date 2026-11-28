@@ -978,6 +978,7 @@
             .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
         pianificaMateriali(s,linee);
         for (const {c,x} of linee) lineaGiornaliera(s,c,x);
+        for (const c of aziende) DI.eseguiRotteFiliera(s,c);
         eseguiCommesse(s);
         mercatiGiornalieri(s,aziende);
         for (const c of aziende) maturaCostiStruttura(s,c);

@@ -1,4 +1,4 @@
-# Distretto Industriale 5.5
+# Distretto Industriale 5.6
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
@@ -7,6 +7,10 @@ Simulatore economico offline per Android in italiano. La partita avanza per gior
 ## Costruisci la filiera
 
 Apri **Operazioni → Filiere** oppure **Costruisci la filiera** nella scheda di un negozio o impianto. Scegli prodotto, comune e quantità. **Rifornisci il negozio** usa prima le scorte del prodotto finito. **Produci in proprio** calcola gli input per un nuovo lotto, tenendo conto dei materiali locali e in arrivo. Puoi comprare i semilavorati, costruire le linee a monte, trasferire scorte e confrontare i comuni per aprire un punto vendita.
+
+## Spedisci fra le tue sedi
+
+Da una fabbrica o da una fase di filiera scegli **Spedisci a una sede**. Nell’impianto che usa un materiale o nel negozio puoi anche partire da **Ricevi da una sede**. Scegli origine, destinazione e quantità. **Spedisci ora** invia una consegna, mentre **Rifornisci in automatico** mantiene la scorta obiettivo nel comune di arrivo, tenendo conto dei lotti già in viaggio. In **Operazioni → Logistica** puoi modificare o rimuovere collegamenti e controllare le spedizioni. Le sedi nello stesso comune usano le stesse scorte.
 
 ## Inizia una partita
 

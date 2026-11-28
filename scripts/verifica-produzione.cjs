@@ -72,3 +72,34 @@ for(const p of D.prodotti.keys()){
 }
 assert.ok(D.pianoFiliera(filiera,societa,D.indice['data-room'],0,25,true).length>=49);
 console.log('Filiera pane, acquisti alternativi, campo e ricette di tutti i prodotti: OK');
+
+// Dalla produzione alle consegne di sede, senza doppio invio della merce in viaggio.
+const consegne=D.nuovaPartita({...D.impostazioniIniziali,profilo:'pmi',seme:'ROTTA-56'});
+const aziendaRotte=consegne.societa[D.CAPOGRUPPO];
+const campo=D.apriSede(consegne,aziendaRotte,'impianto',grano,0,100);
+const mulino=D.apriSede(consegne,aziendaRotte,'impianto',farina,13,100);
+const panificio=D.apriSede(consegne,aziendaRotte,'impianto',pane,1,100);
+const puntoVendita=D.apriSede(consegne,aziendaRotte,'negozio',pane,2,100);
+assert.ok([campo,mulino,panificio,puntoVendita].every(x=>x.id));
+mulino.consegna=panificio.consegna=puntoVendita.consegna='locale';
+const comanda=(azione,dati)=>D.eseguiComando(consegne,aziendaRotte.id,azione,dati);
+assert.ok(comanda('rottaFiliera',{da:campo.id,a:panificio.id,q:10}).errore);
+assert.ok(comanda('spedisciRotta',{da:campo.id,a:mulino.id,q:1}).errore);
+assert.equal(D.importa(consegne,aziendaRotte,0,grano,30,'cassa','standard'),'');
+assert.equal(comanda('spedisciRotta',{da:campo.id,a:mulino.id,q:3}).errore,undefined);
+assert.equal(D.inArrivo(aziendaRotte,13,grano),3);
+for(const [da,a] of [[campo,mulino],[mulino,panificio],[panificio,puntoVendita]]){
+    assert.equal(comanda('rottaFiliera',{da:da.id,a:a.id,q:18}).errore,undefined);
+}
+D.eseguiRotteFiliera(consegne,aziendaRotte);
+assert.equal(D.inArrivo(aziendaRotte,13,grano),18);
+D.eseguiRotteFiliera(consegne,aziendaRotte);
+assert.equal(D.inArrivo(aziendaRotte,13,grano),18);
+assert.deepEqual(D.validaSalvataggio(D.copia(consegne)).societa[aziendaRotte.id].rotteFiliera,aziendaRotte.rotteFiliera);
+D.passaGiorni(consegne,29);
+assert.ok(mulino.ultimo.prodotte>0 && panificio.ultimo.prodotte>0);
+assert.ok(puntoVendita.ultimo.vendute>0);
+assert.equal(comanda('rottaFiliera',{da:campo.id,a:mulino.id,q:0}).errore,undefined);
+assert.equal(aziendaRotte.rotteFiliera.length,2);
+D.validaSalvataggio(D.copia(consegne));
+console.log('Spedizioni fra sedi, rifornimenti automatici, filiera completa e partite compatibili: OK');

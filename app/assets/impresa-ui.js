@@ -40,7 +40,6 @@
             <h2>${E(titolo)}</h2><p>${E(nota)}</p><div class="row">${azione}${sede?.tipo==='negozio'?btn('Esplora la filiera','filiera',sede.p+':'+sede.luogo):''}${U.last(c)?link('Ultimo bilancio','bilancio'):''}</div></section>`;
     }
 
-    U.actions['portale-logistica']=()=>{U.filters.mappaLayer='logistica';U.go('mappa');};
     U.actions['sede-guidata']=id=>U.actions.sede(id,'stato');
     U.actions['acquisto-guidato']=id=>{
         const [luogo,p,richiesto]=id.split(':').map(Number);
@@ -63,7 +62,7 @@
             ['Stabilimenti','sedi','deposito','azzurro'],
             ['Filiere','filiere','farina','albicocca'],
             ['Mercato','mercato','negozio','terra'],
-            ['Logistica','mappa','trasporto','azzurro'],
+            ['Logistica','logistica','trasporto','azzurro'],
             ['Finanza','bilancio','ufficio','lavanda'],
             ['Società','gruppo','ufficio','albicocca']
         ];
@@ -71,7 +70,7 @@
             <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
                 ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
             ${schedaProssimoPasso(s,c)}
-            <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="${nome==='Logistica'?'portale-logistica':'go'}" data-id="${id}">
+            <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
                 <img src="arte/${immagine}.webp" alt="" width="175" height="94"><b>${nome}</b></button>`).join('')}</div>
             <div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
                 ${btn('Bilancio','go','bilancio')}${btn('Allarmi ('+allarmi.length+')','allarmi')}</div>`+
