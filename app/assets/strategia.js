@@ -153,6 +153,7 @@
         const target = s.societa[id];
         if(target?.licenzeMarchio?.some(x=>x.fine>=s.mese))return 'Chiudi prima le licenze di marchio della società da incorporare.';
         if(target?.contrattiAcquisto?.length)return 'Chiudi prima i contratti di acquisto della società da incorporare.';
+        if(s.prestitiIA?.some(v=>v.creditore===id||v.debitore===id))return 'Estingui prima i finanziamenti societari.';
         if (!target || target === parent || DI.quota(s,id) < 1) return 'Serve il 100% dei diritti di voto della società da incorporare.';
         if (parent.sedi.length+target.sedi.length > 100 || parent.fido && target.fido) return 'Limite di sedi o due linee di credito attive. Chiudi prima una linea.';
         const privata = Boolean(s.private[id]);
@@ -283,11 +284,116 @@
     function registraAlleanza(s,c,p,id,q,valore){
         if(alleanzaAttiva(s,c,p,id)){c.alleanzaIA.quantita+=q;c.alleanzaIA.valore+=valore;}
     }
+    // Regolatore di gioco: quote osservate per prodotto e comune, incluse vendite esterne.
+    function concentrazioneIA(s,acquirente,id){
+        const gruppo=new Set([acquirente.id,...controllateIA(s,acquirente.id)]),target=new Set([id,...controllateIA(s,id)]);
+        let massimo=0,blocco=null;
+        for(const [k,m] of Object.entries(s.mercati)){
+            const v=Object.entries(m.societa||{}),tot=sum(v.map(([,x])=>x.q||0))+(m.esterno||0);
+            if(tot<30)continue;
+            const a=sum(v.filter(([i])=>gruppo.has(i)).map(([,x])=>x.q||0))/tot;
+            const b=sum(v.filter(([i])=>target.has(i)).map(([,x])=>x.q||0))/tot;
+            if(a>=.10&&b>=.10&&a+b>massimo){massimo=a+b;blocco=k;}
+        }
+        return {quota:massimo,mercato:blocco,bloccata:massimo>.65};
+    }
+    function notiziaFinanza(s,tipo,testo,id){
+        s.cronacaEconomica??=[];
+        s.cronacaEconomica.unshift({mese:s.mese,tipo,testo:testo.slice(0,300),id,luogo:null});
+        s.cronacaEconomica=s.cronacaEconomica.slice(0,48);
+        DI.notizia(s,testo,id);
+    }
+    function propostaOPA(s,c,id){
+        const t=s.borsa[id],target=s.societa[id],p=DI.posizioni(s,id);
+        if(!t||!target||!p.q||DI.controllo(s,c.id)||c.id===id||azionistaControllante(s,c.id)||controllateIA(s,c.id).length>=3||controllateIA(s,id).length||
+            (azionistaControllante(s,id)&&azionistaControllante(s,id)!==CAPOGRUPPO)||concentrazioneIA(s,c,id).bloccata)return null;
+        const gia=c.investimenti[id]?.q||0,q=Math.floor(azioniVotanti(t)/2)+1-gia;
+        if(q<1||q>p.q)return null;
+        const prezzo=Math.ceil(DI.quotazioneTitolo(s,id).lettera*1.15);
+        const valore=prezzo*q,commissione=Math.max(6,round(valore*.0025));
+        if(valore+commissione>cassa(c)-DI.riservaRivale(s,c))return null;
+        return {acquirente:c.id,target:id,q,prezzo,inizio:s.mese,fine:s.mese+2};
+    }
+    function cercaOPA(s,c){
+        if(s.mese<12||DI.profiloIA(s,c).pressione<1.15||!['holding','filiera'].includes(c.pianoIA?.tipo))return;
+        s.opaIA??=[];
+        if(s.opaIA.length>=12||s.opaIA.some(o=>o.acquirente===c.id))return;
+        const opzioni=Object.keys(s.borsa).map(id=>propostaOPA(s,c,id)).filter(Boolean).filter(o=>DI.valoreTeorico(s.societa[o.target])>=o.prezzo*s.borsa[o.target].azioni*.85);
+        const o=opzioni.sort((a,b)=>a.q*a.prezzo-b.q*b.prezzo)[0];if(!o)return;
+        o.id=nuovaVoce(s,'opa');s.opaIA.push(o);
+        notiziaFinanza(s,'opa',c.nome+' presenta un’offerta pubblica per il controllo di '+s.societa[o.target].nome+'.',c.id);
+    }
+    function rispondiOPA(s,id,accetta){
+        const o=s.opaIA?.find(v=>v.id===id);
+        if(!o||typeof accetta!=='boolean'||o.fine<s.mese)return 'Offerta non disponibile.';
+        if(!accetta){s.opaIA=s.opaIA.filter(v=>v!==o);return '';}
+        const c=s.societa[o.acquirente],t=s.borsa[o.target],p=DI.posizioni(s,o.target),parent=s.societa[CAPOGRUPPO];
+        if(!c||!t||!propostaOPA(s,c,o.target)||p.q<o.q||((c.investimenti[o.target]?.q||0)+o.q)*2<=azioniVotanti(t))return 'Le condizioni di controllo sono cambiate.';
+        const valore=o.q*o.prezzo,fee=Math.max(6,round(valore*.0025));
+        if(cassa(c)-valore-fee<DI.riservaRivale(s,c))return 'L’offerente non dispone più della liquidità necessaria.';
+        const costo=o.q===p.q?p.costo:round(p.costo*o.q/p.q),esito=valore-costo,m=c.investimenti[o.target]||{q:0,costo:0};
+        registra(parent,'Adesione OPA · '+o.target,[['cassa',valore],['titoli',-costo],[esito>=0?'plus':'commissioni',-esito]],'investimento');
+        registra(c,'Acquisizione mediante OPA · '+o.target,[['titoli',valore+fee],['cassa',-valore-fee]],'investimento');
+        s.portafoglio[o.target]={q:p.q-o.q,costo:p.costo-costo};
+        c.investimenti[o.target]={q:m.q+o.q,costo:m.costo+valore+fee};
+        s.opaIA=s.opaIA.filter(v=>v.target!==o.target);
+        notiziaFinanza(s,'opa',c.nome+' acquisisce la maggioranza di '+s.societa[o.target].nome+' tramite OPA accettata.',c.id);return '';
+    }
+    // Finanziamenti tra holding IA e controllata: crediti/debiti separati dai mutui bancari.
+    function finanziaIA(s,c,target,importo){
+        if(!target||DI.controllo(s,c.id)||DI.controllo(s,target.id)||azionistaControllante(s,target.id)!==c.id||
+            !Number.isSafeInteger(importo)||importo<1000||importo>50000||importo>cassa(c)-DI.riservaRivale(s,c)||s.prestitiIA?.some(v=>v.debitore===target.id))return false;
+        registra(c,'Finanziamento a '+target.nome,[['creditiGruppoIA',importo],['cassa',-importo]],'investimento');
+        registra(target,'Finanziamento da '+c.nome,[['cassa',importo],['debitiGruppoIA',-importo]],'finanziario');
+        (s.prestitiIA??=[]).push({id:nuovaVoce(s,'prestitoIA'),creditore:c.id,debitore:target.id,residuo:importo,rata:Math.ceil(importo/12),tasso:Math.min(.15,Math.max(.02,s.macro.tasso+.02)),inizio:s.mese,ultimo:s.mese});
+        notiziaFinanza(s,'finanza',c.nome+' finanzia '+target.nome+' per '+importo+' €.',c.id);return true;
+    }
+    function servizioPrestitiIA(s){
+        for(const v of s.prestitiIA||[]){
+            const c=s.societa[v.creditore],d=s.societa[v.debitore];
+            if(!c||!d||v.ultimo>=s.mese)continue;
+            v.ultimo=s.mese;
+            const interesse=round(v.residuo*v.tasso/12),capitale=Math.min(v.rata,v.residuo);
+            // Se manca cassa il capitale rimane dovuto; gli interessi maturati aumentano il debito.
+            const pagInteresse=Math.min(interesse,cassa(d)),pagCapitale=Math.min(capitale,cassa(d)-pagInteresse),nonPagato=interesse-pagInteresse;
+            registra(d,'Rata infragruppo · '+c.nome,[['interessi',interesse],['debitiGruppoIA',pagCapitale-nonPagato],['cassa',-pagCapitale-pagInteresse]],'finanziario');
+            registra(c,'Incasso infragruppo · '+d.nome,[['rendite',-interesse],['creditiGruppoIA',nonPagato-pagCapitale],['cassa',pagCapitale+pagInteresse]],'operativo');
+            v.residuo+=nonPagato-pagCapitale;
+        }
+        s.prestitiIA=(s.prestitiIA||[]).filter(v=>v.residuo>0);
+    }
+    function chiudiPrestitiIA(s,id){
+        for(const v of s.prestitiIA||[]){
+            if(v.debitore===id&&s.societa[v.creditore])registra(s.societa[v.creditore],'Svalutazione finanziamento IA',[['cali',v.residuo],['creditiGruppoIA',-v.residuo]]);
+            else if(v.creditore===id&&s.societa[v.debitore])registra(s.societa[v.debitore],'Estinzione semplificata credito liquidato',[['debitiGruppoIA',v.residuo],['plus',-v.residuo]]);
+        }
+        s.prestitiIA=(s.prestitiIA||[]).filter(v=>v.creditore!==id&&v.debitore!==id);
+    }
+    function ricapitalizzaIA(s,c,d,importo){
+        const t=s.borsa[d.id],v=c.investimenti[d.id];
+        if(!t||!v||DI.controllo(s,c.id)||DI.controllo(s,d.id)||azionistaControllante(s,d.id)!==c.id||t.ultimaEmissione===s.mese||
+            !Number.isSafeInteger(importo)||importo<1000||importo>50000||importo>cassa(c)-DI.riservaRivale(s,c))return false;
+        const prezzo=Math.max(1,Math.ceil(t.prezzo*.95)),q=Math.floor(importo/prezzo),valore=q*prezzo;
+        if(!q||t.azioni+q>1e6)return false;
+        registra(c,'Sottoscrizione capitale · '+d.nome,[['titoli',valore],['cassa',-valore]],'investimento');
+        registra(d,'Aumento capitale riservato',[['cassa',valore],['capitale',-valore]],'finanziario');
+        v.q+=q;v.costo+=valore;t.azioni+=q;t.ultimaEmissione=s.mese;
+        notiziaFinanza(s,'finanza',c.nome+' ricapitalizza '+d.nome+' per '+valore+' €.',c.id);return true;
+    }
+    function assistenzaHolding(s,c){
+        if(DI.controllo(s,c.id)||s.mese%3)return;
+        for(const id of controllateIA(s,c.id)){
+            const d=s.societa[id],budget=Math.floor(Math.min(50000,Math.max(0,cassa(c)-DI.riservaRivale(s,c))*.20));
+            if(budget<1000||cassa(d)>11500&&bilancio(d).scaduti===0)continue;
+            if(bilancio(d).patrimonio<10000)ricapitalizzaIA(s,c,d,budget);
+            else finanziaIA(s,c,d,budget);
+        }
+    }
     function puoScalare(s,c,id){
         const t=s.borsa[id],target=s.societa[id];
         if(!t||!target||c.id===id||DI.controllo(s,c.id)||DI.controllo(s,id)||azionistaControllante(s,c.id)||azionistaControllante(s,id))return false;
         // Un solo livello di gruppo: evita catene circolari e controllo indiretto ambiguo.
-        if(controllateIA(s,id).length||controllateIA(s,c.id).length>=3)return false;
+        if(controllateIA(s,id).length||controllateIA(s,c.id).length>=3||concentrazioneIA(s,c,id).bloccata)return false;
         return DI.profiloIA(s,c).pressione>=1.15&&['holding','filiera'].includes(c.pianoIA?.tipo)&&!c.insoluto&&!bilancio(c).scaduti;
     }
     function cercaScalata(s,c){
@@ -338,6 +444,6 @@
         return quantita;
     }
 
-    Object.assign(DI,{azionistaControllante,controllateIA,pianoCda,alleanzaAttiva,valutaAlleanza,registraAlleanza,puoScalare,cercaScalata,acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
+    Object.assign(DI,{concentrazioneIA,notiziaFinanza,propostaOPA,cercaOPA,rispondiOPA,finanziaIA,servizioPrestitiIA,chiudiPrestitiIA,ricapitalizzaIA,assistenzaHolding,azionistaControllante,controllateIA,pianoCda,alleanzaAttiva,valutaAlleanza,registraAlleanza,puoScalare,cercaScalata,acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
         preventivoEmissione,emettiAzioni,limiteBuyback,riacquista,portaRamo,incorpora,investiRivale});
 })();

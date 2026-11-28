@@ -124,7 +124,7 @@
             new Set(o.sedi).size!==o.sedi.length || o.sedi.some(id=>typeof id!=='string'||!id||id.length>80)) ||
             new Set(s.offerteRami.map(o=>o.id)).size!==s.offerteRami.length) throw Error('Offerte di acquisizione non valide.');
         if (!lista(s.cronacaEconomica) || s.cronacaEconomica.length>48 || s.cronacaEconomica.some(v=>!oggetto(v) ||
-            !intero(v.mese,1,s.mese) || !['ingresso','uscita','cessione'].includes(v.tipo) ||
+            !intero(v.mese,1,s.mese) || !['ingresso','uscita','cessione','opa','finanza','fusione','antitrust'].includes(v.tipo) ||
             typeof v.testo!=='string' || v.testo.length>300 || typeof v.id!=='string' || v.id.length>12 ||
             v.luogo!==null&&!intero(v.luogo,0,D.citta.length-1))) throw Error('Cronaca economica non valida.');
     }
@@ -153,6 +153,11 @@
         for (const [id,t] of Object.entries(s.borsa)) {
             if (!Object.hasOwn(s.societa,id) || t.id !== id || !intero(t.azioni,1,1e7) || !intero(t.proprie,0,t.azioni-1) ||
                 !intero(t.prezzo,1,1e7) || !lista(t.storia) || D.posizioni(s,id).q > D.azioniVotanti(t)) throw Error('Listino non valido.');
+        }
+        if(!lista(s.opaIA)||s.opaIA.length>12||s.opaIA.some(o=>!oggetto(o)||typeof o.id!=='string'||!s.societa[o.acquirente]||!s.borsa[o.target]||o.acquirente===o.target||!intero(o.q,1,1e7)||!intero(o.prezzo,1,1e8)||!intero(o.inizio,1,s.mese)||o.fine!==o.inizio+2))throw Error('OPA non valida.');
+        if(!lista(s.prestitiIA)||s.prestitiIA.length>38||s.prestitiIA.some(v=>!oggetto(v)||typeof v.id!=='string'||!s.societa[v.creditore]||!s.societa[v.debitore]||v.creditore===v.debitore||!intero(v.residuo,1,1e12)||!intero(v.rata,1,50000)||!Number.isFinite(v.tasso)||v.tasso<.02||v.tasso>.15||!intero(v.inizio,1,s.mese)||!intero(v.ultimo,v.inizio,s.mese)))throw Error('Finanziamento societario non valido.');
+        for(const c of Object.values(s.societa)){
+            if(D.saldo(c,'creditiGruppoIA')!==D.sum(s.prestitiIA.filter(v=>v.creditore===c.id).map(v=>v.residuo))||-D.saldo(c,'debitiGruppoIA')!==D.sum(s.prestitiIA.filter(v=>v.debitore===c.id).map(v=>v.residuo)))throw Error('Saldi finanziamenti societari incoerenti.');
         }
         const occupati = new Set();
         for (const c of Object.values(s.societa)) for (const x of c.sedi) {

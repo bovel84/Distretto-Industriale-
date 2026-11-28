@@ -14,6 +14,8 @@
         s.vitaComuni ??= citta.map(()=>null);
         s.offerteRami ??= [];
         s.cronacaEconomica ??= [];
+        s.opaIA ??= [];
+        s.prestitiIA ??= [];
     }
 
     function mercatoLocale(s,i,p,mese=s.mese) {
@@ -59,6 +61,8 @@
     function chiudiConcorrente(s,c,motivo) {
         if (D.controllo(s,c.id)) return false;
         const id = c.id;
+        D.chiudiPrestitiIA(s,id);
+        s.opaIA=(s.opaIA||[]).filter(o=>o.target!==id&&o.acquirente!==id);
         const parent = s.societa[D.CAPOGRUPPO];
         const azionisti = [[parent,s.portafoglio[id]],...Object.values(s.societa)
             .filter(x=>x!==c).map(x=>[x,x.investimenti[id]])];
@@ -254,6 +258,7 @@
             if (D.termina(c)) chiudiConcorrente(s,c,'per insolvenza');
             else if (inattiva) chiudiConcorrente(s,c,'dopo quattro mesi senza ricavi');
         }
+        s.opaIA=(s.opaIA||[]).filter(o=>o.fine>=s.mese&&s.societa[o.target]&&s.societa[o.acquirente]);
         cercaEntrante(s,indipendenti(s));
         proponiRami(s,indipendenti(s));
     }

@@ -1050,13 +1050,16 @@
     }
     function decisioniRivali(s,c) {
         const originario = imprese.findIndex(x => x.id === c.id);
-        if (originario < 0 && !c.ingressoMercato) return;
+        if (originario < 0 && !c.ingressoMercato && c.id===DI.CAPOGRUPPO) return;
         const i = originario<0 ? Number(c.id.slice(1)) : originario;
-        const preferiti = originario<0 ? [c.ingressoMercato.p,...prodotti.flatMap((p,id)=>
-            p.settoreId===c.settore && p.consumo && p.livello<=4 && id!==c.ingressoMercato.p?[id]:[]).slice(0,4)] :
+        const base=c.ingressoMercato?.p??c.sedi.find(x=>x.tipo==='negozio')?.p??prodotti.findIndex(p=>p.settoreId===c.settore&&p.consumo);
+        const preferiti = originario<0 ? [base,...prodotti.flatMap((p,id)=>
+            p.settoreId===c.settore && p.consumo && p.livello<=4 && id!==base?[id]:[]).slice(0,4)].filter(p=>prodotti[p]) :
             imprese[originario].priorita.map(id=>indice[id]);
         const piano=DI.pianoCda(s,c);
         DI.valutaAlleanza(s,c);
+        DI.assistenzaHolding(s,c);
+        if(s.mese%3===i%3)DI.cercaOPA(s,c);
         const strategia = ({efficienza:'costi',innovazione:'premium',filiera:'verticale',holding:'opportunita'})[piano?.tipo]||c.strategia||DI.classi[c.id];
         const aggressivita = DI.scenario(s)?.aggressivita || 1;
         const ia=DI.profiloIA(s,c);
@@ -1268,6 +1271,7 @@
             if (c !== parent) DI.pagaDividendi(s,c);
         }
         if (!(s.mese%12)) DI.rivalutaTerreni(s);
+        DI.servizioPrestitiIA(s);
         for (const c of aziende) {
             const controllo = DI.controllo(s,c.id);
             const volumi=dettagliVolumi(c);

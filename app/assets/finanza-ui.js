@@ -55,13 +55,23 @@
     }
 
     function cronacaEconomica(s) {
-        const tipi = {ingresso:'Nuova impresa',uscita:'Uscita dal mercato',cessione:'Cessione di ramo'};
+        const tipi = {ingresso:'Nuova impresa',uscita:'Uscita dal mercato',cessione:'Cessione di ramo',opa:'OPA',finanza:'Finanziamento e capitale',fusione:'Fusione',antitrust:'Antitrust'};
         return card('Cronaca economica',s.cronacaEconomica.length?s.cronacaEconomica.slice(0,18).map(v=>
             `<article class="line"><small>${U.date(v.mese)} · ${tipi[v.tipo]}</small><p>${E(v.testo)}</p>
             ${v.luogo!==null?btn('Vai al comune','luogo-mappa',v.luogo,'text-button'):''}</article>`).join(''):
             no('Le nuove imprese, le liquidazioni e le cessioni compariranno qui.'));
     }
 
+    function mercatoCapitale(s){
+        return card('Offerte pubbliche di acquisto',(s.opaIA||[]).map(o=>`<article class="filiera-fase"><b>${E(s.societa[o.acquirente]?.nome||o.acquirente)} → ${E(s.societa[o.target]?.nome||o.target)}</b><small>${N(o.q)} azioni · ${M(o.prezzo)}/azione · totale ${M(o.q*o.prezzo)} · scadenza ${U.date(o.fine)}</small><div class="row">${btn('Esamina OPA','opa-esamina',o.id,'primary')}${btn('Rifiuta','opa-rifiuta',o.id)}</div></article>`).join('')||no('Nessuna OPA ricevuta.'))+
+            card('Finanziamenti societari',(s.prestitiIA||[]).map(v=>`<article class="filiera-fase"><b>${E(s.societa[v.creditore]?.nome||v.creditore)} → ${E(s.societa[v.debitore]?.nome||v.debitore)}</b><small>Residuo ${M(v.residuo)} · tasso annuo ${P(v.tasso)} · quota capitale ${M(v.rata)}</small></article>`).join('')||no('Nessun finanziamento societario attivo.'))+
+            card('Regolatore di mercato','<p>Le scalate IA vengono bloccate se due gruppi con almeno il 10% ciascuno supererebbero il 65% delle vendite osservate di un prodotto in un comune (almeno 30 unità complessive).</p><small>Regola semplificata di gioco, non normativa reale.</small>');
+    }
+    U.actions['opa-esamina']=id=>{
+        const o=U.s.opaIA?.find(x=>x.id===id);if(!o)return;
+        U.conferma('Adesione OPA','Incasso '+M(o.q*o.prezzo)+'. La vendita può comportare la perdita del controllo della società. Confermi?',()=>U.comando('rispondiOPA',{id,accetta:true},'OPA accettata',()=>U.chiudi()),'Vendi azioni');
+    };
+    U.actions['opa-rifiuta']=id=>U.comando('rispondiOPA',{id,accetta:false},'OPA rifiutata');
     U.views.gruppo = () => {
         const s = U.s;
         const gestite = D.controllate(s);
@@ -82,7 +92,8 @@
                 ['rivali','Concorrenti ('+N(altre.length)+')',()=>card('Intensità competitiva · '+D.competizione(s).nome,'<p>'+E(D.competizione(s).nota)+'</p><small>Le imprese reagiscono alle quote osservate, alla redditività e alla liquidità effettiva. Nessun vantaggio gratuito sui costi di produzione.</small>')+elenco(altre,true)],
                 ['possessi','Partecipazioni',()=>elenco(portafoglio.map(([id])=>s.societa[id]))],
                 ['offerte','Offerte rami ('+N(offerte)+')',()=>offerteRami(s,c)],
-                ['cronaca','Cronaca',()=>cronacaEconomica(s)]
+                ['capitale','OPA e capitale',()=>mercatoCapitale(s)],
+                ['cronaca','Giornale economico',()=>cronacaEconomica(s)]
             ])}`;
     };
 
