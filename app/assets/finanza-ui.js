@@ -20,12 +20,18 @@
         const ia=D.profiloIA(s,c);
         const mercati=c.sedi.filter(x=>x.aperta&&x.tipo==='negozio').map(x=>({x,...D.pressioneMercato(s,c,x)})).sort((a,b)=>b.pressione-a.pressione);
         const fronte=mercati[0];
+        const piano=c.pianoIA,azionista=D.azionistaControllante(s,c.id),figlie=D.controllateIA(s,c.id);
+        const alleanza=c.alleanzaIA;
+        const cda=!gestibile?card('Consiglio di amministrazione',`<div class="row">${pill(piano?'Piano: '+piano.tipo:'Piano da approvare')}${azionista?pill('Controllante: '+(s.societa[azionista]?.nome||azionista),'blue'):''}</div>
+            ${piano?`<small>Fino a ${U.date(piano.fine)} · focus ${E(D.prodotti[piano.p].nome)} · sedi operative obiettivo ${N(piano.obiettivoSedi)} (inizio ${N(piano.baseSedi)})</small>`:''}
+            ${figlie.length?`<small>Controllate: ${figlie.map(id=>E(s.societa[id].nome)).join(', ')}</small>`:''}
+            ${alleanza&&D.alleanzaAttiva(s,c,alleanza.p,alleanza.partner)?`<small>Accordo con ${E(s.societa[alleanza.partner].nome)} · ${E(D.prodotti[alleanza.p].nome)} · ${N(alleanza.quantita)} u. acquistate · ${M(alleanza.valore)}</small>`:''}`):'';
         return `<section class="card">
             <div class="row between"><h3>${E(c.nome)}</h3>${pill(ticker ? ticker.id : gestibile ? 'Gruppo' : 'Privata',ticker ? 'blue' : '')}</div>
             <small>${E(D.settori[c.settore])} · ${E(D.citta[c.hq].nome)} · ${N(c.sedi.length)} sedi</small>
             ${strategia && !gestibile ? `<div class="row">${pill(strategia.nome,'warm')}
                 ${c.ingressoMercato?pill('Sul mercato da '+U.date(c.ingressoMercato.mese),'blue'):''}</div><small>Propensione al rischio ${N(ia.rischio*100)}% · Riserva obiettivo ${M(D.riservaRivale(s,c))}</small>${fronte?`<small>Mercato più conteso: ${E(D.prodotti[fronte.x.p].nome)} · ${E(D.citta[fronte.x.luogo].nome)} · quota vendite locali ${P(fronte.quota)}${fronte.leader?' · rivale principale '+E(s.societa[fronte.leader]?.nome||fronte.leader):''}</small>`:''}` : ''}
-            <p>Patrimonio <b>${M(b.patrimonio)}</b> · ultimo utile ${ult ? U.valore(ult.utile) : '—'}</p>
+            ${cda}<p>Patrimonio <b>${M(b.patrimonio)}</b> · ultimo utile ${ult ? U.valore(ult.utile) : '—'}</p>
             <small>Partecipazione ${P(detenuta,2)}${ticker ? ' · Capitalizzazione '+M(ticker.prezzo*ticker.azioni) : ''}
             ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>
             ${dettagli && ticker ? U.spark(ticker.storia.slice(-12).map(q => q.prezzo),'Prezzo per azione',M) : ''}

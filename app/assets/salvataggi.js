@@ -22,6 +22,18 @@
             !campi(c,['magazzini','movimenti','ricerca','marchio','campagne','progetti','analitica','investimenti'],oggetto) ||
             !Object.entries(c.conti).every(([k,v]) => Object.hasOwn(D.conti,k) && Number.isSafeInteger(v)) ||
             D.sum(Object.values(c.conti)) !== 0 || D.cassa(c) < 0) throw Error('Dati societari non validi.');
+        if(c.pianoIA!==undefined){
+            const v=c.pianoIA;
+            if(!oggetto(v)||!['risanamento','efficienza','innovazione','filiera','holding'].includes(v.tipo)||
+                !intero(v.inizio,1,s.mese)||!intero(v.fine,v.inizio,v.inizio+23)||!intero(v.p,0,D.prodotti.length-1)||
+                !intero(v.baseRicavi,0,1e12)||!intero(v.baseSedi,0,100)||!intero(v.obiettivoSedi,0,100))throw Error('Piano industriale non valido.');
+        }
+        if(c.alleanzaIA!==undefined){
+            const v=c.alleanzaIA;
+            if(!oggetto(v)||typeof v.partner!=='string'||v.partner.length>12||v.partner===id||
+                !intero(v.p,0,D.prodotti.length-1)||!intero(v.inizio,1,s.mese)||v.fine!==v.inizio+11||
+                !intero(v.quantita,0,1e12)||!intero(v.valore,0,1e12))throw Error('Alleanza commerciale non valida.');
+        }
         for (const x of c.sedi) {
             if (!oggetto(x) || ![1,2,3].includes(x.turni) || !intero(x.terreno,0,1e12) ||
                 !Object.hasOwn(D.TIPI,x.tipo) || !D.citta[x.luogo] || !D.prodotti[x.p] ||

@@ -342,3 +342,29 @@ for(const [i,aggressivita] of D.valoriScenario.aggressivita.entries()){
     D.validaSalvataggio(D.copia(v));
 }
 console.log('Cinque livelli di competizione, pressione prezzi, riserva di cassa e compatibilità: OK');
+
+const sCda=D.nuovaPartita({...D.impostazioniIniziali,profilo:'conglomerato',aggressivita:1.85,seme:'CDA-64'});
+const rivCda=Object.values(sCda.societa).filter(c=>!D.controllo(sCda,c.id));
+const acqCda=rivCda[0],tarCda=rivCda[1],titCda=sCda.borsa[tarCda.id];
+const planCda=D.pianoCda(sCda,acqCda);
+assert.equal(planCda.fine-planCda.inizio,23);
+assert.equal(D.pianoCda(sCda,acqCda),planCda);
+planCda.tipo='holding';
+D.registra(acqCda,'Capitale test scalata',[['cassa',3000000],['capitale',-3000000]],'finanziario');
+assert.ok(D.puoScalare(sCda,acqCda,tarCda.id));
+const primaCda=D.cassa(acqCda);
+for(let i=0;i<12&&!D.azionistaControllante(sCda,tarCda.id);i++){titCda.volume=0;assert.ok(D.investiRivale(sCda,acqCda,tarCda.id,true,true)>0);}
+assert.equal(D.azionistaControllante(sCda,tarCda.id),acqCda.id);
+assert.ok(D.controllateIA(sCda,acqCda.id).includes(tarCda.id));
+assert.ok(!D.controllo(sCda,tarCda.id));
+assert.ok(D.cassa(acqCda)<primaCda);
+assert.equal(D.investiRivale(sCda,acqCda,tarCda.id,false),0);
+assert.equal(D.puoScalare(sCda,tarCda,acqCda.id),false);
+assert.equal(D.sum(Object.values(acqCda.conti)),0);
+acqCda.alleanzaIA={p:pane,partner:tarCda.id,inizio:sCda.mese,fine:sCda.mese+11,quantita:0,valore:0};
+assert.ok(D.alleanzaAttiva(sCda,acqCda,pane,tarCda.id));
+D.registraAlleanza(sCda,acqCda,pane,tarCda.id,5,200);
+assert.equal(acqCda.alleanzaIA.quantita,5);
+assert.equal(acqCda.alleanzaIA.valore,200);
+D.validaSalvataggio(D.copia(sCda));
+console.log('CDA pluriennale, scalata con azioni reali, controllo, protezione gruppi e accordi: OK');

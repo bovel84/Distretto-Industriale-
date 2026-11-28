@@ -228,15 +228,98 @@
         DI.notizia(s,acquirente.nome+' rileva uno stabilimento di '+c.nome+' a '+DI.citta[x.luogo].nome+'.',acquirente.id);
         return true;
     }
-    function investiRivale(s,c,id,acquista) {
+    // Il controllo è desunto dai voti realmente acquistati, mai da un flag.
+    function azionistaControllante(s,id){
+        const t=s.borsa[id];if(!t)return '';
+        if(DI.controllo(s,id))return CAPOGRUPPO;
+        return Object.values(s.societa).find(c=>c.id!==id&&(c.investimenti[id]?.q||0)*2>azioniVotanti(t))?.id||'';
+    }
+    const controllateIA=(s,id)=>Object.keys(s.borsa).filter(k=>azionistaControllante(s,k)===id&&id!==CAPOGRUPPO);
+    function pianoCda(s,c){
+        if(DI.controllo(s,c.id))return null;
+        const precedente=c.pianoIA,ultimi=c.storico.slice(-3);
+        const crisi=c.insoluto>0||bilancio(c).scaduti>0||cassa(c)<11500||
+            (ultimi.length===3&&ultimi.every(v=>v.utile<0)&&cassa(c)<DI.riservaRivale(s,c));
+        if(precedente&&s.mese<=precedente.fine&&(!crisi||precedente.tipo==='risanamento'))return precedente;
+        const azionista=azionistaControllante(s,c.id),holding=s.societa[azionista];
+        const strategia=holding&&!DI.controllo(s,holding.id)?DI.profiloIA(s,holding).strategia:DI.profiloIA(s,c).strategia;
+        const tipo=crisi?'risanamento':({costi:'efficienza',premium:'innovazione',verticale:'filiera',opportunita:'holding'})[strategia]||'efficienza';
+        const sedi=c.sedi.filter(x=>x.aperta&&x.tipo!=='deposito');
+        const focus=sedi.slice().sort((a,b)=>(b.ultimo.ricavi||0)-(a.ultimo.ricavi||0))[0]?.p??DI.prodotti.findIndex(b=>b.settoreId===c.settore&&b.consumo);
+        const baseRicavi=sum(ultimi.map(v=>v.ricavi||0));
+        const baseSedi=sedi.length;
+        const obiettivoSedi=tipo==='risanamento'?baseSedi:Math.min(DI.profiloIA(s,c).sedi,baseSedi+(tipo==='filiera'?3:2));
+        c.pianoIA={tipo,inizio:s.mese,fine:s.mese+(tipo==='risanamento'?5:23),p:Math.max(0,focus),baseRicavi,baseSedi,obiettivoSedi};
+        DI.notizia(s,c.nome+' approva un piano di '+tipo+' fino al mese '+c.pianoIA.fine+'.',c.id);
+        return c.pianoIA;
+    }
+    function alleanzaAttiva(s,c,p,id){
+        const a=c.alleanzaIA;
+        return Boolean(a&&a.p===p&&a.partner===id&&s.mese<=a.fine&&s.societa[id]&&!DI.controllo(s,c.id)&&!DI.controllo(s,id));
+    }
+    function valutaAlleanza(s,c){
+        if(DI.controllo(s,c.id))return;
+        if(c.alleanzaIA&&alleanzaAttiva(s,c,c.alleanzaIA.p,c.alleanzaIA.partner))return;
+        delete c.alleanzaIA;
+        if(s.mese<3||cassa(c)<18000||c.pianoIA?.tipo==='risanamento')return;
+        const opzioni=[];
+        for(const x of c.sedi.filter(x=>x.aperta&&x.tipo!=='deposito')){
+            const beni=x.tipo==='impianto'?DI.prodotti[x.p].input.map(([p])=>p):DI.articoliNegozio(x).map(v=>v.p);
+            for(const p of beni){
+                const prezzo=DI.prezzoGrado(DI.quotazione(s,x.luogo,p),x.qualitaAcquisti||'standard');
+                for(const o of DI.offerteDomestiche(s,c,x.luogo,p)){
+                    const fornitore=s.societa[o.id];
+                    if(!fornitore||DI.controllo(s,o.id)||!fornitore.sedi.some(z=>z.aperta&&z.tipo==='impianto'&&z.p===p)||o.giorni>1||o.stima>=prezzo)continue;
+                    const costi=DI.datiLotti(DI.lotto(fornitore,o.da,p));
+                    if(o.prezzo<costi.unitario||o.qualita<(x.qualitaAcquisti==='scelta'?73:0))continue;
+                    opzioni.push({p,partner:o.id,score:(prezzo-o.stima)*o.q});
+                }
+            }
+        }
+        const v=opzioni.sort((a,b)=>b.score-a.score)[0];if(!v)return;
+        c.alleanzaIA={p:v.p,partner:v.partner,inizio:s.mese,fine:s.mese+11,quantita:0,valore:0};
+        DI.notizia(s,c.nome+' stipula un accordo di fornitura con '+s.societa[v.partner].nome+' per '+DI.prodotti[v.p].nome.toLowerCase()+'.',c.id);
+    }
+    function registraAlleanza(s,c,p,id,q,valore){
+        if(alleanzaAttiva(s,c,p,id)){c.alleanzaIA.quantita+=q;c.alleanzaIA.valore+=valore;}
+    }
+    function puoScalare(s,c,id){
+        const t=s.borsa[id],target=s.societa[id];
+        if(!t||!target||c.id===id||DI.controllo(s,c.id)||DI.controllo(s,id)||azionistaControllante(s,c.id)||azionistaControllante(s,id))return false;
+        // Un solo livello di gruppo: evita catene circolari e controllo indiretto ambiguo.
+        if(controllateIA(s,id).length||controllateIA(s,c.id).length>=3)return false;
+        return DI.profiloIA(s,c).pressione>=1.15&&['holding','filiera'].includes(c.pianoIA?.tipo)&&!c.insoluto&&!bilancio(c).scaduti;
+    }
+    function cercaScalata(s,c){
+        if(s.mese<7||cassa(c)<=DI.riservaRivale(s,c))return 0;
+        const candidati=Object.values(s.borsa).filter(t=>puoScalare(s,c,t.id)).map(t=>{
+            const target=s.societa[t.id],voti=azioniVotanti(t),gia=c.investimenti[t.id]?.q||0;
+            const mancanti=Math.floor(voti/2)+1-gia;
+            const prezzo=DI.quotazioneTitolo(s,t.id).lettera;
+            const costo=Math.ceil(mancanti*prezzo*1.003)+6;
+            const sinergia=target.settore===c.settore?1.2:1;
+            const valutazione=DI.valoreTeorico(target)/(t.prezzo*t.azioni);
+            return {id:t.id,score:valutazione*sinergia,costo,mancanti};
+        }).filter(v=>v.mancanti>0&&v.mancanti<=flottante(s,v.id)&&v.costo<=cassa(c)-DI.riservaRivale(s,c)&&v.score>=1.05)
+            .sort((a,b)=>b.score-a.score);
+        const scelta=candidati[0];if(!scelta)return 0;
+        const q=investiRivale(s,c,scelta.id,true,true);
+        if(q){DI.notizia(s,c.nome+(azionistaControllante(s,scelta.id)===c.id?' acquisisce il controllo di ':' prosegue la scalata di ')+s.societa[scelta.id].nome+'.',c.id);}
+        return q;
+    }
+    function investiRivale(s,c,id,acquista,scalata=false) {
         const t = s.borsa[id];
-        if (!t || c.id === id) return 0;
+        if (!t || c.id === id || scalata&&(!acquista||!puoScalare(s,c,id))) return 0;
         const m = c.investimenti[id] || {q:0,costo:0};
         const q = DI.quotazioneTitolo(s,id);
         const unitario = acquista ? q.lettera : q.denaro;
         const limite = t.capacita-t.volume;
-        const quantita = acquista ? Math.min(flottante(s,id),limite,Math.max(0,round(t.azioni*clamp(.16*DI.profiloIA(s,c).pressione,.08,.32))-m.q),
-            Math.floor(Math.max(0,cassa(c)-Math.max(38000,DI.riservaRivale(s,c)))*.17/unitario),600) : Math.min(m.q,limite,650);
+        const riserva=Math.max(scalata?18000:38000,DI.riservaRivale(s,c));
+        const budget=Math.max(0,cassa(c)-riserva);
+        const tetto=scalata?Math.floor(azioniVotanti(t)/2)+1:round(t.azioni*clamp(.16*DI.profiloIA(s,c).pressione,.08,.32));
+        const quantita = acquista ? Math.min(flottante(s,id),limite,Math.max(0,tetto-m.q),
+            Math.max(0,Math.floor((budget*(scalata?1:.17)-6)/(unitario*1.0025))),scalata?1500:600) : Math.min(m.q,limite,650);
+        if(!acquista&&azionistaControllante(s,id)===c.id&&!c.insoluto&&bilancio(c).scaduti===0&&cassa(c)>=11500)return 0;
         if (!quantita) return 0;
         const valore = quantita*unitario;
         const commissione = Math.max(6,round(valore*.0025));
@@ -255,6 +338,6 @@
         return quantita;
     }
 
-    Object.assign(DI,{acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
+    Object.assign(DI,{azionistaControllante,controllateIA,pianoCda,alleanzaAttiva,valutaAlleanza,registraAlleanza,puoScalare,cercaScalata,acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
         preventivoEmissione,emettiAzioni,limiteBuyback,riacquista,portaRamo,incorpora,investiRivale});
 })();

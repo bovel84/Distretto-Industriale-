@@ -339,6 +339,7 @@
         });
         DI.spedizione(s,c,p,offerta.da,luogo,nuovaMerce,costoTrasporto);
         if (infragruppo) DI.traSocieta(s,venditore.id,c.id,prezzo,prezzo-dati.costo);
+        DI.registraAlleanza(s,c,p,id,q,totale);
         return '';
     }
 
@@ -554,7 +555,8 @@
         const prezzo = prezzoGrado(d,grado);
         const soglia = grado === 'scelta' ? 73 : 0;
         const budget = Math.max(0,cassa(c)-Math.min(2000,cassa(c)*.15));
-        const offerte = offerteDomestiche(s,c,luogo,p).filter(o => o.stima < prezzo && o.qualita >= soglia && o.giorni <= 1);
+        const offerte = offerteDomestiche(s,c,luogo,p).filter(o => o.stima < prezzo && o.qualita >= soglia && o.giorni <= 1)
+            .sort((a,b)=>(a.stima*(DI.alleanzaAttiva(s,c,p,a.id)?.98:1))-(b.stima*(DI.alleanzaAttiva(s,c,p,b.id)?.98:1)));
         for (const o of offerte) {
             if (!mancanti) return;
             const n = Math.min(mancanti,o.q,spazio(c,luogo),Math.floor(Math.min(budget,cassa(c))/Math.ceil(o.stima)));
@@ -1053,7 +1055,9 @@
         const preferiti = originario<0 ? [c.ingressoMercato.p,...prodotti.flatMap((p,id)=>
             p.settoreId===c.settore && p.consumo && p.livello<=4 && id!==c.ingressoMercato.p?[id]:[]).slice(0,4)] :
             imprese[originario].priorita.map(id=>indice[id]);
-        const strategia = c.strategia || DI.classi[c.id];
+        const piano=DI.pianoCda(s,c);
+        DI.valutaAlleanza(s,c);
+        const strategia = ({efficienza:'costi',innovazione:'premium',filiera:'verticale',holding:'opportunita'})[piano?.tipo]||c.strategia||DI.classi[c.id];
         const aggressivita = DI.scenario(s)?.aggressivita || 1;
         const ia=DI.profiloIA(s,c);
         const patrimonio = bilancio(c).patrimonio;
@@ -1106,9 +1110,10 @@
             if (!r) notizia(s,c.nome+' avvia R&D su '+prodotti[focus.p].nome.toLowerCase()+'.',c.id);
             if (cassa(c) > 33500 && cassa(c)-725>=riservaRivale(s,c) && (focus.ultimo.vendute || 0) > 20) pubblicita(c,focus.p,725);
         }
-        if (strategia === 'opportunita' && s.mese%4 === i%4) {
+        const inScalata=!debole&&piano?.tipo!=='risanamento'&&s.mese%Math.max(1,Math.round(3/aggressivita))===i%Math.max(1,Math.round(3/aggressivita))&&DI.cercaScalata(s,c)>0;
+        if (!inScalata&&strategia === 'opportunita' && s.mese%4 === i%4) {
             const uscita = Object.entries(c.investimenti).find(([id,v]) => id !== c.id && v.q > 0 &&
-                (debole || (s.borsa[id]?.prezzo || 0)*v.q > v.costo*1.21));
+                (debole || DI.azionistaControllante(s,id)!==c.id && (s.borsa[id]?.prezzo || 0)*v.q > v.costo*1.21));
             if (uscita) DI.investiRivale(s,c,uscita[0],false);
             else if (cassa(c) > 52700) {
                 const candidata = Object.values(s.borsa).filter(t => t.id !== c.id && !DI.controllo(s,t.id)).map(t => ({
@@ -1125,7 +1130,7 @@
             if (importo >= 2900) DI.contraiMutuo(s,c,'valle',importo,24,true);
         }
         const intervallo = Math.max(2,round(politica.mesi/aggressivita));
-        if (s.mese < 4 || debole || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= ia.sedi) return;
+        if (s.mese < 4 || debole || piano?.tipo==='risanamento' || inScalata || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= ia.sedi) return;
         const riserva=riservaRivale(s,c);
         if(cassa(c)<=riserva)return;
         const ampliamento=c.sedi.filter(x=>x.tipo!=='deposito').map(x=>valutaEspansioneRivale(s,c,x)).filter(Boolean).sort((a,b)=>a.rientro-b.rientro)[0];
@@ -1161,7 +1166,7 @@
             const volume = Math.max(q.domanda*.12,q.domanda-vendite);
             const contendibile=Math.max(0,vendite-(q.ultimo.societa?.[c.id]?.q||0)-(q.ultimo.esterno||0))*.12*ia.pressione;
             const locale = DI.profilo(s,luogo);
-            const score = (volume+contendibile)*(margine/q.prezzo)*(strategia === 'premium' ? locale.potere**1.8 : 1)
+            const score = (volume+contendibile)*(margine/q.prezzo)*(p===piano?.p?1.18:1)*(strategia === 'premium' ? locale.potere**1.8 : 1)
                 - DI.distanza(s,c.hq,luogo)*(strategia === 'opportunita' ? .10 : .28);
             candidati.push({p,luogo,q,score});
         }
