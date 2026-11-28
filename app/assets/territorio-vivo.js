@@ -81,7 +81,8 @@
     }
 
     function cercaEntrante(s,rivali) {
-        if (s.mese<3 || s.mese%3 || rivali.length>=Math.min(15,(D.scenario(s)?.rivali||8)+5) ||
+        const k=D.competizione(s),extra=k.ingresso===1?9:k.ingresso===2?7:k.ingresso===3?5:k.ingresso===4?3:2;
+        if (s.mese<3 || s.mese%k.ingresso || rivali.length>=Math.min(19,(D.scenario(s)?.rivali||8)+extra) ||
             Object.keys(s.societa).length>=36) return;
         const apertiPerBene = new Map();
         for (const c of rivali) if (c.ingressoMercato) {
@@ -97,7 +98,7 @@
                 const score = (1-mercato.copertura)*mercato.domanda*(1-q.acquisto/q.prezzo)/
                     (1+locali*.9+(apertiPerBene.get(p)||0)*.85);
                 return {i,p,score};
-            }).filter(v=>v.score>13);
+            }).filter(v=>v.score>13/Math.sqrt(Math.max(.45,D.scenario(s)?.aggressivita||1)));
         }).sort((a,b)=>b.score-a.score);
         for (const {i,p} of candidati.slice(0,16)) {
             const id = 'R'+String(s.sequenza++).padStart(3,'0');

@@ -17,8 +17,28 @@
         scalata:{nome:'Scalata industriale',nota:'Porta due società concorrenti quotate sotto il controllo del gruppo.'}
     };
     const valori = {
-        aggressivita:[.70,1,1.40],volatilita:[.60,1,1.55],inflazione:[0,.02,.05],salari:[.87,1,1.20],tecnologia:[0,1,2]
+        aggressivita:[.45,.70,1,1.40,1.85],volatilita:[.60,1,1.55],inflazione:[0,.02,.05],salari:[.87,1,1.20],tecnologia:[0,1,2]
     };
+    const livelliCompetizione={
+        '.45':{nome:'Rilassata',riserva:5.0,ritorno:30,pressione:.25,marketing:.4,ingresso:6,sedi:8,nota:'Espansione lenta, forte tutela della liquidità e pochi nuovi entranti.'},
+        '.70':{nome:'Prudente',riserva:4.2,ritorno:36,pressione:.55,marketing:.7,ingresso:4,sedi:10,nota:'Investimenti selettivi e reazioni moderate alla concorrenza.'},
+        '1':{nome:'Standard',riserva:3.5,ritorno:42,pressione:1,marketing:1,ingresso:3,sedi:12,nota:'Equilibrio fra crescita, rischio e tutela della liquidità.'},
+        '1.4':{nome:'Aggressiva',riserva:2.7,ritorno:48,pressione:1.5,marketing:1.5,ingresso:2,sedi:17,nota:'Più investimenti, risposta ai concorrenti e ricerca di nuovi mercati.'},
+        '1.85':{nome:'Spietata',riserva:2.1,ritorno:54,pressione:2,marketing:2,ingresso:1,sedi:22,nota:'Rivali molto reattivi, espansione frequente e maggior rischio finanziario.'}
+    };
+    function competizione(s){
+        const v=scenario(s)?.aggressivita||1;
+        return livelliCompetizione[String(v).replace(/^0\./,'.')]||livelliCompetizione['1'];
+    }
+    // Parametri stabili per società, derivati dall'identità: nessun nuovo stato di salvataggio.
+    function profiloIA(s,c){
+        const k=competizione(s),h=hash((scenario(s)?.seme||'storico')+':'+c.id);
+        const rischio=.85+(h%31)/100,reattivita=.85+((h>>>8)%31)/100;
+        const strategia=c.strategia||D.classi[c.id]||'costi';
+        return {...k,strategia,rischio,reattivita,
+            riserva:k.riserva/rischio,ritorno:Math.round(k.ritorno*rischio),
+            pressione:k.pressione*reattivita};
+    }
     const impostazioniIniziali = {profilo:'startup',rivali:5,strategia:'mista',aggressivita:1,volatilita:1,inflazione:.02,salari:1,tecnologia:1,obiettivo:'libera'};
 
     function convalidaScenario(s) {
@@ -231,7 +251,7 @@
         }
     }
 
-    Object.assign(D,{capitali,strategie,obiettiviScenario,valoriScenario:valori,impostazioniIniziali,convalidaScenario,hash,
+    Object.assign(D,{competizione,profiloIA,capitali,strategie,obiettiviScenario,valoriScenario:valori,impostazioniIniziali,convalidaScenario,hash,
         generaMondo,attivaLottiStorici,zoneLotti,comune,distanza,connessi,reteStradale,portuale,terreniOccupati,lottoCompatibile,valoreTerreno,scegliLotto,
         preparaRivali,scenario,aggiornaObiettivoScenario,rivalutaTerreni});
 })();

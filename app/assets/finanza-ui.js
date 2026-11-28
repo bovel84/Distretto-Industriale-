@@ -17,11 +17,14 @@
         const gestibile = D.controllo(s,c.id);
         const ticker = s.borsa[c.id];
         const strategia = D.archetipo(c.id,s);
+        const ia=D.profiloIA(s,c);
+        const mercati=c.sedi.filter(x=>x.aperta&&x.tipo==='negozio').map(x=>({x,...D.pressioneMercato(s,c,x)})).sort((a,b)=>b.pressione-a.pressione);
+        const fronte=mercati[0];
         return `<section class="card">
             <div class="row between"><h3>${E(c.nome)}</h3>${pill(ticker ? ticker.id : gestibile ? 'Gruppo' : 'Privata',ticker ? 'blue' : '')}</div>
             <small>${E(D.settori[c.settore])} · ${E(D.citta[c.hq].nome)} · ${N(c.sedi.length)} sedi</small>
             ${strategia && !gestibile ? `<div class="row">${pill(strategia.nome,'warm')}
-                ${c.ingressoMercato?pill('Sul mercato da '+U.date(c.ingressoMercato.mese),'blue'):''}</div>` : ''}
+                ${c.ingressoMercato?pill('Sul mercato da '+U.date(c.ingressoMercato.mese),'blue'):''}</div><small>Propensione al rischio ${N(ia.rischio*100)}% · Riserva obiettivo ${M(D.riservaRivale(s,c))}</small>${fronte?`<small>Mercato più conteso: ${E(D.prodotti[fronte.x.p].nome)} · ${E(D.citta[fronte.x.luogo].nome)} · quota ${P(fronte.quota)}${fronte.leader?' · rivale principale '+E(s.societa[fronte.leader]?.nome||fronte.leader):''}</small>`:''}` : ''}
             <p>Patrimonio <b>${M(b.patrimonio)}</b> · ultimo utile ${ult ? U.valore(ult.utile) : '—'}</p>
             <small>Partecipazione ${P(detenuta,2)}${ticker ? ' · Capitalizzazione '+M(ticker.prezzo*ticker.azioni) : ''}
             ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>
@@ -70,7 +73,7 @@
                 ${stat('Partecipazioni quotate',N(portafoglio.length))}</div>
             ${U.pannelli('Pannelli delle società',[
                 ['gruppo','Gruppo',()=>elenco(gestite)],
-                ['rivali','Concorrenti ('+N(altre.length)+')',()=>elenco(altre,true)],
+                ['rivali','Concorrenti ('+N(altre.length)+')',()=>card('Intensità competitiva · '+D.competizione(s).nome,'<p>'+E(D.competizione(s).nota)+'</p><small>Le imprese reagiscono alle quote osservate, alla redditività e alla liquidità effettiva. Nessun vantaggio gratuito sui costi di produzione.</small>')+elenco(altre,true)],
                 ['possessi','Partecipazioni',()=>elenco(portafoglio.map(([id])=>s.societa[id]))],
                 ['offerte','Offerte rami ('+N(offerte)+')',()=>offerteRami(s,c)],
                 ['cronaca','Cronaca',()=>cronacaEconomica(s)]

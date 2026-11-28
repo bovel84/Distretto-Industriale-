@@ -440,7 +440,7 @@ globalThis.UI = (() => {
             <details class="full scenario-options"${avanzate ? ' open' : ''}><summary>Impostazioni avanzate</summary><div class="grid-form">
             ${label('Rivali',sc('rivali',Array.from({length:7},(_,i) => [i+2,String(i+2)]),h.rivali,true))}
             ${label('Strategie IA',sc('strategia',Object.entries(D.strategie),h.strategia,true))}
-            ${label('Aggressività rivali',valori('aggressivita',['Prudente','Standard','Alta']))}
+            ${label('Aggressività rivali',valori('aggressivita',['Rilassata','Prudente','Standard','Aggressiva','Spietata']))}
             ${label('Volatilità dei cicli',valori('volatilita',['Bassa','Standard','Alta']))}
             ${label('Inflazione iniziale',valori('inflazione',['0%','2%','5%']))}
             ${label('Costo del lavoro',valori('salari',['Ridotto','Standard','Elevato']))}
@@ -458,8 +458,9 @@ globalThis.UI = (() => {
         const obiettivo = form.elements.obiettivo.value;
         const centro = D.capitali[profilo];
         const inizio = ({startup:'Hai già un negozio e scorte di pane per fare le prime vendite.',agricolo:'Inizi con un campo di grano: scegli come trasformare e vendere il raccolto.',industriale:'Inizi con un panificio e farina: organizza i tuoi sbocchi e fornitori.',conglomerato:'Crea società, investi in partecipazioni e finanzia la crescita.'})[profilo] || 'Cassa iniziale disponibile per i tuoi investimenti.';
+        const competizione=D.competizione({scenario:{config:{aggressivita:Number(form.elements.aggressivita.value)}}});
         const target = obiettivo === 'patrimonio' ? 'Raggiungi '+money(centro.obiettivo)+' entro 15 anni.' : D.obiettiviScenario[obiettivo].nota;
-        form.querySelector('#scenario-anteprima').innerHTML = `<b>${escape(centro.nome)} · ${money(centro.cassa)}</b><p>${escape(inizio)} ${escape(target)}</p>`;
+        form.querySelector('#scenario-anteprima').innerHTML = `<b>${escape(centro.nome)} · ${money(centro.cassa)}</b><p>${escape(inizio)} ${escape(target)}</p><p><b>Mercato: ${escape(competizione.nome)}</b> · ${escape(competizione.nota)}</p>`;
     }
 
     changes['scenario-anteprima'] = (_,el) => previewScenario(el.form);

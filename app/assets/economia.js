@@ -1003,13 +1003,14 @@
     function riservaRivale(s,c){
         const costi=sum(c.sedi.map(x=>{const a=costiMensiliSede(s,x);return a.stipendi+a.fissi+a.tasseLocali;}));
         const rata=sum(c.mutui.map(x=>x.rata||0));
-        return Math.ceil(Math.max(18000,(costi+rata)*3.5+bilancio(c).scaduti)*(DI.fase(s).consumi<0?1.25:1));
+        return Math.ceil(Math.max(18000,(costi+rata)*DI.profiloIA(s,c).riserva+bilancio(c).scaduti)*(DI.fase(s).consumi<0?1.25:1));
     }
     function valutaEspansioneRivale(s,c,x){
         if(!x.aperta||!x.personale||x.livello>=5)return null;
         const cap=x.ultimo.cap||0;
         const unita=x.tipo==='negozio'?risultatiNegozio(x).vendute||0:x.ultimo.prodotte||0;
-        if(!cap||unita/cap<.78)return null;
+        const ia=DI.profiloIA(s,c);
+        if(!cap||unita/cap<clamp(.84-(ia.pressione-0.5)*.08,.68,.86))return null;
         const q=quotazione(s,x.luogo,x.p);
         const preventivo=prezzoUpgrade(x);
         const futuro={...x,livello:x.livello+1,personale:x.personale+1,valore:x.valore+preventivo};
@@ -1017,8 +1018,33 @@
         const stima=x.tipo==='negozio'?DI.stimaNegozio(s,c,x):DI.stimaImpianto(s,c,x);
         const dopo=x.tipo==='negozio'?DI.stimaNegozio(s,c,futuro):DI.stimaImpianto(s,c,futuro);
         const beneficio=dopo.margine-stima.margine;
-        if(beneficio<=0||preventivo/beneficio>42||q.domanda<=unita*1.1)return null;
+        if(beneficio<=0||preventivo/beneficio>ia.ritorno||q.domanda<=unita*1.1)return null;
         return {x,preventivo,beneficio,rientro:preventivo/beneficio};
+    }
+    function pressioneMercato(s,c,x){
+        const q=quotazione(s,x.luogo,x.p),m=q.ultimo;
+        const dati=Object.entries(m.societa||{}),tot=sum(dati.map(([,v])=>v.q||0));
+        const nostra=m.societa?.[c.id]?.q||0;
+        const concorrenti=dati.filter(([id,v])=>id!==c.id&&v.q>0);
+        const leader=concorrenti.sort((a,b)=>b[1].q-a[1].q)[0];
+        const quota=tot?nostra/tot:0,quotaLeader=tot&&leader?leader[1].q/tot:0;
+        const prezzoLeader=leader?leader[1].totale/leader[1].q:0;
+        return {quota,quotaLeader,leader:leader?.[0]||'',prezzoLeader,
+            pressione:tot&&concorrenti.length?clamp((quotaLeader-quota)*1.4+.15,0,1):0};
+    }
+    function prezzoRivale(s,c,x,politica,premio=1,scarto=1){
+        const ia=DI.profiloIA(s,c),d=quotazione(s,x.luogo,x.p),v=pressioneMercato(s,c,x);
+        const vendute=x.ultimo.vendute||0;
+        const costo=vendute&&x.ultimo.costoVenduto>0?x.ultimo.costoVenduto/vendute:prezzoGrado(d,politica.grado);
+        const difesa=ia.strategia==='premium'?.35:ia.strategia==='costi'?1.1:.75;
+        const riduzione=Math.min(.16,v.pressione*ia.pressione*difesa*.07);
+        const riferimento=v.prezzoLeader>0?Math.min(d.prezzo,v.prezzoLeader*1.04):d.prezzo;
+        const target=d.prezzo*scarto*politica.prezzo*premio*(1-riduzione);
+        const competitivo=v.pressione>0?Math.min(target,riferimento*(ia.strategia==='premium'?1.17:1.02)):target;
+        const inerzia=clamp(.66-ia.pressione*.20,.25,.60);
+        const minimo=Math.max(1,Math.ceil(costo*(ia.strategia==='premium'?1.10:1.04)));
+        // Non costringere il rivale a vendere sotto costo quando il mercato crolla.
+        return clamp(round(x.prezzo*inerzia+competitivo*(1-inerzia)),minimo,Math.max(minimo,round(d.prezzo*1.38)));
     }
     function decisioniRivali(s,c) {
         const originario = imprese.findIndex(x => x.id === c.id);
@@ -1029,6 +1055,7 @@
             imprese[originario].priorita.map(id=>indice[id]);
         const strategia = c.strategia || DI.classi[c.id];
         const aggressivita = DI.scenario(s)?.aggressivita || 1;
+        const ia=DI.profiloIA(s,c);
         const patrimonio = bilancio(c).patrimonio;
         const debole = cassa(c) < 11500 || c.insoluto > 0 || bilancio(c).scaduti>0;
         const rivalita = !DI.termina(c);
@@ -1049,20 +1076,31 @@
                 const elasticita = DI.profilo(s,x.luogo).elasticita;
                 const premio = strategia === 'premium' ? clamp(1+(qualità-65)*.004-(elasticita-2.20)*.035,.91,1.17) : 1;
                 const scarto = vendute > d.domanda*.36 ? 1.035 : (s.mese > 1 && vendute < d.domanda*.12 ? .92 : .995);
-                const costoMerce=vendute?(x.ultimo.costoVenduto||0)/vendute:prezzoGrado(d,politica.grado);
-                const obiettivo=round(x.prezzo*.44+d.prezzo*scarto*politica.prezzo*premio*.56);
-                const minimo=Math.min(round(d.prezzo*1.38),Math.max(1,Math.ceil(costoMerce*1.04)));
-                x.prezzo = clamp(obiettivo,minimo,round(d.prezzo*1.38));
+                x.prezzo=prezzoRivale(s,c,x,politica,premio,scarto);
             }
             x.qualitaAcquisti = politica.grado;
             if (strategia === 'verticale' && x.tipo === 'impianto' && bene.input.length &&
                 bene.input.every(([p]) => c.sedi.some(r => r.aperta && r.tipo === 'impianto' && r.p === p))) x.approvv = 'interno';
             if (x.tipo === 'impianto' && debole && !x.ultimo.prodotte && s.mese > 3) x.aperta = false;
-            if (!debole && x.stato < 69 && cassa(c) > 29500) revisione(c,x);
+            if (!debole && x.stato < 69 && cassa(c)-prezzoRevisione(x)>riservaRivale(s,c)) revisione(c,x);
+            // Ristrutturazione solo con perdite persistenti e liquidità sotto pressione.
+            if(x.aperta&&s.mese>6&&debole&&c.storico.slice(-3).length===3&&c.storico.slice(-3).every(r=>r.utile<0)){
+                const r=x.tipo==='negozio'?risultatiNegozio(x):x.ultimo;
+                if(!(r.vendute||r.prodotte)&&x.eta>3){
+                    x.aperta=false;notizia(s,c.nome+' sospende '+prodotti[x.p].nome.toLowerCase()+' per contenere le perdite.',c.id);
+                }
+            }
             if (!rivalita && cassa(c) < 4500 && s.mese%3 === i%3 && x.eta > 7 && !x.aperta) cedi(c,x);
         }
         const punti = c.sedi.filter(x => x.aperta && x.tipo === 'negozio');
         const focus = punti.slice().sort((a,b) => (b.ultimo.ricavi || 0)-(a.ultimo.ricavi || 0))[0];
+        if(!debole&&focus&&s.mese>1&&s.mese%Math.max(1,Math.round(3/aggressivita))===i%Math.max(1,Math.round(3/aggressivita))){
+            const pressione=pressioneMercato(s,c,focus);
+            const budget=Math.floor(Math.min(3500*ia.marketing,Math.max(0,cassa(c)-riservaRivale(s,c))*.07));
+            if(budget>=300&&pressione.pressione>.25&&(strategia==='premium'||aggressivita>=1.4)&&
+                (focus.ultimo.vendute||0)>5&&!pubblicita(c,focus.p,budget))
+                notizia(s,c.nome+' lancia una campagna su '+prodotti[focus.p].nome.toLowerCase()+' per difendere la quota di mercato.',c.id);
+        }
         if (strategia === 'premium' && cassa(c) > 35500 && focus && s.mese%4 === i%4) {
             const r = ricerca(s,c,focus.p);
             if (!r) notizia(s,c.nome+' avvia R&D su '+prodotti[focus.p].nome.toLowerCase()+'.',c.id);
@@ -1087,7 +1125,7 @@
             if (importo >= 2900) DI.contraiMutuo(s,c,'valle',importo,24,true);
         }
         const intervallo = Math.max(2,round(politica.mesi/aggressivita));
-        if (s.mese < 4 || debole || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= round(12*aggressivita)) return;
+        if (s.mese < 4 || debole || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= ia.sedi) return;
         const riserva=riservaRivale(s,c);
         if(cassa(c)<=riserva)return;
         const ampliamento=c.sedi.filter(x=>x.tipo!=='deposito').map(x=>valutaEspansioneRivale(s,c,x)).filter(Boolean).sort((a,b)=>a.rientro-b.rientro)[0];
@@ -1095,8 +1133,8 @@
             cambiaPersonale(s,c,ampliamento.x,ampliamento.x.personale+1,ampliamento.x.salario);
             notizia(s,c.nome+' amplia '+prodotti[ampliamento.x.p].nome.toLowerCase()+' dopo aver valutato il ritorno dell’investimento.',c.id);return;
         }
-        if(strategia==='opportunita' && DI.acquisisciSedeRivale(s,c,riserva))return;
-        if ((strategia === 'verticale' || strategia === 'costi' && !s.scenario) && cassa(c) > 57000 && focus) {
+        if((strategia==='opportunita'||aggressivita>=1.85&&strategia==='verticale') && DI.acquisisciSedeRivale(s,c,riserva))return;
+        if ((strategia === 'verticale' || strategia === 'costi' && (!s.scenario||aggressivita>=1.4)) && cassa(c) > 57000 && focus) {
             const produzioni = c.sedi.filter(x => x.aperta && x.tipo === 'impianto');
             const bersagli = [focus.p,...produzioni.map(x => x.p)];
             const p = bersagli.flatMap(id => prodotti[id].input.map(([ing]) => ing)).find(ing => !produzioni.some(x => x.p === ing));
@@ -1121,8 +1159,9 @@
             const vendite = sum(Object.values(q.ultimo.societa || {}).map(v => v.q))+(q.ultimo.esterno || 0);
             const margine = Math.max(1,q.prezzo-prezzoGrado(q,politica.grado));
             const volume = Math.max(q.domanda*.12,q.domanda-vendite);
+            const contendibile=Math.max(0,vendite-(q.ultimo.societa?.[c.id]?.q||0)-(q.ultimo.esterno||0))*.12*ia.pressione;
             const locale = DI.profilo(s,luogo);
-            const score = volume*(margine/q.prezzo)*(strategia === 'premium' ? locale.potere**1.8 : 1)
+            const score = (volume+contendibile)*(margine/q.prezzo)*(strategia === 'premium' ? locale.potere**1.8 : 1)
                 - DI.distanza(s,c.hq,luogo)*(strategia === 'opportunita' ? .10 : .28);
             candidati.push({p,luogo,q,score});
         }
@@ -1437,7 +1476,7 @@
         return s;
     }
 
-    Object.assign(DI,{economiaScala,costoLavorazione,riservaRivale,valutaEspansioneRivale,decisioniRivali,registraMarchio,licenzePossibili,configuraLicenza,licenzaSede,pagaRoyalty,preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
+    Object.assign(DI,{pressioneMercato,prezzoRivale,economiaScala,costoLavorazione,riservaRivale,valutaEspansioneRivale,decisioniRivali,registraMarchio,licenzePossibili,configuraLicenza,licenzaSede,pagaRoyalty,preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
         spazio,spazioTotale,pesoStoccato,rilevaCosti,postiNegozio,articoliNegozio,vistaReferenza,risultatiNegozio,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});

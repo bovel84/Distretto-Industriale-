@@ -321,3 +321,23 @@ assert.equal(D.sum(Object.values(compratore.conti)),0);
 assert.equal(D.sum(Object.values(venditore.conti)),0);
 D.validaSalvataggio(D.copia(sAcq));
 console.log('Acquisizioni: filtro rendimento, riserva di cassa, trasferimento e quadrature: OK');
+
+const sIA=D.nuovaPartita({...D.impostazioniIniziali,seme:'COMPETIZIONE-63'}),cIA=Object.values(sIA.societa).find(c=>!D.controllo(sIA,c.id));
+const xIA=cIA.sedi.find(x=>x.tipo==='negozio');
+const kIA=xIA.luogo+':'+xIA.p,altIA=Object.values(sIA.societa).find(c=>c!==cIA).id;
+const qIA=D.quotazione(sIA,xIA.luogo,xIA.p);
+sIA.mercati[kIA]={...qIA.ultimo,mese:sIA.mese,domanda:100,esterno:0,societa:{[cIA.id]:{q:10,totale:10*qIA.prezzo},[altIA]:{q:80,totale:80*qIA.prezzo}}};
+const prudenteIA=D.copia(sIA),forteIA=D.copia(sIA);
+prudenteIA.scenario.config.aggressivita=.45;forteIA.scenario.config.aggressivita=1.85;
+const politicaIA={grado:'standard',prezzo:1};
+assert.ok(D.riservaRivale(prudenteIA,cIA)>=D.riservaRivale(forteIA,cIA));
+assert.ok(D.profiloIA(forteIA,cIA).pressione>D.profiloIA(prudenteIA,cIA).pressione);
+assert.ok(D.prezzoRivale(forteIA,cIA,xIA,politicaIA)<=D.prezzoRivale(prudenteIA,cIA,xIA,politicaIA));
+assert.ok(D.pressioneMercato(sIA,cIA,xIA).pressione>0);
+assert.ok(D.prezzoRivale(forteIA,cIA,{...xIA,ultimo:{vendute:1,costoVenduto:1000}},politicaIA)>=1040);
+for(const aggressivita of D.valoriScenario.aggressivita){
+    const v=D.nuovaPartita({...D.impostazioniIniziali,aggressivita,seme:'COMPETIZIONE-63'});
+    assert.ok(D.competizione(v).nome);
+    D.validaSalvataggio(D.copia(v));
+}
+console.log('Cinque livelli di competizione, pressione prezzi, riserva di cassa e compatibilità: OK');

@@ -235,8 +235,8 @@
         const q = DI.quotazioneTitolo(s,id);
         const unitario = acquista ? q.lettera : q.denaro;
         const limite = t.capacita-t.volume;
-        const quantita = acquista ? Math.min(flottante(s,id),limite,Math.max(0,round(t.azioni*.16)-m.q),
-            Math.floor(Math.max(0,cassa(c)-38000)*.17/unitario),600) : Math.min(m.q,limite,650);
+        const quantita = acquista ? Math.min(flottante(s,id),limite,Math.max(0,round(t.azioni*clamp(.16*DI.profiloIA(s,c).pressione,.08,.32))-m.q),
+            Math.floor(Math.max(0,cassa(c)-Math.max(38000,DI.riservaRivale(s,c)))*.17/unitario),600) : Math.min(m.q,limite,650);
         if (!quantita) return 0;
         const valore = quantita*unitario;
         const commissione = Math.max(6,round(valore*.0025));

@@ -82,3 +82,7 @@ Nota compatibilità: la capacità fisica complessiva resta aggregata per comune,
 Il costo di lavorazione riflette livello, turni, utilizzo programmato e pressione energetica di settore. La scala riduce solo la lavorazione, non il costo dei materiali. La congiuntura differenzia domanda e costi per settore. I rivali tutelano una riserva di liquidità, cercano prezzi che coprano la merce, valutano ampliamenti tramite tempo di rientro e possono acquisire singoli impianti inattivi di altri rivali in difficoltà. Non acquisiscono il controllo azionario di altre società. I nuovi fattori sono calcolati da dati già salvati.
 
 La valutazione delle acquisizioni considera anche il risparmio potenziale sugli acquisti esterni quando esiste una filiera a valle nello stesso comune. Le verifiche del trasferimento utilizzano uno scenario sintetico a rendimento positivo.
+
+## 6.3 — Intensità competitiva e società IA
+
+Cinque livelli (Rilassata, Prudente, Standard, Aggressiva, Spietata), con compatibilità dei tre valori precedenti. Cambiano riserve di liquidità, soglie di rendimento, dimensione delle reti, ingresso di nuove imprese, reattività dei prezzi e budget marketing. Profili individuali deterministici per ogni società; le schede concorrenti espongono rischio, riserva e mercato più conteso. L'IA usa regole economiche offline, non un modello linguistico. La pressione competitiva usa le quote dell'ultimo mercato osservato; il prezzo rispetta il costo merce stimato. Gli investimenti azionari dei rivali restano partecipazioni minoritarie.
