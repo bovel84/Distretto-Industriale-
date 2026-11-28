@@ -6,10 +6,10 @@
     const tipi={grano:'Campo di grano',farina:'Mulino',pane:'Forno'};
     const nome=x=>{
         const prodotto=D.prodotti[x.p];
-        const nomeSede=x.tipo==='negozio'?'Negozio · '+prodotto.nome : tipi[prodotto.id] || prodotto.nome+' · Impianto';
+        const nomeSede=x.tipo==='deposito'?'Magazzino':x.tipo==='negozio'?'Negozio · '+prodotto.nome : tipi[prodotto.id] || prodotto.nome+' · Impianto';
         return nomeSede+' · '+D.citta[x.luogo].nome;
     };
-    const attiva=x=>x.aperta && x.personale && x.ritmo;
+    const attiva=x=>x.aperta && x.personale && (x.tipo==='deposito' || x.ritmo);
 
     function aggiornaRotta(form) {
         const c=U.own(),s=U.s;
@@ -51,7 +51,7 @@
         destinazioni.sort((x,y)=>Number(Boolean(attiva(y)))-Number(Boolean(attiva(x))) ||
             D.distanza(s,origine?.luogo ?? c.hq,x.luogo)-D.distanza(s,origine?.luogo ?? c.hq,y.luogo));
         if (!sorgenti.length || !destinazioni.length) {
-            U.apri('Logistica · '+bene.nome,`<p>${!sorgenti.length?'Ti serve una sede che produca questo bene.':'Ti serve un impianto che usi questo bene o un negozio che lo venda.'}</p>
+            U.apri('Logistica · '+bene.nome,`<p>${!sorgenti.length?'Ti serve una sede che produca questo bene.':'Ti serve un magazzino, un impianto che usi il bene o un negozio che lo venda.'}</p>
                 <div class="row">${btn('Apri filiera','filiera',p+':'+(origine?.luogo ?? arrivo?.luogo ?? c.hq),'primary')}
                 ${arrivo?btn('Cerca fornitori','piano-mercato',arrivo.luogo+':'+p):''}</div>`,'cassetto');
             return;
@@ -74,6 +74,15 @@
         aggiornaRotta(U.choices.querySelector('[data-form=rotta-materiale]'));
     }
 
+    U.actions['rotta-deposito']=id=>{
+        const c=U.own();
+        const possibili=[...new Set(c.sedi.filter(x=>x.tipo==='impianto').map(x=>x.p))];
+        if (!possibili.length) return U.apri('Ricevi in magazzino',no('Apri un impianto per inviare la sua produzione.')+btn('Apri filiere','go','filiere'),'cassetto');
+        U.apri('Ricevi in magazzino',`<form data-form="prodotto-deposito" data-id="${E(id)}" class="grid-form">
+            ${label('Prodotto',`<select name="prodotto">${U.prodotti(possibili[0],(_,p)=>possibili.includes(p))}</select>`)}
+            ${U.send('Scegli origine')}</form>`,'cassetto');
+    };
+    U.forms['prodotto-deposito']=(f,el)=>apriRotta(Number(f.get('prodotto')),undefined,el.dataset.id);
     U.actions['rotta-spedisci']=id=>{
         const x=U.own().sedi.find(x=>x.id===id && x.tipo==='impianto');
         if (x) apriRotta(x.p,x.id);

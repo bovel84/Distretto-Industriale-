@@ -131,9 +131,10 @@
         const ramo = s.societa[risultato.id];
         if (DI.rilevaCosti(parent,x)) parent.sediCedute.push({...x});
         x.ultimo = {};
-        const q = x.tipo === 'deposito' ? 0 : DI.scorta(parent,x.luogo,x.p);
-        const lotti = DI.preleva(parent,x.luogo,x.p,q);
-        const scorte = DI.valoreLotti(lotti);
+        if (x.assortimento) x.assortimento=x.assortimento.filter(v=>!v.rimossa).map(v=>({...v,ultimo:{}}));
+        const prodotti=x.tipo==='negozio'?DI.articoliNegozio(x).map(v=>v.p):x.tipo==='impianto'?[x.p]:[];
+        const lotti=prodotti.map(p=>[p,DI.preleva(parent,x.luogo,p,DI.scorta(parent,x.luogo,p))]);
+        const scorte=sum(lotti.map(([,v])=>DI.valoreLotti(v)));
         const valore = x.valore-x.fondo+scorte;
         registra(parent,'Conferimento ramo · '+ramo.nome,
             [['impianti',-x.valore],['fondo',x.fondo],['scorte',-scorte],['partecipazioni',valore]]);
@@ -141,7 +142,7 @@
             [['impianti',x.valore],['fondo',-x.fondo],['scorte',scorte],['capitale',-valore]]);
         parent.sedi = parent.sedi.filter(z => z.id !== x.id);
         ramo.sedi.push(x);
-        if (lotti.length) DI.aggiungi(ramo,x.luogo,x.p,lotti);
+        for (const [p,v] of lotti) if (v.length) DI.aggiungi(ramo,x.luogo,p,v);
         s.private[ramo.id] += valore;
         return {id:ramo.id};
     }

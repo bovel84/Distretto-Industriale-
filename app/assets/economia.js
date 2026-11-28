@@ -58,6 +58,7 @@
     } = DI;
 
     function capacita(c,x) {
+        if (x.capacitaReferenza!==undefined) return x.capacitaReferenza;
         if (!x.aperta || !x.personale || x.tipo === 'deposito') return 0;
         const p = prodotti[x.p];
         const base = x.tipo === 'negozio' ? clamp(208-p.prezzo*.060,31,206) : p.cap;
@@ -65,6 +66,30 @@
         const turni = (x.turni || 1)-1;
         const qualità = .62 + x.morale*.0048 + x.formazione*.055;
         return round(base*(1+.58*(x.livello-1))*squadra(x)*qualità*(1+livelloRicerca(c,x.p)*.062)*x.ritmo/100*(.55+.45*stato)*(1+turni*.72)*(x.fattoreLotto || 1));
+    }
+
+    const postiNegozio = livello => [1,3,5,8,12][livello-1] || 1;
+    function articoliNegozio(x,storico=false) {
+        if (x.tipo!=='negozio') return [];
+        return [{p:x.p,prezzo:x.prezzo,ultimo:x.ultimo},...(x.assortimento || []).filter(v=>storico || !v.rimossa)];
+    }
+
+    function vistaReferenza(c,x,p) {
+        const articoli=articoliNegozio(x),indice=articoli.findIndex(v=>v.p===p);
+        if (indice<0) return null;
+        const totale=capacita(c,x),quota=Math.floor(totale/articoli.length)+(indice<totale%articoli.length?1:0);
+        return {...x,...articoli[indice],capacitaReferenza:quota};
+    }
+
+    function risultatiNegozio(x) {
+        if (!x.assortimento?.length) return x.ultimo;
+        const voci=articoliNegozio(x,true);
+        const risultato={...x.ultimo};
+        for (const k of ['cap','vendute','ricavi','costoVenduto','logistica','qualitaPonderata','quantitaQualita','riferimento','domanda']) {
+            risultato[k]=sum(voci.map(v=>v.ultimo[k] || 0));
+        }
+        risultato.margine=risultato.ricavi-risultato.costoVenduto;
+        return risultato;
     }
 
     function posti(s,luogo) {
@@ -498,12 +523,14 @@
 
     function dettagliVolumi(c) {
         const produzione = {};
-        for (const x of c.sedi) {
-            if (x.tipo === 'deposito') continue;
-            const r = produzione[x.p] ||= {prodotte:0,vendute:0,ricavi:0};
-            r.prodotte += x.ultimo.prodotte || 0;
-            r.vendute += x.ultimo.vendute || 0;
-            r.ricavi += x.ultimo.ricavi || 0;
+        for (const x of [...c.sedi,...c.sediCedute]) {
+            if (x.tipo==='deposito') continue;
+            for (const v of x.tipo==='negozio' ? articoliNegozio(x,true) : [x]) {
+                const r=produzione[v.p] ||= {prodotte:0,vendute:0,ricavi:0};
+                r.prodotte+=v.ultimo.prodotte || 0;
+                r.vendute+=v.ultimo.vendute || 0;
+                r.ricavi+=v.ultimo.ricavi || 0;
+            }
         }
         return produzione;
     }
@@ -513,7 +540,13 @@
         const gruppi = {};
         for (const c of aziende) for (const x of c.sedi) {
             if (x.tipo !== 'negozio' || !x.aperta || !x.personale) continue;
-            (gruppi[key(x.luogo,x.p)] ||= []).push({c,x});
+            const articoli=articoliNegozio(x),totale=capacita(c,x),giornaliero=quotaGiorno(totale,s.giorno);
+            for (const [i,articolo] of articoli.entries()) {
+                const priorità=(i-s.giorno%articoli.length+articoli.length)%articoli.length;
+                const cap=Math.floor(giornaliero/articoli.length)+Number(priorità<giornaliero%articoli.length);
+                const vista={...x,...articolo,capacitaReferenza:Math.ceil(totale/articoli.length)};
+                (gruppi[key(x.luogo,articolo.p)] ||= []).push({c,x:vista,cap});
+            }
         }
         // Anche un mercato abbandonato continua a misurare la domanda temporaneamente inevasa.
         for (const [k,m] of Object.entries(s.mercati)) {
@@ -530,9 +563,8 @@
             corrente.domanda += domanda;
             corrente.riferimento += d.prezzo;
             corrente.giorni++;
-            const candidati = gruppo.map(({c,x}) => {
+            const candidati = gruppo.map(({c,x,cap}) => {
                 const mensile = capacita(c,x);
-                const cap = quotaGiorno(mensile,s.giorno);
                 const xDom = Math.min(mensile,round(d.domanda*.64));
                 const prezzo = prezzoGrado(d,x.qualitaAcquisti);
                 if (x.prezzo >= prezzo*1.03 || x.approvv === 'interno') rifornisci(s,c,x,p,Math.ceil(xDom/30*5));
@@ -908,7 +940,10 @@
             DI.maturazioni(s,c);
             DI.progressoRicerca(s,c);
             if (!DI.controllo(s,c.id)) decisioniRivali(s,c);
-            for (const x of c.sedi) x.ultimo = {};
+            for (const x of c.sedi) {
+                x.ultimo={};
+                if (x.assortimento) x.assortimento=x.assortimento.filter(v=>!v.rimossa).map(v=>({...v,ultimo:{}}));
+            }
         }
         s.aperto = true;
     }
@@ -923,9 +958,10 @@
             if (DI.servizioFido) DI.servizioFido(s,c);
             const stoccaggio = sum(Object.values(c.magazzini).map(DI.quantitaLotti));
             addebitoObbligatorio(c,'gestione',round(stoccaggio*.17),'Oneri di magazzino');
-            const consumi = new Set(c.sedi.filter(x => x.tipo === 'negozio').map(x => x.p));
+            const referenze=[...c.sedi,...c.sediCedute].flatMap(x=>articoliNegozio(x,true));
+            const consumi=new Set(referenze.map(x=>x.p));
             for (const p of consumi) {
-                const punti = c.sedi.filter(x => x.tipo === 'negozio' && x.p === p).map(x => x.ultimo);
+                const punti=referenze.filter(x=>x.p===p).map(x=>x.ultimo);
                 const indicatori = {
                     q:sum(punti.map(x => x.vendute || 0)),qualità:sum(punti.map(x => x.qualitaPonderata || 0)),
                     ricavi:sum(punti.map(x => x.ricavi || 0)),riferimento:sum(punti.map(x => x.riferimento || 0))
@@ -941,8 +977,9 @@
         if (!(s.mese%12)) DI.rivalutaTerreni(s);
         for (const c of aziende) {
             const controllo = DI.controllo(s,c.id);
+            const volumi=dettagliVolumi(c);
             const centri = DI.chiudiAnalitica(s,c);
-            const report = chiusuraContabile(c,s.mese,dettagliVolumi(c),controllo,controllo ? centri : undefined);
+            const report = chiusuraContabile(c,s.mese,volumi,controllo,controllo ? centri : undefined);
             c.chiusureInDifficolta = report.scaduti || c.insoluto ? c.chiusureInDifficolta+1 : 0;
         }
         for (const x of obiettivi(s)) {
@@ -1143,6 +1180,6 @@
 
     Object.assign(DI,{VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
-        spazio,spazioTotale,pesoStoccato,rilevaCosti,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
+        spazio,spazioTotale,pesoStoccato,rilevaCosti,postiNegozio,articoliNegozio,vistaReferenza,risultatiNegozio,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});
 })();

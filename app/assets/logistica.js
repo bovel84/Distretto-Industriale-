@@ -144,8 +144,8 @@
         return '';
     }
 
-    const riceveProdotto = (sede,p) => sede.tipo==='negozio' ? sede.p===p :
-        sede.tipo==='impianto' && prodotti[sede.p].input.some(([i])=>i===p);
+    const riceveProdotto = (sede,p) => sede.tipo==='deposito' || (sede.tipo==='negozio' ? DI.articoliNegozio(sede).some(v=>v.p===p) :
+        sede.tipo==='impianto' && prodotti[sede.p].input.some(([i])=>i===p));
     const sorgentiRotta = (c,p) => c.sedi.filter(x=>x.tipo==='impianto' && x.p===p);
     const destinazioniRotta = (c,p) => c.sedi.filter(x=>riceveProdotto(x,p));
 
@@ -182,7 +182,7 @@
             const sedi=sediRotta(c,r.da,r.a);
             if (!sedi) return false;
             const {origine,destinazione,p}=sedi;
-            if (!destinazione.aperta || !destinazione.personale || !destinazione.ritmo) return true;
+            if (!destinazione.aperta || !destinazione.personale || destinazione.tipo!=='deposito' && !destinazione.ritmo) return true;
             const a=origine.luogo,b=destinazione.luogo;
             const mancanti=r.q-scorta(c,b,p)-inArrivo(c,b,p);
             const q=Math.min(mancanti,limiteTrasferimento(s,c,p,a,b));

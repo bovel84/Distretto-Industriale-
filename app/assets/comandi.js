@@ -23,7 +23,28 @@
         return '';
     }
 
+    function aggiornaReferenza(x,d) {
+        if (x.tipo!=='negozio' || !okIntero(d.p,0,D.prodotti.length-1)) return 'Scegli un prodotto del catalogo.';
+        const extra=x.assortimento || [];
+        const ref=extra.find(v=>v.p===d.p);
+        if (d.prezzo===0) {
+            if (!ref || ref.rimossa) return 'Puoi togliere soltanto una referenza aggiuntiva.';
+            ref.rimossa=true;
+            return '';
+        }
+        const attuale=d.p===x.p ? x.prezzo : ref?.prezzo || 0;
+        if (!okIntero(d.prezzo,1,Math.max(attuale,D.prodotti[d.p].prezzo*4))) return 'Prezzo fuori intervallo.';
+        if (d.p===x.p) x.prezzo=d.prezzo;
+        else {
+            if ((!ref || ref.rimossa) && D.articoliNegozio(x).length>=D.postiNegozio(x.livello)) return 'Amplia il negozio per aggiungere referenze.';
+            if (ref) Object.assign(ref,{prezzo:d.prezzo,rimossa:false});
+            else x.assortimento=[...extra,{p:d.p,prezzo:d.prezzo,ultimo:{}}];
+        }
+        return '';
+    }
+
     const sedi = {
+        referenza:(s,c,x,d) => aggiornaReferenza(x,d),
         pianoLinea:(s,c,x,d) => {
             if (x.tipo !== 'impianto' || !okIntero(d.priorita,1,3) || !okIntero(d.giorniScorta,1,15) ||
                 !okIntero(d.obiettivo,0,20000) || !okIntero(d.ritmo,0,100) || ![1,2,3].includes(d.turni) ||

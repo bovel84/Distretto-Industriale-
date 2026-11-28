@@ -1,4 +1,4 @@
-# Distretto Industriale 5.6
+# Distretto Industriale 5.7
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
@@ -11,6 +11,10 @@ Apri **Operazioni → Filiere** oppure **Costruisci la filiera** nella scheda di
 ## Spedisci fra le tue sedi
 
 Da una fabbrica o da una fase di filiera scegli **Spedisci a una sede**. Nell’impianto che usa un materiale o nel negozio puoi anche partire da **Ricevi da una sede**. Scegli origine, destinazione e quantità. **Spedisci ora** invia una consegna, mentre **Rifornisci in automatico** mantiene la scorta obiettivo nel comune di arrivo, tenendo conto dei lotti già in viaggio. In **Operazioni → Logistica** puoi modificare o rimuovere collegamenti e controllare le spedizioni. Le sedi nello stesso comune usano le stesse scorte.
+
+## Destinazione finale e negozi
+
+In **Filiere** scegli **Destina al negozio** oppure **Destina al magazzino**. Un magazzino può ricevere prodotti diversi. In **Assortimento** di un negozio puoi aggiungere referenze e impostare i prezzi. Il livello del negozio consente rispettivamente 1, 3, 5, 8 o 12 prodotti. Le referenze condividono addetti e capacità giornaliera. I consuntivi mostrano le vendite per prodotto e ripartiscono i costi della sede.
 
 ## Inizia una partita
 

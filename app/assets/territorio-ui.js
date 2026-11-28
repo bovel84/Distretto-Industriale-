@@ -454,21 +454,37 @@
         </article>`;
     }
 
-    function sboccoFiliera(s,c,p,luogo) {
-        const punti=c.sedi.filter(x=>x.tipo==='negozio' && x.p===p && x.luogo===luogo);
+    function sboccoFiliera(s,c,p,luogo,magazzino) {
+        if (magazzino) {
+            const depositi=c.sedi.filter(x=>x.tipo==='deposito' && x.luogo===luogo);
+            const deposito=depositi.find(x=>x.aperta && x.personale) || depositi[0];
+            return card('Arrivo in magazzino',`<div class="row between"><div><b>${E(D.citta[luogo].nome)}</b><br>
+                <small>${deposito? 'Magazzino della società':'Nessun magazzino tuo qui'}</small></div>
+                ${pill('Scorte del prodotto '+N(D.scorta(c,luogo,p))+' u.')}
+                ${pill('In viaggio '+N(D.inArrivo(c,luogo,p))+' u.','blue')}</div>
+                <div class="row">${deposito ? btn('Ricevi da una sede','rotta-ricevi',deposito.id+':'+p,'primary')+
+                    btn('Gestisci magazzino','sede',deposito.id) :
+                    btn('Apri magazzino','build-filiera','deposito:'+luogo+':'+p,'primary')}${btn('Logistica','go','logistica')}</div>`,'filiera-sbocco');
+        }
+        const negozi=c.sedi.filter(x=>x.tipo==='negozio' && x.luogo===luogo);
+        const punti=negozi.filter(x=>D.articoliNegozio(x).some(v=>v.p===p));
         const negozio=punti.find(x=>x.aperta && x.personale && x.ritmo) || punti[0];
+        const daAmpliare=negozi.find(x=>D.articoliNegozio(x).length<D.postiNegozio(x.livello)) || negozi[0];
         const q=D.quotazione(s,luogo,p);
         return card('Vendita al dettaglio',`<div class="row between"><div><b>${E(D.citta[luogo].nome)}</b><br>
-            <small>${negozio ? (negozio.aperta && negozio.personale && negozio.ritmo ? 'Punto vendita già operativo' : 'Punto vendita da attivare') : 'Nessun punto vendita tuo qui'}</small></div>
+            <small>${negozio ? (negozio.aperta && negozio.personale && negozio.ritmo ? 'Punto vendita già operativo' : 'Punto vendita da attivare') : 'Il prodotto non è in vendita in un tuo negozio qui'}</small></div>
             ${pill('Domanda '+N(q.domanda)+' u./mese','blue')}${pill('Prezzo '+M(q.prezzo)+'/u.')}</div>
-            <div class="row">${negozio?btn('Gestisci il negozio','sede',negozio.id,'primary'):
+            <div class="row">${negozio?btn('Assortimento','sede-assortimento',negozio.id,'primary'):
                 btn('Apri punto vendita','build-filiera','negozio:'+luogo+':'+p,'primary')}
-                ${negozio?btn('Ricevi da una sede','rotta-ricevi',negozio.id+':'+p):''}${btn('Confronta i comuni','filiera-sbocchi',p)}${btn('Commesse','go','commesse','text-button')}</div>`,'filiera-sbocco');
+                ${negozio?btn('Ricevi da una sede','rotta-ricevi',negozio.id+':'+p):daAmpliare?btn('Usa un negozio esistente','sede-assortimento',daAmpliare.id+':'+p):''}
+                ${btn('Confronta i comuni','filiera-sbocchi',p)}${btn('Commesse','go','commesse','text-button')}</div>`,'filiera-sbocco');
     }
 
     U.views.filiere = () => {
         const s=U.s,c=U.own(),{prodotto:p,luogo,quantita}=F,x=D.prodotti[p];
         const produzione=F.modalitaFiliera==='produci';
+        const magazzino=F.arrivoFiliera==='magazzino';
+        const arrivo=magazzino?'Magazzino':'Negozio';
         const piano=D.pianoFiliera(s,c,p,luogo,quantita,produzione);
         const fasi=new Map();
         for (const n of piano) {
@@ -477,20 +493,22 @@
             fasi.get(livello).push(n);
         }
         const progetto=c.progetti[p];
-        const catena=piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → Negozio' :
-            N(piano.length)+' beni · '+N(fasi.size)+' stadi · Vendita';
+        const catena=piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → '+arrivo :
+            N(piano.length)+' beni · '+N(fasi.size)+' stadi · '+arrivo;
         return heading('Operazioni','Costruisci la filiera','')+
             card('',`<div class="row controls filiera-controlli">
                 ${label('Prodotto',`<select data-change="prodotto-filiera">${U.prodotti(p)}</select>`)}
                 ${label('Comune di arrivo',`<select data-change="luogo-filiera">${U.luoghi(luogo)}</select>`)}
                 ${label('Quantità',`<select data-change="quantita-filiera">${[1,10,25,50,100].map(n=>option(n,n+' u.',quantita)).join('')}</select>`)}
             </div><p class="filiera-percorso">${catena}</p>
-            <div class="segment">${btn('Rifornisci il negozio','filiera-modo','vendi',produzione?'':'active')}
+            <div class="segment" aria-label="Destinazione finale">${btn('Destina al negozio','filiera-arrivo','negozio',magazzino?'':'active')}
+                ${btn('Destina al magazzino','filiera-arrivo','magazzino',magazzino?'active':'')}</div>
+            <div class="segment">${btn(magazzino?'Rifornisci il magazzino':'Rifornisci il negozio','filiera-modo','vendi',produzione?'':'active')}
                 ${btn('Produci in proprio','filiera-modo','produci',produzione?'active':'')}</div>
             <small>${produzione?(x.input.length ? 'Per produrre '+E(x.nome.toLocaleLowerCase('it-IT'))+' ti serve '+x.input.map(([i])=>E(D.prodotti[i].nome.toLocaleLowerCase('it-IT'))).join(' e ')+'. Puoi acquistare i materiali o produrli negli impianti a monte.' :
-                'Apri un sito produttivo dove è presente la risorsa e organizza la consegna al negozio.'):
-                'Per vendere subito, usa le scorte o compra il prodotto finito. Per aprire impianti e calcolare gli ingredienti, scegli Produci in proprio.'}</small>`)+
-            sboccoFiliera(s,c,p,luogo)+
+                'Apri un sito produttivo dove è presente la risorsa e organizza la consegna.'):
+                'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)+
+            sboccoFiliera(s,c,p,luogo,magazzino)+
             `<section class="card"><h3>Materie prime, componenti e prodotto</h3>
                 <details class="filiera-aiuto"><summary>Come leggere le quantità</summary><p>Le scorte locali e quelle in viaggio riducono il fabbisogno. Se hai già un semilavorato, le sue materie prime servono solo per la parte ancora mancante. Se scegli un impianto altrove, i trasferimenti sono a parte.</p></details>
                 ${[...fasi].map(([livello,nodi])=>`<details class="filiera-stadio"${piano.length<=8 || livello===x.livello?' open':''}>
@@ -508,6 +526,7 @@
     };
 
     Object.assign(U.actions,{
+        'filiera-arrivo':id=>{F.arrivoFiliera=id;U.render();},
         'filiera-modo':id=>{F.modalitaFiliera=id;U.render();},
         'filiera-compra':id=>{
             const [luogo,p,q]=id.split(':').map(Number);
@@ -529,7 +548,7 @@
             const comuni=D.citta.map((l,i)=>({l,i,q:D.quotazione(s,i,p)})).sort((a,b)=>b.q.domanda-a.q.domanda).slice(0,8);
             U.apri('Dove vendere '+D.prodotti[p].nome.toLocaleLowerCase('it-IT'),table(['Comune','Domanda stimata','Prezzo','Punto vendita'],
                 comuni.map(({l,i,q})=>[E(l.nome),N(q.domanda)+' u./mese',M(q.prezzo)+'/u.',
-                    btn(c.sedi.some(x=>x.tipo==='negozio' && x.p===p && x.luogo===i)?'Usa il tuo comune':'Pianifica qui','filiera',p+':'+i)])),'cassetto');
+                    btn(c.sedi.some(x=>x.luogo===i && D.articoliNegozio(x).some(v=>v.p===p))?'Usa il tuo comune':'Pianifica qui','filiera',p+':'+i)])),'cassetto');
         }
     });
 

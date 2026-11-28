@@ -12,14 +12,14 @@
         const operatori = Object.entries(dati?.societa || {}).filter(([id,v]) => s.societa[id] && v.q > 0).map(([id,v]) =>
             ({id,q:v.q,prezzo:v.totale/v.q,qualita:v.qualita === undefined ? null : v.qualita/v.q,marchio:s.societa[id].marchio[p] || .03}));
         const volume = sum(operatori.map(x => x.q))+(dati?.esterno || 0);
-        const capacita = sum(Object.values(s.societa).flatMap(c => c.sedi.filter(x => x.aperta && x.tipo==='negozio' && x.luogo===i && x.p===p).map(x => D.capacita(c,x))));
+        const capacita = sum(Object.values(s.societa).flatMap(c => c.sedi.filter(x=>x.aperta && x.luogo===i).map(x=>D.vistaReferenza(c,x,p)?.capacitaReferenza || 0)));
         return {voce,dati,operatori,volume,offertaNominale:capacita+voce.esterno,osservata:dati?.domanda || 0};
     }
 
     function confrontoMercato(s,c,i,p) {
         const mercato = fornita(s,i,p);
         const pos = mercato.operatori.find(o => o.id === c.id);
-        const sito = c.sedi.find(x => x.aperta && x.luogo === i && x.p === p && x.tipo==='negozio');
+        const sito=c.sedi.filter(x=>x.aperta && x.luogo===i).map(x=>D.vistaReferenza(c,x,p)).find(Boolean);
         const noi = pos || (sito ? {id:c.id,q:0,prezzo:sito.prezzo,qualita:D.qualitàLocale(c,i,p) || null,marchio:c.marchio[p] || .03} : null);
         const rivale = mercato.operatori.filter(o => o.id!==c.id).sort((a,b) => b.q-a.q)[0];
         const mediana = {prezzo:null,qualita:null,marchio:null};
@@ -40,8 +40,7 @@
         const qualita = lotti.q ? lotti.qualita : D.qualitàImportata(s,i,p,grado);
         const marchio = clamp((c.marchio[p] || .03)+Math.min(.30,((c.campagne[p] || 0)+budget)/18000),0,1.1);
         const attrattiva = D.attrattiva(s,{...x,prezzo},listino.prezzo,qualita,marchio);
-        const attivi = Object.values(s.societa).filter(k=>k.id!==c.id).flatMap(k => k.sedi.filter(r =>
-            r.tipo === 'negozio' && r.luogo === i && r.p === p && D.capacita(k,r) > 0).map(r =>
+        const attivi = Object.values(s.societa).filter(k=>k.id!==c.id).flatMap(k => k.sedi.filter(r=>r.luogo===i).map(r=>D.vistaReferenza(k,r,p)).filter(r=>r?.capacitaReferenza>0).map(r =>
             D.attrattiva(s,r,listino.prezzo,D.qualitàLocale(k,i,p) || 60,k.marchio[p] || .03)));
         const forza = attrattiva+sum(attivi);
         const concorrenti = attivi.length;
@@ -117,11 +116,13 @@
                 voci.push({id:x.id,livello:'critico',titolo:'Sede ferma · '+titolo,nota:'Organico assente.',sede:x.id});
                 continue;
             }
-            if (x.tipo === 'negozio' && !D.scorta(c,x.luogo,x.p) && !D.inArrivo(c,x.luogo,x.p) && !ospitanti.has(immesso(x))) {
-                const q = D.quotazione(s,x.luogo,x.p);
+            for (const v of D.articoliNegozio(x)) {
+                if (D.scorta(c,x.luogo,v.p) || D.inArrivo(c,x.luogo,v.p) || ospitanti.has(immesso({...x,p:v.p}))) continue;
+                const q=D.quotazione(s,x.luogo,v.p);
                 if (x.approvv!=='misto' || !q.disponibili || D.cassa(c)<D.prezzoGrado(q,x.qualitaAcquisti)) {
-                    voci.push({id:x.id,livello:'critico',titolo:'Rottura di stock · '+titolo,nota:'Disponibilità locale e consegne in arrivo esaurite.',sede:x.id});
-                    continue;
+                    const nome=D.prodotti[v.p].nome+' · '+D.citta[x.luogo].nome;
+                    voci.push({id:x.id+':'+v.p,livello:'critico',titolo:'Rottura di stock · '+nome,
+                        nota:'Disponibilità locale e consegne in arrivo esaurite.',sede:x.id});
                 }
             }
             if (x.tipo === 'impianto') {
@@ -158,7 +159,7 @@
     }
 
     function indicatoriSede(s,c,x,r) {
-        const v=x.ultimo;
+        const v=x.tipo==='negozio' ? D.risultatiNegozio(x) : x.ultimo;
         const utilizzo=x.tipo==='deposito' ? D.pesoStoccato(c,x.luogo)/D.spazioTotale(c,x.luogo) :
             v.cap ? (v.prodotte || v.vendute || 0)/v.cap : r?.utilizzo || 0;
         const fermo=!x.personale || x.tipo!=='deposito' && (!x.ritmo || Boolean(v.causa) && !(v.prodotte || v.vendute));

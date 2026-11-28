@@ -96,7 +96,7 @@
         const s = U.s,c = U.own(), f = form?.elements;
         const sede = f ? {...x,ritmo:Number(f.ritmo.value),approvv:f.approvv.value,consegna:f.consegna.value,qualitaAcquisti:f.grado.value} : x;
         if (x.tipo === 'negozio') {
-            const stima = D.stimaNegozio(s,c,sede,Math.max(1,Number(f?.prezzo.value || x.prezzo)));
+            const stima = D.stimaNegozio(s,c,D.vistaReferenza(c,sede,sede.p),Math.max(1,Number(f?.prezzo.value || x.prezzo)));
             return `<b>Proiezione mensile del negozio</b><p>Domanda ${N(stima.domanda)} u. · vendite da scorte e forniture ${N(stima.vendite)} u.
                 · risultato ${U.valore(stima.margine)} · ${M(Math.max(1,Number(f?.prezzo.value || x.prezzo))-stima.costoUnitario)}/u.</p>`;
         }
@@ -109,7 +109,7 @@
     function proiezionePromo(form,i = Number(form?.dataset.luogo ?? F.luogo),p = Number(form?.dataset.prodotto ?? F.prodotto)) {
         const s = U.s,c = U.own();
         const budget = Math.max(0,Number(form?.elements.importo.value ?? 1500));
-        const negozio = c.sedi.find(x => x.aperta && x.tipo==='negozio' && x.p===p && x.luogo===i);
+        const negozio=c.sedi.filter(x=>x.aperta && x.luogo===i).map(x=>D.vistaReferenza(c,x,p)).find(Boolean);
         const precedente = Math.min(.30,(c.campagne[p] || 0)/18000);
         const nuovo = Math.min(.30,((c.campagne[p] || 0)+budget)/18000);
         const nota = 'Spinta promozionale stimata '+P(nuovo-precedente)+' sul parametro di attrattività del marchio.';
@@ -124,6 +124,26 @@
         form.querySelector('.projection').innerHTML = viste;
     }
 
+    function assortimento(s,c,x) {
+        const articoli=D.articoliNegozio(x);
+        const posti=D.postiNegozio(x.livello);
+        return `<div class="row between"><b>${N(articoli.length)} / ${N(posti)} referenze</b>
+            ${x.livello<5 ? btn('Amplia · '+M(D.prezzoUpgrade(x)),'amplia',x.id,'',D.cassa(c)<D.prezzoUpgrade(x)) : ''}</div>
+            <small>Ogni prodotto ha il suo prezzo. I prodotti condividono addetti e capacità di vendita.
+                ${x.livello<5?'Dopo l’ampliamento: '+D.postiNegozio(x.livello+1)+' referenze.':''}</small>
+            <div class="filiera-elenco">${articoli.map(v=>`<article class="filiera-fase">
+                <b>${E(D.prodotti[v.p].nome)}</b>
+                <small>${N(D.scorta(c,x.luogo,v.p))} u. in scorta · ${N(D.inArrivo(c,x.luogo,v.p))} in arrivo · ${N(v.ultimo.vendute || 0)} vendute</small>
+                <form class="row controls" data-form="referenza" data-id="${E(x.id)}" data-prodotto="${v.p}">
+                    ${label('Prezzo (€)',inputNum('prezzo',v.prezzo,1,Math.max(v.prezzo,D.prodotti[v.p].prezzo*4)))}
+                    ${send('Applica prezzo')}${v.p!==x.p?btn('Togli','referenza-togli',x.id+':'+v.p,'text-button'):''}</form>
+                <div class="row">${btn('Ricevi','rotta-ricevi',x.id+':'+v.p)}${btn('Filiera','filiera',v.p+':'+x.luogo)}</div>
+            </article>`).join('')}</div>
+            ${articoli.length<posti? `<form class="row controls" data-form="aggiungi-referenza" data-id="${E(x.id)}">
+                ${label('Nuovo prodotto',`<select name="prodotto">${U.prodotti(F.referenzaSuggerita ?? -1,(_,p)=>!articoli.some(v=>v.p===p))}</select>`)}
+                ${send('Aggiungi prodotto')}</form>` : ''}`;
+    }
+
     function dettaglioSede(x) {
         if (!x) return;
         const c = U.own();
@@ -134,11 +154,11 @@
         const imp = x.tipo === 'impianto';
         const negozio = x.tipo === 'negozio';
         const mag = x.tipo === 'deposito';
-        const r = x.ultimo;
+        const r = negozio ? D.risultatiNegozio(x) : x.ultimo;
         const organico = D.organico(x);
         const ultimoCentro = U.last(c)?.centri?.sedi.find(v => v.id === x.id);
         const pannello = F.pannelloSede || 'filiera';
-        const tabs = [['filiera','Filiera'],['prezzi','Prezzi e mercato'],['costi','Costi'],['stato','Stato']];
+        const tabs = [['filiera','Filiera'],...(negozio?[['assortimento','Assortimento']]:[]),['prezzi','Prezzi e mercato'],['costi','Costi'],['stato','Stato']];
         const metriche = D.indicatoriSede(s,c,x,ultimoCentro);
         const mercato = negozio ? barreMercato(s,c,x.luogo,x.p) : '';
         const costi = U.ripartoSede(ultimoCentro || D.centroStimato(s,x));
@@ -153,8 +173,9 @@
                 ${imp ? flussoImpianto(s,c,x) : `<div class="stats">${stat('Scorte',N(mag ? D.pesoStoccato(c,x.luogo) : D.scorta(c,x.luogo,x.p)))}
                     ${stat('In arrivo',N(D.inArrivo(c,x.luogo,mag ? undefined : x.p)))}
                     ${stat(mag ? 'Spazio' : 'Vendute',N(mag ? D.spazio(c,x.luogo) : r.vendute || 0))}</div>`}
-                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : ''}${negozio ? btn('Ricevi da una sede','rotta-ricevi',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
+                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : btn('Ricevi un prodotto','rotta-deposito',x.id)}${negozio ? btn('Ricevi da una sede','rotta-ricevi',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
             </section>
+            ${negozio ? `<section class="gapped" data-unita="assortimento"${pannello==='assortimento'?'':' hidden'}>${assortimento(s,c,x)}</section>` : ''}
             <section class="gapped" data-unita="prezzi"${pannello==='prezzi'?'':' hidden'}>
                 ${mercato}
             ${!mag ? `<form class="grid-form line" data-form="sede-config" data-id="${E(x.id)}">
@@ -390,7 +411,7 @@
             if (lotto) apriBuild(F.prodotto,lotto.luogo,lotto);
         },
         'build-prodotto':id => apriBuild(Number(id)),
-        sede:(id,origine) => { F.pannelloSede=origine==='stato'?'stato':'filiera'; dettaglioSede(sito(id)); },
+        sede:(id,origine) => { F.pannelloSede=['stato','assortimento'].includes(origine)?origine:'filiera'; dettaglioSede(sito(id)); },
         'pannello-sede':(id,el) => {
             F.pannelloSede=id;
             for (const pane of U.choices.querySelectorAll('[data-unita]')) pane.hidden=pane.dataset.unita!==id;
@@ -415,6 +436,15 @@
             const auto=campo==='prezzo'?D.quotazione(U.s,x.luogo,x.p).prezzo:campo==='importo'?1500:0;
             input.value=D.clamp(Number(dir) ? valore+Number(dir)*Math.max(1,D.round((valore || 20)*.05)) : auto,Number(input.min),Number(input.max));
             U.changes['proiezione-valore'](input.value,input);
+        },
+        'sede-assortimento':id=>{
+            const [sede,p]=id.split(':');
+            F.referenzaSuggerita=p===undefined ? undefined : Number(p);
+            U.actions.sede(sede,'assortimento');
+        },
+        'referenza-togli':id=>{
+            const [sede,p]=id.split(':');
+            cambiaXSede(sede,'referenza','Prodotto tolto dall’assortimento',{p:Number(p),prezzo:0});
         },
         reparto:id => { F.reparto = id; U.render(); },
         forma:id => cambiaXSede(id,'forma','Formazione completata'),
@@ -444,6 +474,11 @@
     });
 
     Object.assign(U.forms,{
+        referenza:(f,el)=>cambiaXSede(el.dataset.id,'referenza','Prezzo aggiornato',{p:Number(el.dataset.prodotto),prezzo:n(f,'prezzo')}),
+        'aggiungi-referenza':(f,el)=>{
+            const p=n(f,'prodotto'),x=sito(el.dataset.id);
+            if (x && D.prodotti[p]) cambiaXSede(x.id,'referenza','Prodotto aggiunto',{p,prezzo:D.quotazione(U.s,x.luogo,p).prezzo});
+        },
         build:(form,el) => {
             const tipo = form.get('tipo');
             const p = n(form,'prodotto');
