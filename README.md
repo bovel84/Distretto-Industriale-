@@ -1,4 +1,4 @@
-# Distretto Industriale 5.7
+# Distretto Industriale 5.9
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
@@ -66,3 +66,5 @@ Inventario dedicato facoltativo per singola sede: attivalo nella scheda Inventar
 ## Marchi e rete commerciale
 
 Registra un nome per ciascun prodotto, segui la notorietà e concedi licenze annuali a negozi indipendenti idonei. La royalty del 5% in interfaccia è calcolata sui ricavi realmente incassati dal partner, non su una rendita garantita; il marchio deve essere più noto di quello del partner. I negozi affiliati usano la propria merce. Il motore ammette anche aliquote del 3% e 7%. Illustrazioni isometriche offline nell’atlante `arte/distretto-atlante.webp` e ritratto del direttore.
+
+Nota compatibilità: la capacità fisica complessiva resta aggregata per comune, pur essendo separate le quantità e le destinazioni dei lotti. I contratti fissi e gli acquisti manuali alimentano il deposito comune. Le rotte vengono ricalcolate quando cambia la modalità di inventario. L'APK richiede la chiave di firma dell'edizione installata.

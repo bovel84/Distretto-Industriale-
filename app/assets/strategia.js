@@ -151,7 +151,7 @@
     function incorpora(s,id) {
         const parent = s.societa[CAPOGRUPPO];
         const target = s.societa[id];
-        if(target?.licenzeMarchio?.length)return 'Chiudi prima le licenze di marchio della società da incorporare.';
+        if(target?.licenzeMarchio?.some(x=>x.fine>=s.mese))return 'Chiudi prima le licenze di marchio della società da incorporare.';
         if(target?.contrattiAcquisto?.length)return 'Chiudi prima i contratti di acquisto della società da incorporare.';
         if (!target || target === parent || DI.quota(s,id) < 1) return 'Serve il 100% dei diritti di voto della società da incorporare.';
         if (parent.sedi.length+target.sedi.length > 100 || parent.fido && target.fido) return 'Limite di sedi o due linee di credito attive. Chiudi prima una linea.';
@@ -177,6 +177,7 @@
             if (!parent.progetti[p] && progetto.obiettivo > (parent.ricerca[p] || 0)) parent.progetti[p] = progetto;
         }
         for (const [p,brand] of Object.entries(target.marchio)) parent.marchio[p] = Math.max(parent.marchio[p] || 0,brand*.91);
+        for(const [p,nome] of Object.entries(target.marchiNomi||{}))(parent.marchiNomi||={})[p]??=nome;
         for (const [p,v] of Object.entries(target.investimenti)) {
             const posizione = s.portafoglio[p] ||= {q:0,costo:0};
             posizione.q += v.q;

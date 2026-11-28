@@ -179,7 +179,10 @@
     function configuraInventario(c,x,attivo){
         if(typeof attivo!=='boolean')return 'Modalità inventario non valida.';
         if(!attivo)liberaInventario(c,x);
-        x.inventarioDedicato=attivo;return '';
+        x.inventarioDedicato=attivo;
+        // Ricostruisci il grafo: due inventari separati possono coincidere dopo una disattivazione.
+        if(c.rotteFiliera?.length){const vecchie=c.rotteFiliera;c.rotteFiliera=[];for(const r of vecchie)configuraRotta(c,r.da,r.a,r.q,r.p);}
+        return '';
     }
     function assegnaInventario(s,c,x,p,q,verso){
         if(!x.inventarioDedicato||!Number.isSafeInteger(p)||!prodotti[p]||!Number.isSafeInteger(q)||q<1||typeof verso!=='boolean')

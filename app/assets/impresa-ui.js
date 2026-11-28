@@ -58,8 +58,8 @@
         const materiali=piano.fabbisogni.filter(v=>v.scoperto>0);
         const ferme=piano.linee.filter(v=>v.x.aperta && (!v.x.personale||!v.x.ritmo||v.stima.collo));
         return card('Cosa richiede attenzione',`<div class="quadro-operativo">
-            <div><b>${N(carenze.length)} referenze esaurite</b><small>Vendita a rischio</small>${carenze.length?btn('Rifornisci '+D.prodotti[carenze[0].p].nome,'filiera',carenze[0].p+':'+carenze[0].x.luogo,'primary'):link('Negozi','sedi')}</div>
-            <div><b>${N(materiali.length)} materiali scoperti</b><small>Fabbisogno di produzione</small>${materiali.length?btn('Trova '+D.prodotti[materiali[0].p].nome,'piano-mercato',materiali[0].luogo+':'+materiali[0].p):link('Produzione','produzione')}</div>
+            <div><b>${N(carenze.length)} referenze esaurite</b><small>Vendita a rischio</small>${carenze.length?btn('Rifornisci '+D.prodotti[carenze[0].p].nome,carenze[0].x.inventarioDedicato?'inventario-sede':'filiera',carenze[0].x.inventarioDedicato?carenze[0].x.id:carenze[0].p+':'+carenze[0].x.luogo,'primary'):link('Negozi','sedi')}</div>
+            <div><b>${N(materiali.length)} materiali scoperti</b><small>Fabbisogno di produzione</small>${materiali.length?btn('Trova '+D.prodotti[materiali[0].p].nome,materiali[0].sede?'inventario-sede':'piano-mercato',materiali[0].sede||materiali[0].luogo+':'+materiali[0].p):link('Produzione','produzione')}</div>
             <div><b>${N(ferme.length)} linee con vincoli</b><small>Capacità e operatività</small>${ferme.length?btn('Risolvi vincolo','piano-linea',ferme[0].x.id):link('Stabilimenti','sedi')}</div>
             <div><b>${N(c.transito.length)} spedizioni</b><small>Merce in viaggio</small>${link('Logistica','logistica')}</div>
         </div>`);
