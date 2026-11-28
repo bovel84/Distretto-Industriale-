@@ -29,6 +29,20 @@
                 (x.priorita !== undefined && !intero(x.priorita,1,3)) || (x.giorniScorta !== undefined && !intero(x.giorniScorta,1,15)) ||
                 !intero(x.personale,0,20) || !intero(x.ritmo,0,100) || !oggetto(x.ultimo) ||
                 !campi(x,['valore','fondo','eta','morale','stato','salario','formazione'],Number.isFinite)) throw Error('Sede non valida.');
+            if (x.assortimento!==undefined) {
+                if (x.tipo!=='negozio' || !lista(x.assortimento) || x.assortimento.length>D.prodotti.length ||
+                    x.assortimento.some(v=>!oggetto(v) || !intero(v.p,0,D.prodotti.length-1) || v.p===x.p ||
+                        !intero(v.prezzo,1,1e7) || !oggetto(v.ultimo) || (v.rimossa!==undefined && typeof v.rimossa!=='boolean')) ||
+                    new Set(x.assortimento.map(v=>v.p)).size!==x.assortimento.length ||
+                    D.articoliNegozio(x).length>D.postiNegozio(x.livello)) throw Error('Assortimento del negozio non valido.');
+            }
+        }
+        if (c.rotteFiliera!==undefined) {
+            const rotte=c.rotteFiliera;
+            if (!lista(rotte) || rotte.length>100 || rotte.some(r=>!oggetto(r) ||
+                typeof r.da!=='string' || r.da.length<1 || r.da.length>80 || typeof r.a!=='string' || r.a.length<1 ||
+                r.a.length>80 || r.da===r.a || !intero(r.q,1,5000)) ||
+                new Set(rotte.map(r=>JSON.stringify([r.da,r.a]))).size!==rotte.length) throw Error('Collegamenti di filiera non validi.');
         }
         let scorte = 0;
         for (const [k,v] of Object.entries(c.magazzini)) {

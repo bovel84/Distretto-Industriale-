@@ -19,7 +19,7 @@
     }
 
     function statoSede(x) {
-        const r = x.ultimo;
+        const r = x.tipo==='negozio' ? DI.risultatiNegozio(x) : x.ultimo;
         const centro = r.centro || {};
         const fissi = costiPeriodo(x);
         const risultati = {
@@ -29,6 +29,7 @@
             qualita:r.quantitaQualita ? (r.qualitaPonderata || 0)/r.quantitaQualita : 0,
             costoPieno:0,margine:(r.ricavi || 0)-(r.costoVenduto || 0),centro,
             domanda:r.domanda || 0,prezzoRelativo:r.riferimento ? (r.ricavi || 0)/r.riferimento : 0,
+            referenze:DI.articoliNegozio(x,true).map(v=>({p:v.p,cap:v.ultimo.cap || 0})),
             ostacoli:r.motivi || {},quotaVendite:null,cause:[]
         };
         risultati.costoPieno = risultati.prodotte ? (risultati.costoMaterie+risultati.costoLavorazione+risultati.noloInput+fissi)/risultati.prodotte
@@ -40,7 +41,7 @@
         const cause = [];
         const q = v.vendute || v.prodotte;
         const up = Math.round(v.utilizzo*100);
-        if (v.tipo === 'negozio') {
+        if (v.tipo === 'negozio' && v.referenze.length<=1) {
             const mercato = s.mercati[v.luogo+':'+v.p];
             const vendite = Object.entries(mercato?.societa || {});
             const volume = sum(vendite.map(([,a]) => a.q))+(mercato?.esterno || 0);
@@ -97,10 +98,18 @@
         const linee = Object.fromEntries(Object.entries(c.analitica).map(([p,r]) => [p,{...r}]));
         for (const r of sedi) {
             if (r.tipo === 'deposito') continue;
-            const a = linee[r.p] ||= vuoto();
-            a.stipendi += r.centro.stipendi || 0;
-            a.fissi += (r.centro.fissi || 0)+(r.centro.tasseLocali || 0);
-            a.ammortamenti += r.centro.ammortamenti || 0;
+            const voci=r.referenze.length ? r.referenze : [{p:r.p,cap:0}];
+            const totale=sum(voci.map(v=>v.cap));
+            let pesoPrima=0;
+            for (const v of voci) {
+                const a=linee[v.p] ||= vuoto();
+                const peso=totale?v.cap/totale:1/voci.length;
+                const riparto=val=>round((val || 0)*(pesoPrima+peso))-round((val || 0)*pesoPrima);
+                a.stipendi+=riparto(r.centro.stipendi);
+                a.fissi+=riparto((r.centro.fissi || 0)+(r.centro.tasseLocali || 0));
+                a.ammortamenti+=riparto(r.centro.ammortamenti);
+                pesoPrima+=peso;
+            }
         }
         for (const a of Object.values(linee)) {
             a.margine = a.ricavi-a.costoVenduto;

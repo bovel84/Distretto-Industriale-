@@ -11,28 +11,76 @@
     const find=id=>U.own().sedi.find(x=>x.id===id);
     function pianoCard(l) {
         const {x,stima,prodotte}=l, p=D.prodotti[x.p];
+        const copertina=['grano','farina','pasta'].includes(p.id) ? p.id : p.settoreId==='imball' ? 'imballaggi' : 'fabbrica';
         const avanzamento=stima.piano ? Math.min(1,prodotte/stima.piano):0;
-        return '<article class="card linea-industriale"><div class="row between"><div><h3>'+E(p.nome)+'</h3><small>'+E(city(x))+' · Stadio '+p.livello+' · Livello '+x.livello+'</small></div>'+pill(state(x),!x.aperta||x.ultimo.causa?'warm':'')+'</div>'+
-            '<div class="industrial-flow"><div><small>INPUT / unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>PROCESSO</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>OUTPUT</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scorta(U.own(),x.luogo,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span></div></div>'+
+        return '<article class="card linea-industriale"><img class="linea-copertina" src="arte/'+copertina+'.webp" alt="" width="175" height="94"><div class="row between"><div><h3>'+E(p.nome)+'</h3><small>'+E(city(x))+' · Stadio '+p.livello+' · Livello '+x.livello+'</small></div>'+pill(state(x),!x.aperta||x.ultimo.causa?'warm':'')+'</div>'+
+            '<div class="industrial-flow"><div><small>Materiali per unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>Produzione</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>Prodotto</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scorta(U.own(),x.luogo,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span></div></div>'+
             '<div class="row between"><small>Avanzamento mensile</small><b>'+P(avanzamento)+'</b></div><progress max="1" value="'+avanzamento+'" aria-label="Avanzamento mensile"></progress>'+
             (stima.collo && x.aperta?'<small class="down">'+E(stima.collo)+' · stima '+N(stima.possibile)+' u.</small>':'')+
             '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Filiera','filiera',x.p)+'</div></article>';
     }
+    function schedaProssimoPasso(s,c) {
+        const t=D.prossimoPasso(s,c);
+        const bene=D.prodotti[t.p]?.nome;
+        const sede=t.sede;
+        const bottoni={
+            cassa:()=>[t.allarme.titolo,t.allarme.nota,btn('Controlla i conti','go',t.allarme.pagina,'primary')],
+            negozio:()=>['Apri un negozio','Scegli un prodotto da vendere. Il preventivo mostra quanto spenderai per aprire.',btn('Apri il primo negozio','build-guidato','negozio:'+t.luogo+':'+t.p,'primary')],
+            fabbrica:()=>['Produci ciò che vendi','Apri una fabbrica di '+bene+' nello stesso comune del negozio per usare le scorte locali.',btn('Costruisci la filiera','filiera',t.p+':'+t.luogo,'primary')],
+            riattiva:()=>['Rimetti in funzione la sede',name(sede)+' · '+city(sede)+'. Controlla apertura, addetti e ritmo.',btn('Gestisci la sede','sede-guidata',sede.id,'primary')],
+            attendi:()=>['La merce è in viaggio',bene+' · '+D.citta[t.luogo].nome+'. Avanza un giorno per far proseguire la consegna.',btn('Avanza un giorno','passo','giorno','primary')],
+            compra:()=>['Rifornisci le scorte',bene+' · '+D.citta[t.luogo].nome+'. Rivedi quantità e prezzo prima di acquistare.',btn('Vedi l’acquisto','acquisto-guidato',t.luogo+':'+t.p+':'+t.richiesto,'primary')],
+            cerca:()=>['Cerca un fornitore',bene+' · '+D.citta[t.luogo].nome+'. Controlla le offerte regionali o trasferisci merce da un altro deposito.',btn('Apri forniture','piano-mercato',t.luogo+':'+t.p,'primary')],
+            giorno:()=>[sede?'Fai la prima vendita':'Avvia le attività',sede?'Il negozio è pronto. Quando passa un giorno, i clienti possono acquistare dalle scorte.':'Avanza un giorno per vedere la produzione e le consegne.',btn(sede?'Avanza e vendi':'Avanza un giorno','passo','giorno','primary')],
+            produci:()=>['Avvia la fabbrica','I materiali sono disponibili. Avanza un giorno per avviare la lavorazione.',btn('Avanza un giorno','passo','giorno','primary')],
+            mese:()=>['Controlla come sta andando l’impresa','Chiudi il mese per vedere ricavi, stipendi e risultato nel bilancio.',btn('Chiudi il mese','passo','mese','primary')]
+        };
+        const [titolo,nota,azione]=bottoni[t.tipo]();
+        return `<section class="guida-prossimo card" aria-label="Prossimo passo"><small>Prossimo passo</small>
+            <h2>${E(titolo)}</h2><p>${E(nota)}</p><div class="row">${azione}${sede?.tipo==='negozio'?btn('Esplora la filiera','filiera',sede.p+':'+sede.luogo):''}${U.last(c)?link('Ultimo bilancio','bilancio'):''}</div></section>`;
+    }
+
+    U.actions['sede-guidata']=id=>U.actions.sede(id,'stato');
+    U.actions['acquisto-guidato']=id=>{
+        const [luogo,p,richiesto]=id.split(':').map(Number);
+        const s=U.s,c=U.own(),listino=D.quotazione(s,luogo,p);
+        const prezzo=D.prezzoGrado(listino,'standard');
+        const q=Math.min(richiesto,listino.disponibili,D.spazio(c,luogo),Math.floor(D.cassa(c)/prezzo));
+        if (!q) return U.actions['piano-mercato'](luogo+':'+p);
+        U.conferma('Conferma acquisto',N(q)+' u. di '+D.prodotti[p].nome+' a '+D.citta[luogo].nome+' · '+M(prezzo*q),
+            ()=>U.comando('importa',{p,luogo,q,grado:'standard',pagamento:'cassa'},'Merce disponibile nel deposito locale'),'Acquista');
+    };
+
     U.views.impresa=()=>{
         const c=U.own(),s=U.s,b=D.bilancio(c),r=D.risultato(c),last=U.last(c);
         const piano=D.pianoProduzione(s,c),attive=c.sedi.filter(x=>x.aperta);
         const costi=sum(c.sedi.map(x=>{const v=D.costiMensiliSede(s,x);return v.stipendi+v.fissi+v.tasseLocali;}));
         const allarmi=D.allarmi(s,c);
         const prodotti=new Set(attive.filter(x=>x.tipo==='impianto').map(x=>x.p));
-        return heading('Direzione generale',c.nome,(D.settori[c.settore]||'')+' · '+city({luogo:c.hq}),link('Società e partecipazioni','gruppo'))+
-            '<div class="stats impresa-kpi">'+stat('Liquidità',M(b.cassa),costi?'Copertura '+U.decimi.format(b.cassa/costi)+' mesi di costi di sede':'Nessun costo di sede')+
-            stat('Patrimonio netto',M(b.patrimonio))+stat('Ricavi del mese',M(r.ricavi))+stat('Risultato ante imposte',U.valore(r.imponibile))+
+        const portali=[
+            ['Produzione','produzione','fabbrica','salvia'],
+            ['Stabilimenti','sedi','deposito','azzurro'],
+            ['Filiere','filiere','farina','albicocca'],
+            ['Mercato','mercato','negozio','terra'],
+            ['Logistica','logistica','trasporto','azzurro'],
+            ['Finanza','bilancio','ufficio','lavanda'],
+            ['Società','gruppo','ufficio','albicocca']
+        ];
+        return `<header class="direzione-insegna"><div><small>Direzione generale</small><h2>${E(c.nome)}</h2></div>${btn('Home','go','home')}</header>
+            <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
+                ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
+            ${schedaProssimoPasso(s,c)}
+            <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
+                <img src="arte/${immagine}.webp" alt="" width="175" height="94"><b>${nome}</b></button>`).join('')}</div>
+            <div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
+                ${btn('Bilancio','go','bilancio')}${btn('Allarmi ('+allarmi.length+')','allarmi')}</div>`+
+            '<details class="card impresa-dettagli"><summary>Dettagli impresa</summary><div class="stats impresa-kpi">'+stat('Copertura costi',costi?U.decimi.format(b.cassa/costi)+' mesi':'—')+
             stat('Debito bancario',M(b.mutui))+stat('Scorte contabili',M(b.scorte))+stat('Addetti',N(sum(c.sedi.map(x=>x.personale))))+
             stat('Sedi attive',N(attive.length)+' / '+N(c.sedi.length))+'</div>'+
             '<div class="enterprise-grid">'+card('Produzione', '<div class="stats">'+stat('Fabbriche',N(piano.linee.length))+stat('Prodotti distinti',N(prodotti.size))+stat('Materiali scoperti',N(piano.fabbisogni.filter(m=>m.scoperto).length))+'</div><div class="row">'+link('Piano di produzione','produzione')+link('Sedi e personale','sedi')+link('Filiere','filiere')+'</div>')+
             card('Commerciale e logistica','<div class="stats">'+stat('Negozi attivi',N(attive.filter(x=>x.tipo==='negozio').length))+stat('Depositi attivi',N(attive.filter(x=>x.tipo==='deposito').length))+stat('Spedizioni',N(c.transito.length))+'</div><div class="row">'+link('Mercati','mercato')+link('Commesse','commesse')+link('Mappa','mappa')+'</div>')+
             card('Finanza e risultati','<div class="stats">'+stat('Ultimo utile chiuso',last?U.valore(last.utile):'—')+stat('Scaduti',M(b.scaduti))+'</div><div class="row">'+link('Bilancio','bilancio')+link('Credito e borsa','banche')+link('Patrimonio e cassa','patrimonio')+'</div>')+
-            card('Priorità della direzione',allarmi.length?allarmi.slice(0,6).map(a=>'<div class="row between executive-alert"><span><b>'+E(a.titolo)+'</b><small>'+E(a.nota)+'</small></span>'+btn('Apri',a.sede?'sede':'go',a.sede||a.pagina)+'</div>').join(''):no('Nessun allarme operativo.'))+'</div>';
+            card('Priorità della direzione',allarmi.length?allarmi.slice(0,6).map(a=>'<div class="row between executive-alert"><span><b>'+E(a.titolo)+'</b><small>'+E(a.nota)+'</small></span>'+btn('Apri',a.sede?'sede':'go',a.sede||a.pagina)+'</div>').join(''):no('Nessun allarme operativo.'))+'</div></details>';
     };
     U.views.produzione=()=>{
         const c=U.own(),piano=D.pianoProduzione(U.s,c),f=U.filters;
@@ -41,10 +89,14 @@
             (!f.prodCritici || l.x.aperta&&(l.stima.collo||l.x.ultimo.causa||!l.x.personale||!l.x.ritmo)));
         const max=Math.max(1,...D.prodotti.map(p=>p.livello));
         const materiali=piano.fabbisogni;
+        const scoperti=materiali.filter(m=>m.scoperto);
+        const tableMateriali=righe=>table(['Materiale / città','Residuo','Orizzonte','Stock','In arrivo','Scoperto','Azione'],righe.map(m=>[
+            E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+m.sedi+' linee</small>',
+            N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),U.valore(-m.scoperto,()=>N(m.scoperto)),btn('Forniture','piano-mercato',m.luogo+':'+m.p)]));
         return heading(c.nome,'Controllo produzione','Pianifica volumi, turni, priorità e approvvigionamenti per ogni impianto.',btn('Nuovo impianto','build-tipo','impianto:'+U.filters.luogo+':'+U.filters.prodotto,'primary')+link('Filiere','filiere'))+
-            '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Unità pianificate (beni diversi)',N(sum(all.map(l=>l.stima.piano))))+stat('Unità prodotte (beni diversi)',N(sum(all.map(l=>l.prodotte))))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
-            card('Piano materiali condiviso','<p class="muted">Orizzonte impostato per linea. Scorte locali e arrivi sono conteggiati una sola volta; la produzione futura e gli acquisti non confermati non sono inclusi.</p>'+
-                (materiali.length?table(['Materiale / città','Fabbisogno residuo','Orizzonte','Stock','In arrivo','Scoperto','Azione'],materiali.map(m=>[E(D.prodotti[m.p].nome)+'<small>'+E(D.citta[m.luogo].nome)+' · '+m.sedi+' linee</small>',N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),'<b class="'+(m.scoperto?'down':'up')+'">'+N(m.scoperto)+'</b>',btn('Forniture','piano-mercato',m.luogo+':'+m.p)])):no('Nessun materiale richiesto dalle linee attive.')))+
+            '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Linee in produzione',N(all.filter(l=>l.prodotte).length))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
+            card('Materiali da coprire',(scoperti.length?tableMateriali(scoperti):no('Nessun fabbisogno scoperto.'))+
+                (materiali.length?'<details><summary>Tutti i materiali</summary>'+tableMateriali(materiali)+'</details>':''))+
             '<div class="row between">'+label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',''+(f.prodCritici?'active':''))+'</div>'+
             '<div class="enterprise-grid">'+(lines.map(pianoCard).join('')||no('Nessuna linea corrispondente.'))+'</div>';
     };
@@ -54,17 +106,31 @@
         const [i,p]=id.split(':').map(Number);
         Object.assign(U.filters,{luogo:i,zona:D.citta[i].zona,prodotto:p,mercato:'ingrosso'});U.go('mercato');
     };
+    function anteprima(form) {
+        const x=find(form.dataset.id),c=U.own(),s=U.s;
+        if (!x) return;
+        const e=form.elements;
+        const sede={...x,approvv:e.approvv.value,giorniScorta:Number(e.giorniScorta.value),obiettivo:Number(e.obiettivo.value),
+            turni:Number(e.turni.value),ritmo:Number(e.ritmo.value)};
+        const v=D.stimaImpianto(s,c,sede),f=D.fabbisognoLinea(s,c,sede);
+        form.querySelector('.projection').innerHTML='<div class="row">'+pill('Capacità '+N(v.capacita)+' u.')+
+            pill('Piano '+N(v.piano)+' u.')+pill('Residuo '+N(f.residuo)+' u.')+pill('Organico '+N(x.personale)+'/'+N(D.organico(sede)))+'</div>'+
+            (v.collo?'<small class="down">'+E(v.collo)+'</small>':'');
+    }
+    U.changes['anteprima-piano']=(_,el)=>anteprima(el.form);
     U.actions['piano-linea']=id=>{
         const x=find(id);if(!x)return;
-        const opts=(name,values,sel)=>selectName(name,values.map(([v,t])=>option(v,t,sel)).join(''));
+        const num=(...args)=>inputNum(...args).replace('<input ','<input data-input="anteprima-piano" ');
+        const opts=(name,values,sel)=>selectName(name,values.map(([v,t])=>option(v,t,sel)).join('')).replace('<select ','<select data-change="anteprima-piano" ');
         U.apri('Piano · '+name(x),'<form class="grid-form" data-form="piano-linea" data-id="'+E(id)+'">'+
-            label('Obiettivo mensile (0 = piena capacità)',inputNum('obiettivo',x.obiettivo||0,0,20000))+
-            label('Ritmo (%)',inputNum('ritmo',x.ritmo,0,100))+
+            label('Obiettivo mensile (0 = piena capacità)',num('obiettivo',x.obiettivo||0,0,20000))+
+            label('Ritmo (%)',num('ritmo',x.ritmo,0,100))+
             label('Turni',opts('turni',[[1,'1 turno'],[2,'2 turni'],[3,'3 turni']],x.turni||1))+
             label('Priorità tra linee dello stesso stadio',opts('priorita',[[1,'Bassa'],[2,'Normale'],[3,'Alta']],x.priorita??2))+
-            label('Orizzonte approvvigionamenti (giorni)',inputNum('giorniScorta',x.giorniScorta??6,1,15))+
+            label('Orizzonte approvvigionamenti (giorni)',num('giorniScorta',x.giorniScorta??6,1,15))+
             label('Approvvigionamento',opts('approvv',[['interno','Scorte proprie'],['misto','Acquisti automatici + scorte']],x.approvv))+
-            '<p class="muted full">La priorità determina quale linea dello stesso stadio lavora per prima; non riserva scorte. Verifica il personale dopo aver cambiato i turni.</p>'+send('Applica piano')+'</form>','cassetto');
+            '<div class="projection full" aria-live="polite"></div><div class="row">'+send('Applica piano')+'</div></form>','cassetto');
+        anteprima(U.choices.querySelector('[data-form=piano-linea]'));
     };
     U.forms['piano-linea']=(f,el)=>{
         const d={id:el.dataset.id,approvv:f.get('approvv')};
