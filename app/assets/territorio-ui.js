@@ -449,7 +449,7 @@
                 ${q?btn('Compra '+x.nome.toLocaleLowerCase('it-IT'),'filiera-compra',luogo+':'+p+':'+q,'primary'):''}
                 ${!produttivo && deposito!==undefined && manca?btn('Trasferisci scorte','filiera-trasferisci',deposito+':'+luogo+':'+p+':'+manca):''}
                 ${sede?btn('Spedisci a una sede','rotta-spedisci',sede.id)+btn('Gestisci sede','sede',sede.id,'text-button'):progetto?btn(nomeImpianto(x),'build-filiera','impianto:'+progetto.luogo+':'+p):''}
-                ${btn('Fornitori','piano-mercato',luogo+':'+p,'text-button')}
+                ${btn('Fornitori','piano-mercato',luogo+':'+p,'text-button')}${btn('Acquisto o produzione?','filiera-confronto',luogo+':'+p+':'+Math.max(1,richiesta||nodo.completa))}
             </div>
         </article>`;
     }
@@ -490,6 +490,15 @@
         };
         return card('La tua catena produttiva',`<p class="muted">Tocca un bene per acquistare, costruire o collegare una sede. Le dipendenze sono indicate in ogni scheda.</p><div class="mappa-filiera">${[...fasi].map(([livello,nodi])=>`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`).join('<div class="mappa-freccia" aria-hidden="true">↓</div>')}<div class="mappa-freccia" aria-hidden="true">↓</div><div class="mappa-sbocco"><img src="arte/${arrivo==='Magazzino'?'deposito':'negozio'}.webp" alt=""><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div></div>`);
     }
+    U.actions['filiera-confronto']=id=>{
+        const [luogo,p,q]=id.split(':').map(Number),v=D.confrontoApprovvigionamento(U.s,U.own(),p,luogo,q);
+        if(!v)return;
+        const z=v.produzione;
+        U.apri('Acquisto o produzione · '+D.prodotti[p].nome,
+            card('Acquisto sul mercato',`<p><b>${M(v.totaleAcquisto)}</b> per ${N(q)} unità · ${M(v.acquisto)}/u.</p><small>${N(v.disponibili)} unità disponibili al listino corrente.</small><div class="row">${btn('Confronta fornitori','piano-mercato',luogo+':'+p,'primary')}</div>`)+
+            (z?card(z.esistente?'Produci nella tua sede':'Investi in una sede',`<p><b>${M(z.totale)}</b> costo mensile indicativo per ${N(q)} unità</p><div class="row">${pill('Investimento '+M(z.investimento))}${pill('Fissi '+M(z.fissi))}${pill('Trasporto '+M(z.nolo))}</div><small>${E(D.citta[z.luogo].nome)} · capacità mensile ${N(z.capacita)} · produzione possibile stimata ${N(z.possibile)}. ${z.fattibile?'': 'Volume oltre la capacità o la riserva disponibile.'} ${E(z.errore)}</small><div class="row">${!z.esistente?btn('Preventivo impianto','build-filiera','impianto:'+z.luogo+':'+p,'primary'):btn('Piano produzione','go','produzione')}</div>`):no('Nessun sito produttivo individuato.'))+
+            '<small>Confronto per un lotto mensile: include tutti i costi fissi della sede, anche se già esistente. Non garantisce prezzi, disponibilità, tempi di consegna o volumi effettivi.</small>','cassetto');
+    };
     U.actions['filiera-fase-focus']=id=>{
         const prodotto=D.prodotti[Number(id)];
         if(!prodotto)return;

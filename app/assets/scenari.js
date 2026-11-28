@@ -5,7 +5,9 @@
     const capitali = {
         startup:{nome:'Startup commerciale',cassa:500000,obiettivo:2500000},
         pmi:{nome:'PMI industriale',cassa:2000000,obiettivo:7000000},
-        conglomerato:{nome:'Conglomerato',cassa:10000000,obiettivo:22000000}
+        conglomerato:{nome:'Conglomerato / holding',cassa:10000000,obiettivo:22000000},
+        agricolo:{nome:'Imprenditore agricolo',cassa:500000,obiettivo:2500000},
+        industriale:{nome:'Industriale · panificio',cassa:2000000,obiettivo:7000000}
     };
     const strategie = {mista:'Bilanciate',costi:'Prezzo e volumi',premium:'Innovazione premium',verticale:'Integrazione verticale',opportunita:'Finanza e opportunità'};
     const obiettiviScenario = {

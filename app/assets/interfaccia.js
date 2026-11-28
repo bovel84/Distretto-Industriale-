@@ -431,7 +431,7 @@ globalThis.UI = (() => {
         const profilo = form.elements.profilo.value;
         const obiettivo = form.elements.obiettivo.value;
         const centro = D.capitali[profilo];
-        const inizio = profilo === 'startup' ? 'Hai già un negozio e scorte di pane per fare le prime vendite.' : 'Cassa iniziale disponibile per i tuoi investimenti.';
+        const inizio = ({startup:'Hai già un negozio e scorte di pane per fare le prime vendite.',agricolo:'Inizi con un campo di grano: scegli come trasformare e vendere il raccolto.',industriale:'Inizi con un panificio e farina: organizza i tuoi sbocchi e fornitori.',conglomerato:'Crea società, investi in partecipazioni e finanzia la crescita.'})[profilo] || 'Cassa iniziale disponibile per i tuoi investimenti.';
         const target = obiettivo === 'patrimonio' ? 'Raggiungi '+money(centro.obiettivo)+' entro 15 anni.' : D.obiettiviScenario[obiettivo].nota;
         form.querySelector('#scenario-anteprima').innerHTML = `<b>${escape(centro.nome)} · ${money(centro.cassa)}</b><p>${escape(inizio)} ${escape(target)}</p>`;
     }

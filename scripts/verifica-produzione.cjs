@@ -160,3 +160,13 @@ D.validaSalvataggio(D.copia(sbocchi));
 assert.equal(cmdSbocchi('rottaFiliera',{da:deposito.id,a:punto.id,p:pane,q:0}).errore,undefined);
 assert.equal(gruppoSbocchi.rotteFiliera.filter(r=>r.da===deposito.id && r.a===punto.id).length,1);
 console.log('Distribuzione dal magazzino, rotte multiprodotto e salvataggi: OK');
+
+const cfr=D.confrontoApprovvigionamento(sbocchi,gruppoSbocchi,pane,0,25);
+assert.ok(cfr.totaleAcquisto>0 && cfr.produzione.totale>0 && cfr.produzione.investimento===0);
+assert.equal(D.confrontoApprovvigionamento(sbocchi,gruppoSbocchi,pane,0,0),null);
+for(const [profilo,p] of [['agricolo',grano],['industriale',pane]]){
+    const s=D.nuovaPartita({...D.impostazioniIniziali,profilo,seme:'AVVIO-58'}),c=s.societa[D.CAPOGRUPPO];
+    assert.ok(c.sedi.some(x=>x.tipo==='impianto' && x.p===p));
+    D.validaSalvataggio(D.copia(s));
+}
+console.log('Confronto approvvigionamenti e nuovi profili di gioco: OK');

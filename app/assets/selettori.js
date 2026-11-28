@@ -270,6 +270,27 @@
         }).sort((a,b)=>D.prodotti[a.p].livello-D.prodotti[b.p].livello || a.p-b.p);
     }
 
+    // Confronto indicativo dei costi con volumi mensili omogenei; la logistica resta separata.
+    function confrontoApprovvigionamento(s,c,p,luogo,q) {
+        if(!D.prodotti[p]||!D.citta[luogo]||!Number.isSafeInteger(q)||q<1)return null;
+        const mercato=D.quotazione(s,luogo,p),acquisto=D.prezzoGrado(mercato,'standard');
+        const esistente=c.sedi.filter(x=>x.tipo==='impianto' && x.p===p && x.aperta && x.personale && x.ritmo)
+            .sort((a,b)=>D.distanza(s,luogo,a.luogo)-D.distanza(s,luogo,b.luogo))[0];
+        const progetto=esistente?null:comuneFiliera(s,c,p,luogo);
+        if(!esistente && !progetto?.preventivo?.totale)return {q,acquisto,disponibili:mercato.disponibili,totaleAcquisto:acquisto*q};
+        const v=progetto?.preventivo;
+        const x=esistente||{tipo:'impianto',p,luogo:progetto.luogo,livello:1,turni:1,salario:100,ritmo:75,stato:100,morale:78,formazione:0,
+            aperta:true,personale:v.personale,approvv:'misto',qualitaAcquisti:'standard',obiettivo:0,valore:v.totale,terreno:v.terreno,
+            fattoreLotto:v.lotto?.capacita,costiLotto:v.lotto?D.zoneLotti[v.lotto.zona].costi:1};
+        const stima=stimaImpianto(s,c,x,q),costi=D.costiMensiliSede(s,x);
+        const fissi=costi.stipendi+costi.fissi+costi.tasseLocali+costi.ammortamenti;
+        const nolo=x.luogo===luogo?0:D.nolo(s,x.luogo,luogo,q,c);
+        const fattibile=stima.capacita>=q && stima.riserva>=q;
+        return {q,acquisto,disponibili:mercato.disponibili,totaleAcquisto:acquisto*q,produzione:{luogo:x.luogo,
+            investimento:esistente?0:v.totale,variabile:stima.costo,fissi,nolo,totale:stima.costo*q+fissi+nolo,capacita:stima.capacita,
+            possibile:stima.possibile,fattibile,errore:v?.errore||'',esistente:!!esistente}};
+    }
+
     function comuneFiliera(s,c,p,luogo) {
         let alternativa=null;
         for (const i of D.connessi(s,luogo)) {
@@ -281,5 +302,5 @@
         return alternativa;
     }
 
-    Object.assign(D,{pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    Object.assign(D,{confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

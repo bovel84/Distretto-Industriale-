@@ -52,3 +52,5 @@ Verifica dedicata: `node scripts/verifica-produzione.cjs`.
 ## Evoluzione 5.8 (in revisione)
 
 Mappa visuale delle ricette per stadio, con dipendenze esplicite e accesso diretto alle singole fasi. La direzione evidenzia referenze esaurite, materiali scoperti, vincoli produttivi e spedizioni. I magazzini possono distribuire più prodotti verso altre sedi, con una rotta per prodotto e protezione dai cicli di rifornimento. Le scorte restano aggregate per comune: non si tratta ancora di inventari indipendenti per stabilimento.
+
+Il confronto «Acquisto o produzione?» usa il listino corrente, i costi fissi e variabili stimati, il costo logistico e l'investimento necessario. I nuovi profili Agricolo e Industriale avviano rispettivamente un campo di grano e un panificio ove il sito sia disponibile. La modalità Conglomerato dà accesso alla gestione della holding.

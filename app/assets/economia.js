@@ -1098,6 +1098,13 @@
             if (config.profilo==='startup') {
                 apriSede(s,parent,'negozio',indice.pane,0,92);
                 mettiMerce(s,parent,0,indice.pane,85);
+            } else if(config.profilo==='agricolo'||config.profilo==='industriale') {
+                const agricolo=config.profilo==='agricolo',p=agricolo?indice.grano:indice.pane;
+                const luogo=DI.connessi(s,parent.hq).find(i=>!preventivoSede(s,parent,'impianto',p,i).errore);
+                if(luogo!==undefined){
+                    const sede=apriSede(s,parent,'impianto',p,luogo,75);
+                    if(sede?.id && !agricolo)mettiMerce(s,parent,luogo,indice.farina,85);
+                }
             }
         } else {
             const campo = apriSede(s,parent,'impianto',indice.grano,0,79);
