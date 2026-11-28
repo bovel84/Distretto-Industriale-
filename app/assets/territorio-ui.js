@@ -486,7 +486,7 @@
     }
 
     // Mappa delle ricette reali, non una falsa sequenza lineare per prodotti con più input.
-    function mappaFiliera(c,p,piano,fasi,arrivo) {
+    function mappaFiliera(c,p,piano,fasi,arrivo,luogo) {
         const lineare=piano.every((n,i)=>{
             const input=D.prodotti[n.p].input;
             return i===0?!input.length:input.length===1 && input[0][0]===piano[i-1].p;
@@ -498,7 +498,7 @@
             const arte=x.id==='grano'?'grano':x.id==='farina'?'mulino':x.id==='pane'?'pane':null;
             return `<button class="mappa-nodo" data-action="filiera-fase-focus" data-id="${n.p}">${arte?`<span class="arte-distretto arte-${arte}" aria-hidden="true"></span>`:`<img src="arte/${x.risorsa?"grano":"fabbrica"}.webp" alt="">`}<strong>${E(x.nome)}</strong><small>${E(stato)}</small><span>${N(n.scorte)} in scorta comune · ${N(n.manca)} da coprire</span>${n.sede?.inventarioDedicato?`<small>Scorte dedicate: ${N(D.scortaSede(c,n.sede,n.p))}</small>`:''}${x.input.length?`<small>Riceve: ${x.input.map(([i,q])=>N(q)+' × '+E(D.prodotti[i].nome)).join(', ')}</small>`:''}</button>`;
         };
-        return card('La tua catena produttiva',`<p class="muted">Tocca un bene per acquistare, costruire o collegare una sede. Le dipendenze sono indicate in ogni scheda.</p><div class="mappa-filiera${lineare?' lineare':''}" aria-label="Schema della filiera">${[...fasi].map(([livello,nodi])=>`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`).join(separatore)}<div class="mappa-freccia" aria-hidden="true">${lineare?'→':'↓'}</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div></div>`);
+        return card('La tua catena produttiva',`<p class="muted">Tocca un bene per acquistare, costruire o collegare una sede. Le dipendenze sono indicate in ogni scheda.</p><div class="mappa-filiera${lineare?' lineare':''}"${lineare?` data-filiera="${E(c.id)}:${p}:${luogo}:${E(arrivo)}"`: ''} aria-label="Schema della filiera">${[...fasi].map(([livello,nodi])=>`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`).join(separatore)}<div class="mappa-freccia" aria-hidden="true">${lineare?'→':'↓'}</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div></div>`);
     }
     U.actions['filiera-confronto']=id=>{
         const [luogo,p,q]=id.split(':').map(Number),s=U.s,c=U.own();
@@ -558,7 +558,7 @@
             <small>${produzione?(x.input.length ? 'Per produrre '+E(x.nome.toLocaleLowerCase('it-IT'))+' ti serve '+x.input.map(([i])=>E(D.prodotti[i].nome.toLocaleLowerCase('it-IT'))).join(' e ')+'. Puoi acquistare i materiali o produrli negli impianti a monte.' :
                 'Apri un sito produttivo dove è presente la risorsa e organizza la consegna.'):
                 'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)+
-            mappaFiliera(c,p,piano,fasi,arrivo)+sboccoFiliera(s,c,p,luogo,magazzino)+
+            mappaFiliera(c,p,piano,fasi,arrivo,luogo)+sboccoFiliera(s,c,p,luogo,magazzino)+
             `<section class="card"><h3>Materie prime, componenti e prodotto</h3>
                 <details class="filiera-aiuto"><summary>Come leggere le quantità</summary><p>Le scorte locali e quelle in viaggio riducono il fabbisogno. Se hai già un semilavorato, le sue materie prime servono solo per la parte ancora mancante. Se scegli un impianto altrove, i trasferimenti sono a parte.</p></details>
                 ${[...fasi].map(([livello,nodi])=>`<details class="filiera-stadio"${piano.length<=8 || livello===x.livello?' open':''}>

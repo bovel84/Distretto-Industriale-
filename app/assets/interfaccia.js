@@ -321,6 +321,9 @@ globalThis.UI = (() => {
         render(true);
     }
 
+    const selettoreMappaFiliera = '.mappa-filiera[data-filiera]';
+    let posizioneFiliera = 0, toccoFiliera = false, fineScorrimentoFiliera = 0;
+
     function render(top = false) {
         if (!D.controllo(s,azienda)) azienda = D.CAPOGRUPPO;
         const c = own();
@@ -360,7 +363,14 @@ globalThis.UI = (() => {
             const sezione = pagina === 'borsa' ? 'banche' : pagina;
             subnav.innerHTML = voci.map(([id,nome]) => `<button type="button" data-action="go" data-id="${id}"${sezione === id ? ' aria-current="page"' : ''}>${nome}</button>`).join('');
         }
+        const mappaPrima = main.querySelector(selettoreMappaFiliera);
+        const posizionePrima = mappaPrima?.scrollLeft ?? 0;
         main.innerHTML = views[pagina]();
+        const mappa = main.querySelector(selettoreMappaFiliera);
+        if (mappa) {
+            if (mappa.dataset.filiera === mappaPrima?.dataset.filiera) mappa.scrollLeft = posizionePrima;
+            posizioneFiliera = mappa.scrollLeft;
+        }
         if (renderDopo) renderDopo();
         if (top) window.scrollTo(0,0);
     }
@@ -561,9 +571,28 @@ globalThis.UI = (() => {
                 try { fn(e.target.value,e.target); } catch(ex) { erroreGenerico(ex); }
             }
         });
-        document.addEventListener('visibilitychange',() => { if (document.hidden) impostaVelocita(0); });
+        main.addEventListener('touchstart',e => {
+            if (e.target.closest(selettoreMappaFiliera)) toccoFiliera = true;
+        },{passive:true});
+        const terminaToccoFiliera = e => {
+            if (!e.touches.length) toccoFiliera = false;
+        };
+        window.addEventListener('touchend',terminaToccoFiliera,{passive:true});
+        window.addEventListener('touchcancel',terminaToccoFiliera,{passive:true});
+        main.addEventListener('scroll',e => {
+            if (!e.target.matches(selettoreMappaFiliera) || e.target.scrollLeft === posizioneFiliera) return;
+            posizioneFiliera = e.target.scrollLeft;
+            fineScorrimentoFiliera = performance.now()+180;
+        },true);
+        document.addEventListener('visibilitychange',() => {
+            if (document.hidden) {
+                toccoFiliera = false;
+                impostaVelocita(0);
+            }
+        });
         window.setInterval(() => {
             if (velocita && !document.hidden && !choices.open && !gestoInCorso() &&
+                !toccoFiliera && performance.now()>=fineScorrimentoFiliera &&
                 !document.activeElement?.matches('input,select,textarea,[contenteditable]')) avanza(false,velocita,true);
         },1250);
         const masthead = document.querySelector('.masthead');
