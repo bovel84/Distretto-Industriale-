@@ -17,7 +17,7 @@
             '<div class="industrial-flow"><div><small>Materiali per unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>Produzione</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>Prodotto</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scortaSede(U.own(),x,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span><span>Scala: '+P(stima.scala.risparmio)+' risparmio lavorazione</span></div></div>'+
             '<div class="row between"><small>Avanzamento mensile</small><b>'+P(avanzamento)+'</b></div><progress max="1" value="'+avanzamento+'" aria-label="Avanzamento mensile"></progress>'+
             (stima.collo && x.aperta?'<small class="down">'+E(stima.collo)+' · stima '+N(stima.possibile)+' u.</small>':'')+
-            '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Filiera','filiera',x.p)+'</div></article>';
+            '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Apri filiera','filiera',x.p+':'+x.luogo)+'</div></article>';
     }
     function schedaProssimoPasso(s,c) {
         const t=D.prossimoPasso(s,c);
@@ -140,6 +140,11 @@
         const lines=all.filter(l=>(f.prodStadio==null||f.prodStadio===''||D.prodotti[l.x.p].livello===Number(f.prodStadio)) &&
             (!f.prodCritici || l.x.aperta&&(l.stima.collo||l.x.ultimo.causa||!l.x.personale||!l.x.ritmo)));
         const max=Math.max(1,...D.prodotti.map(p=>p.livello));
+        const prodotti=[...new Set(lines.map(l=>l.x.p))].sort((a,b)=>name({p:a}).localeCompare(name({p:b}),'it'));
+        const selezione=(f.lineePerSocieta ||= {})[c.id]||{};
+        const prodotto=prodotti.includes(selezione.p)?selezione.p:prodotti[0];
+        const sedi=lines.filter(l=>l.x.p===prodotto);
+        const linea=sedi.find(l=>l.x.id===selezione.sede)||sedi[0];
         const materiali=piano.fabbisogni;
         const scoperti=materiali.filter(m=>m.scoperto);
         const tableMateriali=righe=>table(['Materiale / città','Residuo','Orizzonte','Stock','In arrivo','Scoperto','Azione'],righe.map(m=>[
@@ -152,7 +157,11 @@
                     label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+
                         Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+
                     btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',f.prodCritici?'active':'')+'</div>'+
-                    '<div class="enterprise-grid">'+(lines.map(pianoCard).join('')||no('Nessuna linea corrispondente.'))+'</div>'],
+                    (linea?card('',`<div class="row controls selezione-scheda">
+                        ${label('Prodotto',`<select data-change="prod-scegli">${prodotti.map(p=>option(p,D.prodotti[p].nome,prodotto)).join('')}</select>`)}
+                        ${sedi.length>1?label('Impianto',`<select data-change="prod-sede">${sedi.map(({x})=>
+                            option(x.id,city(x)+' · Livello '+x.livello+' · #'+x.id.split('-')[0],linea.x.id)).join('')}</select>`):''}
+                        </div>`)+pianoCard(linea):no('Nessuna linea corrispondente.'))],
                 ['scoperti','Da rifornire ('+N(scoperti.length)+')',()=>card('Materiali da coprire',
                     scoperti.length?tableMateriali(scoperti):no('Nessun fabbisogno scoperto.'))],
                 ['materiali','Tutti i materiali',()=>card('Fabbisogni',materiali.length?tableMateriali(materiali):no('Nessun fabbisogno.'))]
@@ -160,6 +169,11 @@
     };
     U.actions['prod-critici']=()=>{U.filters.prodCritici=!U.filters.prodCritici;U.render();};
     U.changes['prod-stadio']=v=>{U.filters.prodStadio=v;U.render();};
+    U.changes['prod-scegli']=v=>{U.filters.lineePerSocieta[U.own().id]={p:Number(v)};U.render();};
+    U.changes['prod-sede']=id=>{
+        const x=find(id);
+        if(x){U.filters.lineePerSocieta[U.own().id]={p:x.p,sede:id};U.render();}
+    };
     U.actions['piano-mercato']=id=>{
         const [i,p]=id.split(':').map(Number);
         Object.assign(U.filters,{luogo:i,zona:D.citta[i].zona,prodotto:p,mercato:'ingrosso'});U.go('mercato');

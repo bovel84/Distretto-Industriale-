@@ -1,4 +1,4 @@
-# Distretto Industriale 6.7
+# Distretto Industriale 6.8
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
@@ -19,6 +19,10 @@ In **Impresa → Gestione → Consiglio di amministrazione** puoi definire indir
 Per le spedizioni tra comuni sono disponibili servizio economico, standard ed espresso. Il preventivo mostra nolo, tempo e capacità residua. I lotti che non arriverebbero in tempo restano a magazzino. Per le rotte automatiche puoi scegliere priorità e limite giornaliero. **Logistica → Spedizioni** mostra il viaggio e **Consegne** mostra l’esito delle ultime spedizioni.
 
 ## Costruisci la filiera
+
+In **Produzione** scegli un prodotto e, se ha più linee, il suo impianto. Si vede una scheda alla volta. In **Filiere** scegli una catena e apri schema, impostazioni, materiali o destinazione. Durante la sessione ogni società conserva le scelte di comune, quantità e destinazione per ciascun prodotto. Le ricette ramificate si consultano per stadio, mentre nei materiali apri un componente alla volta.
+
+In **Società** scegli l’impresa da consultare. La scheda separa risultati, sedi e filiere, mercati, proprietà e direzione. Le quote locali si basano sulle vendite dell’ultimo mese chiuso e includono i venditori esterni.
 
 Apri **Operazioni → Filiere** oppure **Costruisci la filiera** nella scheda di un negozio o impianto. Scegli prodotto, comune e quantità. **Rifornisci il negozio** usa prima le scorte del prodotto finito. **Produci in proprio** calcola gli input per un nuovo lotto, tenendo conto dei materiali locali e in arrivo. Puoi comprare i semilavorati, costruire le linee a monte, trasferire scorte e confrontare i comuni per aprire un punto vendita.
 

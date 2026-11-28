@@ -505,7 +505,17 @@
                 ${btn('Confronta i comuni','filiera-sbocchi',p)}${btn('Commesse','go','commesse','text-button')}</div>`,'filiera-sbocco');
     }
 
-    // Mappa delle ricette reali, non una falsa sequenza lineare per prodotti con più input.
+    function selezioneFiliera(c) {
+        const profili=(F.filierePerSocieta ||= {});
+        if(!profili[c.id])profili[c.id]={prodotto:F.prodotto,viste:{}};
+        return profili[c.id];
+    }
+    function impostazioniFiliera(c) {
+        const scheda=selezioneFiliera(c);
+        return scheda.viste[scheda.prodotto] ||= {luogo:c.hq,quantita:25,arrivo:'negozio',modo:'vendi'};
+    }
+
+    // Le catene ramificate mostrano uno stadio per volta, con i collegamenti esplicitati sui nodi.
     function mappaFiliera(c,p,piano,fasi,arrivo,luogo) {
         const lineare=piano.every((n,i)=>{
             const input=D.prodotti[n.p].input;
@@ -518,7 +528,15 @@
             const arte=x.id==='grano'?'grano':x.id==='farina'?'mulino':x.id==='pane'?'pane':null;
             return `<button class="mappa-nodo" data-action="filiera-fase-focus" data-id="${n.p}">${arte?`<span class="arte-distretto arte-${arte}" aria-hidden="true"></span>`:`<img src="arte/${x.risorsa?"grano":"fabbrica"}.webp" alt="">`}<strong>${E(x.nome)}</strong><small>${E(stato)}</small><span>${N(n.scorte)} in scorta comune · ${N(n.manca)} da coprire</span>${n.sede?.inventarioDedicato?`<small>Scorte dedicate: ${N(D.scortaSede(c,n.sede,n.p))}</small>`:''}${x.input.length?`<small>Riceve: ${x.input.map(([i,q])=>N(q)+' × '+E(D.prodotti[i].nome)).join(', ')}</small>`:''}</button>`;
         };
-        return card('La tua catena produttiva',`<p class="muted">Tocca un bene per acquistare, costruire o collegare una sede. Le dipendenze sono indicate in ogni scheda.</p><div class="mappa-filiera${lineare?' lineare':''}"${lineare?` data-filiera="${E(c.id)}:${p}:${luogo}:${E(arrivo)}"`: ''} aria-label="Schema della filiera">${[...fasi].map(([livello,nodi])=>`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`).join(separatore)}<div class="mappa-freccia" aria-hidden="true">${lineare?'→':'↓'}</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div></div>`);
+        const desiderato=impostazioniFiliera(c).stadio;
+        const stadio=fasi.has(desiderato)?desiderato:[...fasi.keys()].at(-1);
+        const visibili=lineare?[...fasi]:[[stadio,fasi.get(stadio)||[]]];
+        return card('La tua catena produttiva',`${lineare?'':label('Stadio nello schema',`<select data-change="stadio-filiera">
+            ${[...fasi.keys()].map(i=>option(i,'Stadio '+i,stadio)).join('')}</select>`)}
+            <div class="mappa-filiera lineare" data-filiera="${E(c.id)}:${p}:${luogo}:${E(arrivo)}:${lineare?'catena':stadio}" aria-label="Schema della filiera">
+                ${visibili.map(([livello,nodi])=>lineare?`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`:
+                    nodi.map(nodo).join('')).join(separatore)}
+                ${lineare?`<div class="mappa-freccia" aria-hidden="true">→</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div>`:''}</div>`);
     }
     U.actions['filiera-confronto']=id=>{
         const [luogo,p,q]=id.split(':').map(Number),s=U.s,c=U.own();
@@ -543,16 +561,17 @@
             </div><small>Il costo di produzione include le spese fisse stimate della sede. Per il contratto valgono quantità e penali mostrate nel preventivo.</small>`,'cassetto');
     };
     U.actions['filiera-fase-focus']=id=>{
-        const s=U.s,c=U.own(),{prodotto,luogo,quantita}=F;
-        const produzione=F.modalitaFiliera==='produci';
+        const s=U.s,c=U.own(),prodotto=selezioneFiliera(c).prodotto,{luogo,quantita,modo}=impostazioniFiliera(c);
+        const produzione=modo==='produci';
         const fase=D.pianoFiliera(s,c,prodotto,luogo,quantita,produzione).find(n=>n.p===Number(id));
         if (fase) U.apri(D.prodotti[fase.p].nome,faseFiliera(s,c,fase,luogo,produzione && fase.p===prodotto),'cassetto');
     };
     U.actions['filiera-sbocco-focus']=()=>U.apriPannello('filiere','destinazione');
     U.views.filiere = () => {
-        const s=U.s,c=U.own(),{prodotto:p,luogo,quantita}=F,x=D.prodotti[p];
-        const produzione=F.modalitaFiliera==='produci';
-        const magazzino=F.arrivoFiliera==='magazzino';
+        const s=U.s,c=U.own(),p=selezioneFiliera(c).prodotto,x=D.prodotti[p],v=impostazioniFiliera(c);
+        const {luogo,quantita}=v;
+        const produzione=v.modo==='produci';
+        const magazzino=v.arrivo==='magazzino';
         const arrivo=magazzino?'Magazzino':'Negozio';
         const piano=D.pianoFiliera(s,c,p,luogo,quantita,produzione);
         const fasi=new Map();
@@ -565,13 +584,16 @@
         const lineare=piano.every(n=>D.prodotti[n.p].input.length<=1);
         const catena=lineare && piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → '+arrivo :
             N(piano.length)+' beni · '+N(fasi.size)+' stadi · '+arrivo;
-        const stadio=F.stadioFiliera==='' || fasi.has(Number(F.stadioFiliera)) ? F.stadioFiliera :
-            (piano.length>8?String(x.livello):'');
+        const fase=piano.find(n=>n.p===v.materiale)||piano.find(n=>n.p!==p&&n.manca>0)||piano.at(-1);
+        const propri=new Set(c.sedi.flatMap(a=>a.tipo==='negozio'?D.articoliNegozio(a).map(z=>z.p):a.tipo==='impianto'?[a.p]:[]));
         return heading('','Costruisci la filiera',x.nome+' · '+D.citta[luogo].nome+' · '+N(quantita)+' u.')+
+            card('',label('Scegli la filiera',`<select data-change="prodotto-filiera">
+                ${propri.size?`<optgroup label="Prodotti della società">${[...propri].sort((a,b)=>D.prodotti[a].nome.localeCompare(D.prodotti[b].nome,'it'))
+                    .map(i=>option(i,D.prodotti[i].nome,p)).join('')}</optgroup>`:''}
+                ${U.prodotti(p,(_,i)=>!propri.has(i))}</select>`))+
             U.pannelli('Pannelli della filiera',[
                 ['schema','Schema',()=>mappaFiliera(c,p,piano,fasi,arrivo,luogo)],
                 ['impostazioni','Imposta filiera',()=>card('',`<div class="row controls filiera-controlli">
-                ${label('Prodotto',`<select data-change="prodotto-filiera">${U.prodotti(p)}</select>`)}
                 ${label('Comune di arrivo',`<select data-change="luogo-filiera">${U.luoghi(luogo)}</select>`)}
                 ${label('Quantità',`<select data-change="quantita-filiera">${[1,10,25,50,100].map(n=>option(n,n+' u.',quantita)).join('')}</select>`)}
             </div><p class="filiera-percorso">${catena}</p>
@@ -583,12 +605,9 @@
                 'Apri un sito produttivo dove è presente la risorsa e organizza la consegna.'):
                 'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)],
                 ['materiali','Materiali',()=>`<section class="card"><h3>Materie prime, componenti e prodotto</h3>
-                ${label('Stadio',`<select data-change="stadio-filiera">${option('','Tutti gli stadi',stadio)}
-                    ${[...fasi.keys()].map(livello=>option(livello,'Stadio '+livello,stadio)).join('')}</select>`)}
-                <details class="filiera-aiuto"><summary>Come leggere le quantità</summary><p>Le scorte locali e quelle in viaggio riducono il fabbisogno. Se hai già un semilavorato, le sue materie prime servono solo per la parte ancora mancante. Se scegli un impianto altrove, i trasferimenti sono a parte.</p></details>
-                ${[...fasi].filter(([livello])=>!stadio || Number(stadio)===livello).map(([livello,nodi])=>`<section class="filiera-stadio">
-                    <h4>Stadio ${livello} · ${N(nodi.length)} ${nodi.length===1?'bene':'beni'}</h4>
-                    <div class="filiera-elenco">${nodi.map(n=>faseFiliera(s,c,n,luogo,produzione && n.p===p)).join('')}</div></section>`).join('')}
+                ${label('Componente',`<select data-change="componente-filiera">${[...fasi].map(([i,nodi])=>
+                    `<optgroup label="Stadio ${i}">${nodi.map(n=>option(n.p,D.prodotti[n.p].nome,fase?.p)).join('')}</optgroup>`).join('')}</select>`)}
+                ${fase?faseFiliera(s,c,fase,luogo,produzione&&fase.p===p):''}
             </section>`],
                 ['destinazione','Destinazione',()=>sboccoFiliera(s,c,p,luogo,magazzino)],
                 ['distinta','Distinta e ricerca',()=>`<section class="card"><h3>Distinta, ricerca e catalogo</h3>
@@ -602,10 +621,11 @@
             ]);
     };
 
-    U.changes['stadio-filiera']=v=>{F.stadioFiliera=v;U.render();};
+    U.changes['stadio-filiera']=v=>{impostazioniFiliera(U.own()).stadio=Number(v);U.render();};
+    U.changes['componente-filiera']=v=>{impostazioniFiliera(U.own()).materiale=Number(v);U.render();};
     Object.assign(U.actions,{
-        'filiera-arrivo':id=>{F.arrivoFiliera=id;U.render();},
-        'filiera-modo':id=>{F.modalitaFiliera=id;U.render();},
+        'filiera-arrivo':id=>{impostazioniFiliera(U.own()).arrivo=id;U.render();},
+        'filiera-modo':id=>{impostazioniFiliera(U.own()).modo=id;U.render();},
         'filiera-compra':id=>{
             const [luogo,p,q]=id.split(':').map(Number);
             const costo=D.prezzoGrado(D.quotazione(U.s,luogo,p),'standard');
@@ -677,9 +697,9 @@
         'mercato-prodotto':p => { F.prodotto = Number(p); U.go('mercato'); },
         filiera:id => {
             const [p,luogo] = id.split(':').map(Number);
-            F.prodotto = p;
-            if (Number.isInteger(luogo)) selezionaLuogo(luogo);
-            F.stadioFiliera=undefined;
+            const c=U.own();
+            selezioneFiliera(c).prodotto=p;
+            if(D.citta[luogo])impostazioniFiliera(c).luogo=luogo;
             U.apriPannello('filiere','schema');
         },
         catalogo:() => {
@@ -691,9 +711,9 @@
     Object.assign(U.changes,{
         'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo),'mercato');},
         'prodotto-mappa':v => { F.prodotto = Number(v); U.render(); },
-        'prodotto-filiera':v => { F.prodotto = Number(v); F.stadioFiliera=undefined; U.render(); },
-        'quantita-filiera':v => { F.quantita = Number(v); U.render(); },
-        'luogo-filiera':v => { selezionaLuogo(v); U.render(); },
+        'prodotto-filiera':v => { selezioneFiliera(U.own()).prodotto=Number(v); U.apriPannello('filiere','schema'); },
+        'quantita-filiera':v => { impostazioniFiliera(U.own()).quantita=Number(v); U.render(); },
+        'luogo-filiera':v => { impostazioniFiliera(U.own()).luogo=Number(v); U.render(); },
         'settore-catalogo':v => { F.settore = v; F.elencoTutto = false; U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti(); },
         'cerca-catalogo':v => { F.ricerca = v; F.elencoTutto = false; U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti(); }
     });

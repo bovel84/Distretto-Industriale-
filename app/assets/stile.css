@@ -76,6 +76,13 @@ main{min-width:0;display:grid;gap:14px;align-content:start}
 .menu-pannelli button{flex:1 1 auto;min-height:42px;padding:4px 8px;font-size:.83rem}
 .menu-pannelli button[aria-pressed=true]{background:#dce6cd;border-color:#839777;color:var(--blue)}
 .pannello-corrente{display:grid;gap:10px;align-content:start;min-width:0}
+.scheda-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 10px}
+.scheda-tabs button{flex:1 1 auto;min-height:42px;padding:4px 8px;font-size:.85rem}
+.scheda-tabs button[aria-pressed=true]{background:#dce6cd;border-color:#839777;color:var(--blue)}
+.scheda-tabs+.pannello-corrente .card{grid-template-columns:minmax(0,1fr)}
+.scheda-tabs+.pannello-corrente select,.selezione-scheda select{width:100%;min-width:0}
+.selezione-scheda>label{flex:1 1 150px;min-width:0}
+.mappa-filiera.lineare>.mappa-nodo{flex:0 0 155px;height:auto;min-height:195px;align-self:stretch}
 .vita-bisogno{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:6px 0;border-top:1px solid var(--line)}
 .vita-bisogno :is(progress,small){grid-column:1/-1}
 .vita-bisogno>span{font-variant-numeric:tabular-nums}

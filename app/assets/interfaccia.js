@@ -200,6 +200,7 @@ globalThis.UI = (() => {
         filters.prodotto = D.scenario(s)?.profilo === 'startup' ? D.indice.pane : D.indice.grano;
         filters.book = 'TSP';
         pannelloAttivo.clear();
+        for (const k of ['lineePerSocieta','filierePerSocieta','societaViste','sedeScheda','mercatoScheda']) delete filters[k];
         impostaVelocita(0);
         chiudi();
         persist();
