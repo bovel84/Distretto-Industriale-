@@ -1,0 +1,46 @@
+name: Verifica e APK di prova
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verifica JavaScript
+        run: |
+          for file in app/assets/*.js scripts/*.cjs; do node --check "$file"; done
+          node scripts/verifica-produzione.cjs
+          node scripts/verifica-motore.cjs
+          node scripts/verifica-scenari.cjs
+  apk-prova:
+    needs: verifica
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Installa SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Compila APK con chiave temporanea
+        env:
+          DISTRETTO_KEY_DIR: ${{ runner.temp }}/distretto-chiave-prova
+        run: bash scripts/compila-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Distretto-Industriale-APK-PROVA
+          path: out/*.apk
+          if-no-files-found: error
