@@ -1011,8 +1011,8 @@
         const unita=x.tipo==='negozio'?risultatiNegozio(x).vendute||0:x.ultimo.prodotte||0;
         if(!cap||unita/cap<.78)return null;
         const q=quotazione(s,x.luogo,x.p);
-        const futuro={...x,livello:x.livello+1,personale:x.personale+1};
         const preventivo=prezzoUpgrade(x);
+        const futuro={...x,livello:x.livello+1,personale:x.personale+1,valore:x.valore+preventivo};
         if(!preventivo||posti(s,x.luogo)<1||cassa(c)-preventivo<riservaRivale(s,c))return null;
         const stima=x.tipo==='negozio'?DI.stimaNegozio(s,c,x):DI.stimaImpianto(s,c,x);
         const dopo=x.tipo==='negozio'?DI.stimaNegozio(s,c,futuro):DI.stimaImpianto(s,c,futuro);

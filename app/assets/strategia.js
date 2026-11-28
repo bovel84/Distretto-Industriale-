@@ -195,7 +195,7 @@
 
     // Acquisizione di un cespite, non del controllo azionario del venditore.
     function acquisisciSedeRivale(s,acquirente,riserva){
-        if(DI.controllo(s,acquirente.id)||acquirente.sedi.length>=100)return false;
+        if(DI.controllo(s,acquirente.id)||acquirente.sedi.length>=100||!Number.isFinite(riserva)||riserva<0)return false;
         const candidati=Object.values(s.societa).filter(c=>c!==acquirente&&!DI.controllo(s,c.id)&&
             (cassa(c)<12000||c.insoluto||bilancio(c).scaduti>0)).flatMap(c=>c.sedi.filter(x=>
                 !x.aperta&&x.tipo==='impianto'&&!x.inventarioDedicato&&DI.prodotti[x.p].settoreId===acquirente.settore&&
@@ -206,7 +206,17 @@
         const offerta=candidati.find(v=>{
             const prova={...v.x,aperta:true,approvv:'misto',ritmo:85,personale:Math.min(DI.organico(v.x),DI.posti(s,v.x.luogo)),valore:v.prezzo,fondo:0};
             const stima=DI.stimaImpianto(s,acquirente,prova);
-            return prova.personale>0&&stima.margine>0&&v.prezzo/stima.margine<=48;
+            // L'integrazione a valle può giustificare l'acquisizione anche senza sbocco all'ingrosso.
+            const bisogno=acquirente.sedi.filter(z=>z.aperta&&z.luogo===prova.luogo).reduce((tot,z)=>{
+                if(z.tipo==='negozio'&&DI.articoliNegozio(z).some(a=>a.p===prova.p))return tot+Math.floor(DI.capacita(acquirente,z)/DI.articoliNegozio(z).length);
+                if(z.tipo==='impianto')return tot+DI.capacita(acquirente,z)*(DI.prodotti[z.p].input.find(([p])=>p===prova.p)?.[1]||0);
+                return tot;
+            },0);
+            const costi=DI.costiMensiliSede(s,prova);
+            const evitato=DI.prezzoGrado(DI.quotazione(s,prova.luogo,prova.p),'standard');
+            const beneficioInterno=Math.min(bisogno,stima.possibile)*(evitato-stima.costo)-costi.stipendi-costi.fissi-costi.tasseLocali-costi.ammortamenti;
+            const beneficio=Math.max(stima.margine,beneficioInterno);
+            return prova.personale>0&&beneficio>0&&v.prezzo/beneficio<=48;
         });
         if(!offerta)return false;
         const {c,x,prezzo}=offerta;

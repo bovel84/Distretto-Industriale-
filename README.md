@@ -72,3 +72,5 @@ Nota compatibilità: la capacità fisica complessiva resta aggregata per comune,
 ## 6.0 — Mercati e concorrenza
 
 Il costo di lavorazione riflette livello, turni, utilizzo programmato e pressione energetica di settore. La scala riduce solo la lavorazione, non il costo dei materiali. La congiuntura differenzia domanda e costi per settore. I rivali tutelano una riserva di liquidità, cercano prezzi che coprano la merce, valutano ampliamenti tramite tempo di rientro e possono acquisire singoli impianti inattivi di altri rivali in difficoltà. Non acquisiscono il controllo azionario di altre società. I nuovi fattori sono calcolati da dati già salvati.
+
+La valutazione delle acquisizioni considera anche il risparmio potenziale sugli acquisti esterni quando esiste una filiera a valle nello stesso comune. Le verifiche del trasferimento utilizzano uno scenario sintetico a rendimento positivo.

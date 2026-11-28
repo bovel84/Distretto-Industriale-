@@ -293,3 +293,31 @@ assert.ok(D.congiunturaSettore(sScala,'edif').domanda<D.congiunturaSettore(sScal
 assert.ok(D.riservaRivale(sScala,cScala)>=18000);
 D.validaSalvataggio(D.copia(sScala));
 console.log('Economie di scala, costo effettivo e sensibilità settoriale: OK');
+
+const sAcq=D.nuovaPartita({...D.impostazioniIniziali,profilo:'conglomerato',seme:'ACQUISIZIONE-60'}),rAcq=Object.values(sAcq.societa).filter(c=>!D.controllo(sAcq,c.id));
+const compratore=rAcq.find(c=>c.settore==='agro'),venditore=rAcq.find(c=>c!==compratore);
+assert.ok(compratore&&venditore);
+const comuneAcq=D.connessi(sAcq,venditore.hq).find(i=>!D.preventivoSede(sAcq,venditore,'impianto',farina,i).errore&&!compratore.sedi.some(z=>z.aperta&&z.p===farina&&z.luogo===i));
+assert.ok(comuneAcq!==undefined);
+const sedeAcq=D.apriSede(sAcq,venditore,'impianto',farina,comuneAcq,85);
+assert.ok(sedeAcq.id);sedeAcq.aperta=false;
+const prezzoAcq=D.ricavoCessione(sedeAcq);
+D.addebitoObbligatorio(venditore,'gestione',D.cassa(venditore)+1,'Scenario di stress');
+const cassaVend=D.cassa(venditore),cassaComp=D.cassa(compratore),nSedi=compratore.sedi.length;
+// Isola la decisione finanziaria: scenario sintetico con rendimento positivo, non previsione reale.
+const stimaAcqOriginale=D.stimaImpianto;
+try{
+    D.stimaImpianto=()=>({margine:0,possibile:0,costo:100000});
+    assert.equal(D.acquisisciSedeRivale(sAcq,compratore,18000),false);
+    D.stimaImpianto=()=>({margine:Math.ceil(prezzoAcq/12),possibile:100,costo:1});
+    assert.equal(D.acquisisciSedeRivale(sAcq,compratore,cassaComp),false);
+    assert.equal(D.acquisisciSedeRivale(sAcq,compratore,18000),true);
+}finally{D.stimaImpianto=stimaAcqOriginale;}
+assert.equal(compratore.sedi.length,nSedi+1);
+assert.ok(!venditore.sedi.some(x=>x.id===sedeAcq.id));
+assert.equal(D.cassa(compratore),cassaComp-prezzoAcq);
+assert.equal(D.cassa(venditore),cassaVend+prezzoAcq);
+assert.equal(D.sum(Object.values(compratore.conti)),0);
+assert.equal(D.sum(Object.values(venditore.conti)),0);
+D.validaSalvataggio(D.copia(sAcq));
+console.log('Acquisizioni: filtro rendimento, riserva di cassa, trasferimento e quadrature: OK');
