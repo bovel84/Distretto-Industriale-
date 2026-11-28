@@ -623,6 +623,18 @@
         motivi[causa] = (motivi[causa] || 0)+1;
     }
 
+    // Risparmio di lavorazione, non sulle materie prime: scala e utilizzo della capacità.
+    function economiaScala(c,x){
+        if(x.tipo!=='impianto')return {fattore:1,risparmio:0,utilizzo:0};
+        const capacitaPiena=capacita(c,{...x,ritmo:100});
+        const utilizzo=capacitaPiena?clamp(obiettivoProduzione(c,x)/capacitaPiena,0,1):0;
+        const scala=Math.min(.16,.035*Math.max(0,x.livello-1)+.015*Math.max(0,(x.turni||1)-1));
+        const risparmio=scala*utilizzo;
+        return {fattore:1-risparmio,risparmio,utilizzo};
+    }
+    function costoLavorazione(s,c,x){
+        return prodotti[x.p].costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045)*economiaScala(c,x).fattore*DI.congiunturaSettore(s,prodotti[x.p].settoreId).costi;
+    }
     function obiettivoProduzione(c,x) {
         const capienza = capacita(c,x);
         return x.obiettivo > 0 ? Math.min(capienza,x.obiettivo) : capienza;
@@ -680,7 +692,7 @@
         let q = Math.min(giornaliera,riserva,limite);
         let causa = q < giornaliera ? (!riserva ? 'Riserva locale esaurita' : 'Scorta massima o resa estrattiva raggiunta') : '';
         if (p.risorsa && rinnovabili[x.p] && s.macro.evento === 5 && p.settoreId === 'agro') q = Math.min(q,Math.ceil(giornaliera*.70));
-        const costoUnita = p.costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045);
+        const costoUnita = costoLavorazione(s,c,x);
         const cassaCap = Math.floor((cassa(c)+.49)/costoUnita);
         if (cassaCap < q) causa = 'Cassa insufficiente per la lavorazione';
         q = Math.min(q,cassaCap);
@@ -988,6 +1000,26 @@
         }
     }
 
+    function riservaRivale(s,c){
+        const costi=sum(c.sedi.map(x=>{const a=costiMensiliSede(s,x);return a.stipendi+a.fissi+a.tasseLocali;}));
+        const rata=sum(c.mutui.map(x=>x.rata||0));
+        return Math.ceil(Math.max(18000,(costi+rata)*3.5+bilancio(c).scaduti)*(DI.fase(s).consumi<0?1.25:1));
+    }
+    function valutaEspansioneRivale(s,c,x){
+        if(!x.aperta||!x.personale||x.livello>=5)return null;
+        const cap=x.ultimo.cap||0;
+        const unita=x.tipo==='negozio'?risultatiNegozio(x).vendute||0:x.ultimo.prodotte||0;
+        if(!cap||unita/cap<.78)return null;
+        const q=quotazione(s,x.luogo,x.p);
+        const futuro={...x,livello:x.livello+1,personale:x.personale+1};
+        const preventivo=prezzoUpgrade(x);
+        if(!preventivo||posti(s,x.luogo)<1||cassa(c)-preventivo<riservaRivale(s,c))return null;
+        const stima=x.tipo==='negozio'?DI.stimaNegozio(s,c,x):DI.stimaImpianto(s,c,x);
+        const dopo=x.tipo==='negozio'?DI.stimaNegozio(s,c,futuro):DI.stimaImpianto(s,c,futuro);
+        const beneficio=dopo.margine-stima.margine;
+        if(beneficio<=0||preventivo/beneficio>42||q.domanda<=unita*1.1)return null;
+        return {x,preventivo,beneficio,rientro:preventivo/beneficio};
+    }
     function decisioniRivali(s,c) {
         const i = imprese.findIndex(x => x.id === c.id);
         if (i < 0) return;
@@ -995,7 +1027,7 @@
         const strategia = c.strategia || DI.classi[c.id];
         const aggressivita = DI.scenario(s)?.aggressivita || 1;
         const patrimonio = bilancio(c).patrimonio;
-        const debole = cassa(c) < 11500 || c.insoluto > 0;
+        const debole = cassa(c) < 11500 || c.insoluto > 0 || bilancio(c).scaduti>0;
         const rivalita = !DI.termina(c);
         const politica = strategia === 'costi' ? {grado:'economica',prezzo:.94,ritmo:93,mesi:5}
             : strategia === 'premium' ? {grado:'scelta',prezzo:1.10,ritmo:75,mesi:7}
@@ -1014,7 +1046,10 @@
                 const elasticita = DI.profilo(s,x.luogo).elasticita;
                 const premio = strategia === 'premium' ? clamp(1+(qualità-65)*.004-(elasticita-2.20)*.035,.91,1.17) : 1;
                 const scarto = vendute > d.domanda*.36 ? 1.035 : (s.mese > 1 && vendute < d.domanda*.12 ? .92 : .995);
-                x.prezzo = clamp(round(x.prezzo*.44+d.prezzo*scarto*politica.prezzo*premio*.56),1,round(d.prezzo*1.38));
+                const costoMerce=vendute?(x.ultimo.costoVenduto||0)/vendute:prezzoGrado(d,politica.grado);
+                const obiettivo=round(x.prezzo*.44+d.prezzo*scarto*politica.prezzo*premio*.56);
+                const minimo=Math.min(round(d.prezzo*1.38),Math.max(1,Math.ceil(costoMerce*1.04)));
+                x.prezzo = clamp(obiettivo,minimo,round(d.prezzo*1.38));
             }
             x.qualitaAcquisti = politica.grado;
             if (strategia === 'verticale' && x.tipo === 'impianto' && bene.input.length &&
@@ -1050,13 +1085,21 @@
         }
         const intervallo = Math.max(2,round(politica.mesi/aggressivita));
         if (s.mese < 4 || debole || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= round(12*aggressivita)) return;
+        const riserva=riservaRivale(s,c);
+        if(cassa(c)<=riserva)return;
+        const ampliamento=c.sedi.filter(x=>x.tipo!=='deposito').map(x=>valutaEspansioneRivale(s,c,x)).filter(Boolean).sort((a,b)=>a.rientro-b.rientro)[0];
+        if(ampliamento && !amplia(c,ampliamento.x)){
+            cambiaPersonale(s,c,ampliamento.x,ampliamento.x.personale+1,ampliamento.x.salario);
+            notizia(s,c.nome+' amplia '+prodotti[ampliamento.x.p].nome.toLowerCase()+' dopo aver valutato il ritorno dell’investimento.',c.id);return;
+        }
+        if(strategia==='opportunita' && DI.acquisisciSedeRivale(s,c,riserva))return;
         if ((strategia === 'verticale' || strategia === 'costi' && !s.scenario) && cassa(c) > 57000 && focus) {
             const produzioni = c.sedi.filter(x => x.aperta && x.tipo === 'impianto');
             const bersagli = [focus.p,...produzioni.map(x => x.p)];
             const p = bersagli.flatMap(id => prodotti[id].input.map(([ing]) => ing)).find(ing => !produzioni.some(x => x.p === ing));
             if (p !== undefined) {
                 const luogo = prodotti[p].risorsa ? scegliRisorsa(s,p,focus.luogo) : focus.luogo;
-                if (luogo !== undefined && cassa(c) > costoSede('impianto',p,luogo,s)+29000) {
+                if (luogo !== undefined && !preventivoSede(s,c,'impianto',p,luogo).errore && cassa(c)-preventivoSede(s,c,'impianto',p,luogo).totale>=riserva) {
                     const x = apriSede(s,c,'impianto',p,luogo,88);
                     if (typeof x !== 'string') {
                         x.approvv = 'misto';
@@ -1069,6 +1112,8 @@
         const candidati = [];
         for (const p of imp.priorita.map(id => indice[id])) for (const luogo of DI.connessi(s,c.hq).slice(0,10)) {
             if (punti.some(x => x.luogo === luogo && x.p === p)) continue;
+            const preventivo=preventivoSede(s,c,'negozio',p,luogo);
+            if(preventivo.errore||cassa(c)-preventivo.totale<riserva)continue;
             const q = quotazione(s,luogo,p);
             const vendite = sum(Object.values(q.ultimo.societa || {}).map(v => v.q))+(q.ultimo.esterno || 0);
             const margine = Math.max(1,q.prezzo-prezzoGrado(q,politica.grado));
@@ -1387,7 +1432,7 @@
         return s;
     }
 
-    Object.assign(DI,{registraMarchio,licenzePossibili,configuraLicenza,licenzaSede,pagaRoyalty,preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
+    Object.assign(DI,{economiaScala,costoLavorazione,riservaRivale,valutaEspansioneRivale,decisioniRivali,registraMarchio,licenzePossibili,configuraLicenza,licenzaSede,pagaRoyalty,preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
         spazio,spazioTotale,pesoStoccato,rilevaCosti,postiNegozio,articoliNegozio,vistaReferenza,risultatiNegozio,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});

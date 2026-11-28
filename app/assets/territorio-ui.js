@@ -24,6 +24,11 @@
             ${config.obiettivo !== 'libera' ? `<div><small>${E(obiettivo.nota)}</small><div><b>${E(progressi)}</b></div></div>` : ''}`);
     }
 
+    function settoriCongiuntura(s){
+        const dati=Object.entries(D.settori).map(([id,nome])=>({nome,...D.congiunturaSettore(s,id)})).sort((a,b)=>b.domanda-a.domanda);
+        return card('Congiuntura per settore', '<small>Pressione aggiuntiva sulla domanda e sui costi di lavorazione. Non rappresenta una previsione dei ricavi.</small>'+
+            table(['Settore','Domanda','Costi industriali'],dati.map(x=>[E(x.nome),U.valore(x.domanda-1,()=>P(x.domanda-1)),U.valore(1-x.costi,()=>P(x.costi-1))])));
+    }
     U.views.quadro = () => {
         const s = U.s;
         const c = U.own();
@@ -58,7 +63,7 @@
                 ${stat('Utile ultimo mese',r ? M(r.utile) : '—',r ? M(r.ricavi)+' di ricavi' : 'Primo mese da chiudere',r ? U.status(r.utile) : '')}
                 ${stat('Debiti bancari',M(b.mutui),N(lavoro)+' '+U.plural(lavoro,'addetto','addetti'))}
             </div>
-            ${quadroScenario(s)}
+            ${quadroScenario(s)}${settoriCongiuntura(s)}
             ${avvisi.length ? card('Scadenze da gestire',`<p>${avvisi.map(E).join(' · ')}</p><div>${btn('Apri bilancio','go','bilancio')}</div>`,'banner-note') : ''}
             <div class="grid">
                 ${card(ciclo.nome,`<p><b>${E(evento.nome)}</b>. ${E(evento.nota)}</p><div class="row">${pill('Tasso base '+P(m.tasso))}

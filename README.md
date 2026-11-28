@@ -68,3 +68,7 @@ Inventario dedicato facoltativo per singola sede: attivalo nella scheda Inventar
 Registra un nome per ciascun prodotto, segui la notorietà e concedi licenze annuali a negozi indipendenti idonei. La royalty del 5% in interfaccia è calcolata sui ricavi realmente incassati dal partner, non su una rendita garantita; il marchio deve essere più noto di quello del partner. I negozi affiliati usano la propria merce. Il motore ammette anche aliquote del 3% e 7%. Illustrazioni isometriche offline nell’atlante `arte/distretto-atlante.webp` e ritratto del direttore.
 
 Nota compatibilità: la capacità fisica complessiva resta aggregata per comune, pur essendo separate le quantità e le destinazioni dei lotti. I contratti fissi e gli acquisti manuali alimentano il deposito comune. Le rotte vengono ricalcolate quando cambia la modalità di inventario. L'APK richiede la chiave di firma dell'edizione installata.
+
+## 6.0 — Mercati e concorrenza
+
+Il costo di lavorazione riflette livello, turni, utilizzo programmato e pressione energetica di settore. La scala riduce solo la lavorazione, non il costo dei materiali. La congiuntura differenzia domanda e costi per settore. I rivali tutelano una riserva di liquidità, cercano prezzi che coprano la merce, valutano ampliamenti tramite tempo di rientro e possono acquisire singoli impianti inattivi di altri rivali in difficoltà. Non acquisiscono il controllo azionario di altre società. I nuovi fattori sono calcolati da dati già salvati.

@@ -54,6 +54,14 @@
         return bene.settoreId === 'edif' ? .43 : .31;
     }
 
+    // Sensibilità settoriali diverse a credito, consumi, energia e ciclo degli investimenti.
+    const sensibilitaSettori={agro:[.15,.25],salute:[.10,.15],edif:[1.35,1.10],mac:[1.10,1.10],met:[.85,.9],legno:[.80,.65],elet:[.85,.65],tess:[.65,.35],energia:[.25,.40],chim:[.55,.70],imball:[.45,.45]};
+    function congiunturaSettore(s,id){
+        const [ciclo,credito]=sensibilitaSettori[id]||[.5,.5],f=fase(s),m=s.macro;
+        const domanda=clamp(1+f.consumi*ciclo*1.1-(m.tasso-.03)*credito*2.8,.76,1.22);
+        const costi=clamp(1+(m.energia-1)*({met:.25,chim:.22,energia:.18,edif:.16,mac:.13}[id]||.06),.90,1.15);
+        return {domanda,costi};
+    }
     function domandaBase(s,i,p) {
         const bene = prodotti[p];
         const luogo = DI.comune(s,i);
@@ -68,7 +76,7 @@
         const ciclo = (s.macro.spesa || 1)**(.35+(1-ess)*2.4);
         const sentimento = evento.domanda**(.45+(1-ess)*1.3);
         return Math.max(2,round(bene.base*luogo.domanda*(s.pop[i]/luogo.abitanti)*scalaPrezzo*
-            stagione*reddito*mercatoLavoro*ciclo*sentimento*impulso));
+            stagione*reddito*mercatoLavoro*ciclo*sentimento*impulso*congiunturaSettore(s,bene.settoreId).domanda));
     }
 
     function attrattiva(s,x,prezzoDiLista,qualita,marchio) {
@@ -142,5 +150,5 @@
         }
     }
 
-    Object.assign(DI,{fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,attrattiva,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
+    Object.assign(DI,{congiunturaSettore,fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,attrattiva,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
 })();

@@ -278,3 +278,18 @@ D.configuraInventario(cFlusso,fFlusso,false);D.configuraInventario(cFlusso,nFlus
 assert.equal(cFlusso.rotteFiliera.length,0);
 D.validaSalvataggio(D.copia(sFlusso));
 console.log('Flusso industriale e vendite con inventari isolati: OK');
+
+const sScala=D.nuovaPartita({...D.impostazioniIniziali,profilo:'pmi',seme:'SCALA-60'}),cScala=sScala.societa[D.CAPOGRUPPO];
+const xScala=D.apriSede(sScala,cScala,'impianto',farina,0,100);
+assert.ok(xScala.id);
+const baseScala=D.costoLavorazione(sScala,cScala,xScala);
+const grandeScala={...xScala,livello:5,personale:10,turni:3};
+assert.ok(D.economiaScala(cScala,grandeScala).risparmio>0);
+assert.ok(D.costoLavorazione(sScala,cScala,grandeScala)<baseScala);
+assert.ok(D.economiaScala(cScala,{...grandeScala,ritmo:0}).risparmio===0);
+assert.equal(D.stimaImpianto(sScala,cScala,grandeScala).variabile,D.costoLavorazione(sScala,cScala,grandeScala));
+sScala.macro.fase=3;sScala.macro.tasso=.07;
+assert.ok(D.congiunturaSettore(sScala,'edif').domanda<D.congiunturaSettore(sScala,'agro').domanda);
+assert.ok(D.riservaRivale(sScala,cScala)>=18000);
+D.validaSalvataggio(D.copia(sScala));
+console.log('Economie di scala, costo effettivo e sensibilità settoriale: OK');

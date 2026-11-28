@@ -79,6 +79,7 @@
             <section><h4>Input</h4>${input || '<small>Nessuna materia prima distinta</small>'}</section>
             <section><h4>Lavorazione</h4><small>${N(piano.capacita)} u./mese · ${N(x.turni || 1)} ${U.plural(x.turni || 1,'turno','turni')}</small>
                 <small>Piano ${N(piano.piano)} · stima ${N(piano.possibile)} u. · ${N(piano.perTurno)} u. con un turno</small>
+                <small>Economia di scala: ${P(piano.scala.risparmio)} di risparmio sulla lavorazione · ${U.decimi.format(piano.variabile)} €/u. di lavorazione</small>
                 <progress class="${sat>.95 ? 'satura' : sat<.50 && cap ? 'bassa' : ''}" value="${Math.min(1,sat)}" max="1" aria-label="Capacità utilizzata"></progress>
                 <small>${cap ? P(sat)+' di capacità utilizzata' : 'In attesa di produzione'}</small></section>
             <section><h4>Output</h4><b>${E(prodotto.nome)}</b><small>${N(r.prodotte || 0)} u. prodotte</small>

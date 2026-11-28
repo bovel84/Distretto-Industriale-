@@ -75,7 +75,8 @@
             return {p:k,dose,qualita:lotti.qualita,scorte:lotti.q,inArrivo:transito,prezzo,massimo:Math.floor((unita+esterni)/dose),richiesto:dose*piano};
         });
         const riserva = p.risorsa ? s.riserve[i][x.p] || 0 : Infinity;
-        const variabile = p.costo*s.macro.energia*s.macro.prezzi*(1-D.livelloRicerca(c,x.p)*.045);
+        const scala=D.economiaScala(c,{...sede,obiettivo});
+        const variabile = D.costoLavorazione(s,c,{...sede,obiettivo});
         const costo = sum(input.map(l => l.prezzo*l.dose))+variabile;
         const limiteScorte = Math.max(0,p.cap*3*x.livello-(x.inventarioDedicato?D.scortaSede(c,x,x.p):D.scortaTotale(c,x.p))-D.arriviSede(c,x,x.p));
         const vincoli = [
@@ -92,7 +93,7 @@
         const domanda = rivendita.ritiro;
         const vendita = Math.min(possibile,domanda);
         const margine = round((rivendita.offerta-costo)*vendita-totaleFissi);
-        return {input,piano,capacita,possibile,costo,riserva,domanda,vendita,margine,collo:possibile < piano ? limite.causa : '',
+        return {input,piano,capacita,possibile,costo,variabile,scala,riserva,domanda,vendita,margine,collo:possibile < piano ? limite.causa : '',
             perTurno:D.capacita(c,{...sede,turni:1,personale:Math.min(sede.personale,D.organico({...sede,turni:1}))})};
     }
 

@@ -193,6 +193,31 @@
         return '';
     }
 
+    // Acquisizione di un cespite, non del controllo azionario del venditore.
+    function acquisisciSedeRivale(s,acquirente,riserva){
+        if(DI.controllo(s,acquirente.id)||acquirente.sedi.length>=100)return false;
+        const candidati=Object.values(s.societa).filter(c=>c!==acquirente&&!DI.controllo(s,c.id)&&
+            (cassa(c)<12000||c.insoluto||bilancio(c).scaduti>0)).flatMap(c=>c.sedi.filter(x=>
+                !x.aperta&&x.tipo==='impianto'&&!x.inventarioDedicato&&DI.prodotti[x.p].settoreId===acquirente.settore&&
+                (!DI.prodotti[x.p].risorsa||s.riserve[x.luogo][x.p]>0)&&!acquirente.sedi.some(z=>z.aperta&&z.p===x.p&&z.luogo===x.luogo))
+            .map(x=>({c,x,prezzo:DI.ricavoCessione(x)})))
+            .filter(v=>v.prezzo>0&&v.prezzo>=v.x.terreno&&cassa(acquirente)-v.prezzo>=riserva)
+            .sort((a,b)=>a.prezzo-b.prezzo||a.x.id.localeCompare(b.x.id));
+        const offerta=candidati.find(v=>{
+            const prova={...v.x,aperta:true,approvv:'misto',ritmo:85,personale:Math.min(DI.organico(v.x),DI.posti(s,v.x.luogo)),valore:v.prezzo,fondo:0};
+            const stima=DI.stimaImpianto(s,acquirente,prova);
+            return prova.personale>0&&stima.margine>0&&v.prezzo/stima.margine<=48;
+        });
+        if(!offerta)return false;
+        const {c,x,prezzo}=offerta;
+        const nuova={...DI.copia(x),id:nuovaVoce(s,'sede'),aperta:true,ritmo:85,approvv:'misto',personale:Math.min(DI.organico(x),DI.posti(s,x.luogo)),
+            valore:prezzo,fondo:0,eta:0,ultimo:{},obiettivo:0,costoEdificio:prezzo-x.terreno};
+        DI.cedi(c,x);
+        registra(acquirente,'Acquisizione stabilimento · '+c.nome,[['impianti',prezzo],['cassa',-prezzo]],'investimento');
+        acquirente.sedi.push(nuova);
+        DI.notizia(s,acquirente.nome+' rileva uno stabilimento di '+c.nome+' a '+DI.citta[x.luogo].nome+'.',acquirente.id);
+        return true;
+    }
     function investiRivale(s,c,id,acquista) {
         const t = s.borsa[id];
         if (!t || c.id === id) return 0;
@@ -220,6 +245,6 @@
         return quantita;
     }
 
-    Object.assign(DI,{classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
+    Object.assign(DI,{acquisisciSedeRivale,classi,archetipo,preventivoFido,apriFido,tassoFido,muoviFido,servizioFido,flottante,azioniVotanti,
         preventivoEmissione,emettiAzioni,limiteBuyback,riacquista,portaRamo,incorpora,investiRivale});
 })();
