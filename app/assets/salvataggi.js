@@ -44,6 +44,18 @@
                 r.a.length>80 || r.da===r.a || !intero(r.q,1,5000) || (r.p!==undefined && !intero(r.p,0,D.prodotti.length-1))) ||
                 new Set(rotte.map(r=>JSON.stringify([r.da,r.a,r.p ?? c.sedi.find(x=>x.id===r.da)?.p]))).size!==rotte.length) throw Error('Collegamenti di filiera non validi.');
         }
+        if(c.direttore!==undefined){
+            const d=c.direttore;
+            if(!oggetto(d)||!['manutenzione','produzione','commerciale'].includes(d.ruolo)||!intero(d.riserva,0,1e12)||!intero(d.budget,1000,100000)||
+                !intero(d.mese,0,s.mese)||!intero(d.speso,0,100000)||!intero(d.interventi,0,500))throw Error('Mandato direttore non valido.');
+        }
+        if(c.contrattiAcquisto!==undefined){
+            const a=c.contrattiAcquisto;
+            if(!lista(a)||a.length>30||a.some(x=>!oggetto(x)||typeof x.id!=='string'||x.id.length>80||!intero(x.p,0,D.prodotti.length-1)||
+                !intero(x.luogo,0,D.citta.length-1)||!intero(x.q,1,500)||!intero(x.prezzo,1,1e7)||!intero(x.inizio,1,1e6)||
+                !intero(x.fine,x.inizio,x.inizio+11)||!intero(x.mese,0,s.mese)||!intero(x.consegnate,0,x.q))||
+                new Set(a.map(x=>x.luogo+':'+x.p)).size!==a.length||new Set(a.map(x=>x.id)).size!==a.length)throw Error('Contratti di acquisto non validi.');
+        }
         if(c.ordiniFornitura!==undefined){
             const o=c.ordiniFornitura;
             if(!lista(o)||o.length>100||o.some(x=>!oggetto(x)||!intero(x.p,0,D.prodotti.length-1)||!intero(x.luogo,0,D.citta.length-1)||

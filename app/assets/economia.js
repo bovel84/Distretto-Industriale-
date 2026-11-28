@@ -341,6 +341,95 @@
         return '';
     }
 
+    // Contratto esterno: prezzo bloccato, quantità mensile impegnativa, consegne frazionate.
+    function preventivoContrattoAcquisto(s,p,luogo,q,mesi){
+        if(!Number.isSafeInteger(p)||!prodotti[p]||!Number.isSafeInteger(luogo)||!citta[luogo]||
+            !Number.isSafeInteger(q)||q<1||q>500||![3,6,12].includes(mesi))return null;
+        const prezzo=Math.max(1,Math.ceil(prezzoGrado(quotazione(s,luogo,p),'standard')*(1+(mesi===12?.08:mesi===6?.05:.03))));
+        return {prezzo,q,mesi,mensile:prezzo*q,totale:prezzo*q*mesi};
+    }
+    function contrattoAcquisto(s,c,d){
+        const lista=c.contrattiAcquisto||[];
+        if(d.azione==='recedi'){
+            const x=lista.find(o=>o.id===d.id);
+            if(!x)return 'Contratto assente.';
+            const residuo=Math.max(0,x.fine-s.mese)*x.q+Math.max(0,x.q-(x.mese===s.mese?x.consegnate:0));
+            const penale=Math.ceil(residuo*x.prezzo*.15);
+            if(penale>cassa(c))return 'Liquidità insufficiente per il recesso.';
+            spesa(c,'penali',penale,'Recesso fornitura · '+prodotti[x.p].nome);
+            c.contrattiAcquisto=lista.filter(o=>o!==x);return '';
+        }
+        const v=preventivoContrattoAcquisto(s,d.p,d.luogo,d.q,d.mesi);
+        if(!v||d.prezzo!==v.prezzo)return 'Preventivo cambiato o parametri non validi.';
+        if(lista.length>=30||lista.some(o=>o.p===d.p&&o.luogo===d.luogo))return 'Contratto già presente o limite raggiunto.';
+        if(cassa(c)<v.mensile)return 'Liquidità inferiore al primo impegno mensile.';
+        // Avvio dal prossimo mese: nessun impegno retroattivo.
+        c.contrattiAcquisto=[...lista,{id:DI.nuovaVoce(s,'forn'),p:d.p,luogo:d.luogo,q:v.q,prezzo:v.prezzo,
+            inizio:s.mese+1,fine:s.mese+v.mesi,mese:0,consegnate:0}];
+        return '';
+    }
+    function eseguiContrattiAcquisto(s,c){
+        for(const x of c.contrattiAcquisto||[]){
+            if(s.mese<x.inizio||s.mese>x.fine)continue;
+            if(x.mese!==s.mese){x.mese=s.mese;x.consegnate=0;}
+            const dovute=Math.floor(x.q*s.giorno/30)-x.consegnate;
+            const q=Math.min(dovute,spazio(c,x.luogo),Math.floor(cassa(c)/x.prezzo));
+            if(q<=0)continue;
+            const costo=q*x.prezzo;
+            registra(c,'Fornitura a prezzo fisso · '+prodotti[x.p].nome,[['scorte',costo],['cassa',-costo]],'operativo');
+            aggiungi(c,x.luogo,x.p,[creaLotto(s,c,x.luogo,x.p,q,costo,DI.qualitàImportata(s,x.luogo,x.p,'standard'))]);
+            x.consegnate+=q;
+        }
+    }
+    function chiudiContrattiAcquisto(s,c){
+        if(!c.contrattiAcquisto?.length)return;
+        for(const x of c.contrattiAcquisto){
+            if(s.mese<x.inizio||s.mese>x.fine)continue;
+            const mancanti=x.q-(x.mese===s.mese?x.consegnate:0);
+            addebitoObbligatorio(c,'penali',Math.ceil(mancanti*x.prezzo*.15),'Impegno fornitura non ritirato · '+prodotti[x.p].nome);
+        }
+        c.contrattiAcquisto=c.contrattiAcquisto.filter(x=>x.fine>s.mese);
+    }
+
+    // Direttore operativo: mandato mensile esplicito, costi e limite di liquidità.
+    function configuraDirettore(c,d){
+        if(d.attivo===false){delete c.direttore;return '';}
+        if(d.attivo!==true||!Number.isSafeInteger(d.riserva)||d.riserva<0||d.riserva>1e12||
+            !Number.isSafeInteger(d.budget)||d.budget<1000||d.budget>100000||
+            !['manutenzione','produzione','commerciale'].includes(d.ruolo))return 'Mandato del direttore non valido.';
+        const vecchio=c.direttore;
+        c.direttore={ruolo:d.ruolo,riserva:d.riserva,budget:d.budget,mese:vecchio?.mese||0,speso:vecchio?.speso||0,interventi:vecchio?.interventi||0};
+        return '';
+    }
+    function eseguiDirettore(s,c){
+        const d=c.direttore;
+        if(!d||d.mese===s.mese||!DI.controllo(s,c.id))return;
+        d.mese=s.mese;d.speso=0;d.interventi=0;
+        const stipendio=900;
+        if(Math.min(d.budget,cassa(c)-d.riserva)<stipendio)return;
+        spesa(c,'stipendi',stipendio,'Compenso direttore aziendale');d.speso=stipendio;
+        const margine=()=>Math.max(0,Math.min(d.budget-d.speso,cassa(c)-d.riserva));
+        for(const x of c.sedi.filter(x=>x.aperta)){
+            if(d.ruolo==='manutenzione'&&x.stato<80){
+                const costo=prezzoRevisione(x);
+                if(costo>0&&costo<=margine()&&!revisione(c,x)){d.speso+=costo;d.interventi++;}
+            }else if(d.ruolo==='produzione'&&x.tipo==='impianto'){
+                // Non assume né cambia turni: evita impegni fissi non autorizzati.
+                const obiettivo=capacita(c,x);
+                if(!x.obiettivo||x.obiettivo>obiettivo){if(x.obiettivo!==obiettivo){x.obiettivo=obiettivo;d.interventi++;}}
+                if(x.giorniScorta!==6){x.giorniScorta=6;d.interventi++;}
+            }
+        }
+        if(d.ruolo==='commerciale'){
+            const beni=[...new Set(c.sedi.filter(x=>x.aperta&&x.tipo==='negozio').flatMap(x=>articoliNegozio(x).map(v=>v.p)))];
+            for(const p of beni){
+                const budget=Math.min(1500,Math.floor(margine()));
+                if(budget<300)break;
+                if((c.marchio[p]||.03)<.65&&!pubblicita(c,p,budget)){d.speso+=budget;d.interventi++;}
+            }
+        }
+    }
+
     // Mandato di acquisto: non è una consegna garantita, il prezzo è un tetto.
     function configuraFornitura(s,c,d) {
         const {p,luogo,target,prezzoMax,riserva,mesi,fornitore}=d;
@@ -1002,6 +1091,7 @@
         const parent = s.societa[DI.CAPOGRUPPO];
         for (const c of aziende) {
             costiStruttura(s,c);
+            chiudiContrattiAcquisto(s,c);
             DI.servizioMutui(s,c);
             if (DI.servizioFido) DI.servizioFido(s,c);
             const stoccaggio = sum(Object.values(c.magazzini).map(DI.quantitaLotti));
@@ -1059,7 +1149,7 @@
             deperimento(s,c);
             DI.arrivi(s,c);
         }
-        for(const c of aziende) eseguiForniture(s,c);
+        for(const c of aziende){eseguiDirettore(s,c);eseguiContrattiAcquisto(s,c);eseguiForniture(s,c);}
         const linee = aziende.flatMap(c => c.sedi.filter(x => x.tipo === 'impianto' && x.aperta).map(x => ({c,x})))
             .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
         pianificaMateriali(s,linee);
@@ -1234,7 +1324,7 @@
         return s;
     }
 
-    Object.assign(DI,{configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
+    Object.assign(DI,{preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
         spazio,spazioTotale,pesoStoccato,rilevaCosti,postiNegozio,articoliNegozio,vistaReferenza,risultatiNegozio,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});

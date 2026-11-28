@@ -130,6 +130,7 @@
         });
         const ordini=c.ordiniFornitura||[];
         return heading('Operazioni','Logistica','',btn('Mappa','go','mappa'))+
+            card('Contratti a prezzo fisso',(c.contrattiAcquisto||[]).map(x=>`<article class="filiera-fase"><b>${E(D.prodotti[x.p].nome)} · ${E(D.citta[x.luogo].nome)}</b><small>${N(x.q)} u./mese · ${M(x.prezzo)}/u. fisso · ${N(x.consegnate)} ritirate nel mese · scadenza ${U.date(x.fine)}</small>${btn('Recedi','contratto-recedi',x.id,'text-button')}</article>`).join('')||no('Nessun contratto a prezzo fisso.'))+
             card('Acquisti programmati',ordini.length?ordini.map(o=>`<article class="filiera-fase"><b>${E(D.prodotti[o.p].nome)} · ${E(D.citta[o.luogo].nome)}</b><small>${o.scadenza>=U.s.mese?'Attivo':'Scaduto'} · ${N(o.target)} u. obiettivo · ${M(o.prezzoMax)}/u. massimo · ${E(U.s.societa[o.fornitore]?.nome|| (o.fornitore?'Fornitore non disponibile':'Grossista'))}</small><div class="row">${btn('Modifica','ordine-fornitura',o.luogo+':'+o.p)}${btn('Rimuovi','ordine-fornitura-rimuovi',o.luogo+':'+o.p,'text-button')}</div></article>`).join(''):no('Non hai ancora programmato acquisti.')+btn('Apri forniture','go','mercato'))+
             card('Rifornimenti automatici',attive.length?`<div class="filiera-elenco">${attive.join('')}</div>`:
                 no('Apri una scheda di filiera e scegli una sede di partenza e una di destinazione.')+btn('Apri filiere','go','filiere'))+

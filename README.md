@@ -56,3 +56,7 @@ Mappa visuale delle ricette per stadio, con dipendenze esplicite e accesso diret
 Il confronto «Acquisto o produzione?» usa il listino corrente, i costi fissi e variabili stimati, il costo logistico e l'investimento necessario. I nuovi profili Agricolo e Industriale avviano rispettivamente un campo di grano e un panificio ove il sito sia disponibile. La modalità Conglomerato dà accesso alla gestione della holding.
 
 Da Mercato → Ingrosso e logistica puoi programmare acquisti periodici fino a una scorta obiettivo, selezionando un grossista o un'impresa fornitrice, un prezzo massimo consegnato, una riserva di liquidità e una durata. Il motore verifica quotidianamente scorte, arrivi e disponibilità prima della produzione. I mandati sono visibili e modificabili in Logistica. Non sono contratti a prezzo fisso né consegne garantite.
+
+## Contratti e direzione (seconda fase)
+
+I contratti a prezzo fisso con grossisti esterni durano 3, 6 o 12 mesi, partono dal prossimo mese e consegnano quote giornaliere; penale del 15% sulla quantità non ritirata e sul recesso. Il direttore esegue un mandato mensile di manutenzione, pianificazione produttiva o marketing con compenso di 900 €, tetto di spesa e riserva di cassa. Non apre sedi o assume debiti. Le scorte sono ancora per comune.

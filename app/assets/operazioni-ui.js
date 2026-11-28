@@ -249,6 +249,28 @@
         return `<div class="row full passi">${btn('−5%','passo-valore',campo+':-1')}${btn('+5%','passo-valore',campo+':1')}${btn('Auto','passo-valore',campo+':0')}</div>`;
     }
 
+    U.actions['contratto-acquisto']=id=>{
+        const [luogo,p]=id.split(':').map(Number),s=U.s,c=U.own();
+        if(c.contrattiAcquisto?.some(x=>x.p===p&&x.luogo===luogo)){U.go('logistica');return;}
+        U.apri('Contratto a prezzo fisso · '+D.prodotti[p].nome,`<form class="grid-form" data-form="contratto-acquisto" data-id="${id}">
+            ${label('Quantità mensile',inputNum('q',30,1,500))}
+            ${label('Durata',selectName('mesi',[3,6,12].map(m=>option(m,m+' mesi',6)).join('')))}
+            <p class="full form-help">Grossista esterno. Parte il prossimo mese, con prezzo bloccato e consegne giornaliere. Le quantità non ritirate per spazio o liquidità generano una penale del 15%. Il recesso comporta una penale del 15% sugli impegni residui.</p>
+            ${send('Calcola preventivo')}</form>`,'cassetto');
+    };
+    U.forms['contratto-acquisto']=(f,el)=>{
+        const [luogo,p]=el.dataset.id.split(':').map(Number),q=Number(f.get('q')),mesi=Number(f.get('mesi')),v=D.preventivoContrattoAcquisto(U.s,p,luogo,q,mesi);
+        if(!v)return U.toast('Parametri non validi',true);
+        U.conferma('Firma contratto',M(v.prezzo)+'/u. · '+M(v.mensile)+'/mese · impegno totale '+M(v.totale)+' · penale 15% sugli impegni non ritirati.',
+            ()=>U.comando('contrattoAcquisto',{p,luogo,q,mesi,prezzo:v.prezzo},'Contratto firmato',()=>U.chiudi()),'Firma');
+    };
+    U.actions['contratto-recedi']=id=>{
+        const c=U.own(),x=c.contrattiAcquisto?.find(o=>o.id===id);
+        if(!x)return;
+        const residuo=Math.max(0,x.fine-U.s.mese)*x.q+Math.max(0,x.q-(x.mese===U.s.mese?x.consegnate:0));
+        U.conferma('Recedi dal contratto','Penale massima residua '+M(Math.ceil(residuo*x.prezzo*.15)),
+            ()=>U.comando('contrattoAcquisto',{azione:'recedi',id},'Contratto chiuso'),'Recedi');
+    };
     U.actions['ordine-fornitura']=id=>{
         const [luogo,p]=id.split(':').map(Number),s=U.s,c=U.own(),m=D.quotazione(s,luogo,p);
         const attuale=c.ordiniFornitura?.find(x=>x.p===p&&x.luogo===luogo),offerte=D.offerteDomestiche(s,c,luogo,p);
@@ -281,7 +303,7 @@
         const ritiro = Math.min(mercato.ritiro,dispon);
         const destinazione = D.connessi(s,loc)[1];
         const mandato=c.ordiniFornitura?.find(o=>o.p===p&&o.luogo===loc);
-        return card('Rifornimento programmato',`<p>${mandato?(mandato.scadenza>=s.mese?'Attivo':'Scaduto')+' · scorta obiettivo '+N(mandato.target)+' u. · massimo '+M(mandato.prezzoMax)+'/u.':'Imposta un riordino automatico con prezzo massimo e liquidità minima.'}</p>${btn(mandato?'Modifica mandato':'Programma acquisti','ordine-fornitura',loc+':'+p,'primary')}`)+`<div class="grid">
+        return card('Rifornimento programmato',`<p>${mandato?(mandato.scadenza>=s.mese?'Attivo':'Scaduto')+' · scorta obiettivo '+N(mandato.target)+' u. · massimo '+M(mandato.prezzoMax)+'/u.':'Imposta un riordino automatico con prezzo massimo e liquidità minima.'}</p>${btn(mandato?'Modifica mandato':'Programma acquisti','ordine-fornitura',loc+':'+p,'primary')}${btn('Contratto a prezzo fisso','contratto-acquisto',loc+':'+p)}`)+`<div class="grid">
             ${card('Grossisti esterni',`<div class="row">${pill('Acquisto '+M(mercato.acquisto))}${pill('Ritiro '+M(mercato.offerta))}</div>
                 <small>${N(qcompra)} u. acquistabili · ${N(ritiro)} u. vendibili dalle scorte locali.</small>
                 <form class="grid-form" data-form="commercio">

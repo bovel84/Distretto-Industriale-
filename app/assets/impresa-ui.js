@@ -63,6 +63,21 @@
             <div><b>${N(c.transito.length)} spedizioni</b><small>Merce in viaggio</small>${link('Logistica','logistica')}</div>
         </div>`);
     }
+    U.actions['direttore']=()=>{
+        const d=U.own().direttore;
+        U.apri('Direttore aziendale',`<form class="grid-form" data-form="direttore">
+            ${label('Delega',selectName('ruolo',[['manutenzione','Manutenzione impianti'],['produzione','Pianificazione produttiva'],['commerciale','Marketing']].map(([v,t])=>option(v,t,d?.ruolo||'manutenzione')).join('')))}
+            ${label('Budget mensile incluso compenso',inputNum('budget',d?.budget||3000,1000,100000))}
+            ${label('Liquidità da proteggere',inputNum('riserva',d?.riserva??10000,0,1e12))}
+            <p class="full form-help">Compenso 900 €/mese quando finanziabile; esegue una volta al mese solo il mandato selezionato. Non apre sedi, non contrae debiti e non modifica i contratti.</p>
+            <div class="row">${send('Conferma delega')}${d?btn('Revoca','direttore-revoca') : ''}</div></form>`,'cassetto');
+    };
+    U.forms.direttore=(f)=>U.comando('direttore',{attivo:true,ruolo:f.get('ruolo'),budget:Number(f.get('budget')),riserva:Number(f.get('riserva'))},'Delega attiva',()=>U.chiudi());
+    U.actions['direttore-revoca']=()=>U.comando('direttore',{attivo:false},'Delega revocata',()=>U.chiudi());
+    function cardDirettore(c){
+        const d=c.direttore,ruoli={manutenzione:'Manutenzione',produzione:'Produzione',commerciale:'Marketing'};
+        return card('Direttore aziendale',`<div class="direttore-card"><img src="arte/direttore.svg" alt=""><div><b>${d?ruoli[d.ruolo]:'Gestione manuale'}</b><p>${d?'Budget '+M(d.budget)+' · speso '+M(d.speso)+' · '+N(d.interventi)+' interventi':'Delega attività ripetitive senza perdere il controllo della cassa.'}</p>${btn(d?'Modifica delega':'Nomina direttore','direttore','','primary')}</div></div>`);
+    }
     U.views.impresa=()=>{
         const c=U.own(),s=U.s,b=D.bilancio(c),r=D.risultato(c),last=U.last(c);
         const piano=D.pianoProduzione(s,c),attive=c.sedi.filter(x=>x.aperta);
@@ -81,7 +96,7 @@
         return `<header class="direzione-insegna"><div><small>Direzione generale</small><h2>${E(c.nome)}</h2></div>${btn('Home','go','home')}</header>
             <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
                 ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
-            ${schedaProssimoPasso(s,c)}${quadroOperativo(s,c,piano)}
+            ${schedaProssimoPasso(s,c)}${quadroOperativo(s,c,piano)}${cardDirettore(c)}
             <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
                 <img src="arte/${immagine}.webp" alt="" width="175" height="94"><b>${nome}</b></button>`).join('')}</div>
             <div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
