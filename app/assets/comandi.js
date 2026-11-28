@@ -90,6 +90,7 @@
         esporta:(s,c,d) => beneficio(d) ? D.esporta(s,c,d.luogo,d.p,d.q) : postoNonValido,
         fornitore:(s,c,d) => beneficio(d) ? D.compraDomestico(s,c,d.luogo,d.p,d.id,d.q) : postoNonValido,
         trasferisci:(s,c,d) => beneficio(d) && okIntero(d.dest,0,D.citta.length-1) ? D.trasferisci(s,c,d.p,d.luogo,d.dest,d.q) : postoNonValido,
+        ordineFornitura:(s,c,d) => D.configuraFornitura(s,c,d),
         rottaFiliera:(s,c,d) => D.configuraRotta(c,d.da,d.a,d.q,d.p),
         spedisciRotta:(s,c,d) => {
             const sedi=D.sediRotta(c,d.da,d.a,d.p);

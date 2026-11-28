@@ -44,6 +44,13 @@
                 r.a.length>80 || r.da===r.a || !intero(r.q,1,5000) || (r.p!==undefined && !intero(r.p,0,D.prodotti.length-1))) ||
                 new Set(rotte.map(r=>JSON.stringify([r.da,r.a,r.p ?? c.sedi.find(x=>x.id===r.da)?.p]))).size!==rotte.length) throw Error('Collegamenti di filiera non validi.');
         }
+        if(c.ordiniFornitura!==undefined){
+            const o=c.ordiniFornitura;
+            if(!lista(o)||o.length>100||o.some(x=>!oggetto(x)||!intero(x.p,0,D.prodotti.length-1)||!intero(x.luogo,0,D.citta.length-1)||
+                !intero(x.target,1,5000)||!intero(x.prezzoMax,1,1e7)||!intero(x.riserva,0,1e12)||!intero(x.scadenza,1,1e6)||
+                typeof x.fornitore!=='string'||x.fornitore.length>12||x.fornitore===c.id)||
+                new Set(o.map(x=>x.luogo+':'+x.p)).size!==o.length)throw Error('Mandati di fornitura non validi.');
+        }
         let scorte = 0;
         for (const [k,v] of Object.entries(c.magazzini)) {
             const [a,b] = k.split(':').map(Number);

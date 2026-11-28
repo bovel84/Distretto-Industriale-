@@ -341,6 +341,54 @@
         return '';
     }
 
+    // Mandato di acquisto: non è una consegna garantita, il prezzo è un tetto.
+    function configuraFornitura(s,c,d) {
+        const {p,luogo,target,prezzoMax,riserva,mesi,fornitore}=d;
+        const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
+        if(!int(p,0,prodotti.length-1)||!int(luogo,0,citta.length-1)||!int(target,0,5000))return 'Prodotto, comune o scorta obiettivo non validi.';
+        const ordini=c.ordiniFornitura||[], attuale=ordini.find(x=>x.p===p&&x.luogo===luogo);
+        if(!target){
+            if(!attuale)return 'Mandato assente.';
+            c.ordiniFornitura=ordini.filter(x=>x!==attuale);return '';
+        }
+        if(!int(prezzoMax,1,1e7)||!int(riserva,0,1e12)||!int(mesi,1,24)||
+            typeof fornitore!=='string'||(fornitore!==''&&(!Object.hasOwn(s.societa,fornitore)||fornitore===c.id)))return 'Controlla prezzo massimo, durata, riserva e fornitore.';
+        const ordine={p,luogo,target,prezzoMax,riserva,fornitore,scadenza:s.mese+mesi-1};
+        if(attuale)Object.assign(attuale,ordine);
+        else if(ordini.length>=100)return 'Numero massimo di mandati raggiunto.';
+        else c.ordiniFornitura=[...ordini,ordine];
+        return '';
+    }
+
+    function eseguiForniture(s,c) {
+        if(!c.ordiniFornitura?.length)return;
+        for(const o of c.ordiniFornitura){
+            if(s.mese>o.scadenza)continue;
+            const {p,luogo,target,prezzoMax,riserva,fornitore}=o;
+            const mancano=Math.max(0,target-scorta(c,luogo,p)-DI.inArrivo(c,luogo,p));
+            const budget=Math.max(0,cassa(c)-riserva);
+            if(!mancano||!budget)continue;
+            let q=Math.min(mancano,spazio(c,luogo));
+            if(!fornitore){
+                const m=quotazione(s,luogo,p),prezzo=prezzoGrado(m,'standard');
+                if(prezzo>prezzoMax)continue;
+                q=Math.min(q,m.disponibili,Math.floor(budget/prezzo));
+                if(q>0)importa(s,c,luogo,p,q,'cassa','standard');
+            }else{
+                const offerta=offerteDomestiche(s,c,luogo,p).find(x=>x.id===fornitore);
+                if(!offerta||offerta.prezzo>prezzoMax)continue;
+                q=Math.min(q,offerta.q,Math.floor(budget/offerta.prezzo));
+                // Il nolo effettivo può essere arrotondato: controlla il totale reale.
+                while(q>0){
+                    const totale=q*offerta.prezzo+nolo(s,offerta.da,luogo,q,c);
+                    if(totale<=budget&&totale<=q*prezzoMax)break;
+                    q--;
+                }
+                if(q>0)compraDomestico(s,c,luogo,p,fornitore,q);
+            }
+        }
+    }
+
     function rifornisci(s,c,x,p,target,limiti) {
         const luogo = x.luogo;
         const grado = x.qualitaAcquisti || 'standard';
@@ -1011,6 +1059,7 @@
             deperimento(s,c);
             DI.arrivi(s,c);
         }
+        for(const c of aziende) eseguiForniture(s,c);
         const linee = aziende.flatMap(c => c.sedi.filter(x => x.tipo === 'impianto' && x.aperta).map(x => ({c,x})))
             .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
         pianificaMateriali(s,linee);
@@ -1185,7 +1234,7 @@
         return s;
     }
 
-    Object.assign(DI,{VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
+    Object.assign(DI,{configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
         spazio,spazioTotale,pesoStoccato,rilevaCosti,postiNegozio,articoliNegozio,vistaReferenza,risultatiNegozio,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});

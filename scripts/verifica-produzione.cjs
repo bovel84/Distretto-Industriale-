@@ -170,3 +170,24 @@ for(const [profilo,p] of [['agricolo',grano],['industriale',pane]]){
     D.validaSalvataggio(D.copia(s));
 }
 console.log('Confronto approvvigionamenti e nuovi profili di gioco: OK');
+
+// Riordini programmati, cap di prezzo e riserva di cassa.
+const ordiniTest=D.nuovaPartita({...D.impostazioniIniziali,profilo:'pmi',seme:'ORDINI-58'}),coOrdini=ordiniTest.societa[D.CAPOGRUPPO];
+const ordine={p:pane,luogo:0,target:20,prezzoMax:1e7,riserva:10000,mesi:3,fornitore:''};
+const cmdOrdini=d=>D.eseguiComando(ordiniTest,coOrdini.id,'ordineFornitura',d);
+assert.equal(cmdOrdini(ordine).errore,undefined);
+D.eseguiForniture(ordiniTest,coOrdini);
+assert.equal(D.scorta(coOrdini,0,pane),20);
+const saldoOrdini=D.cassa(coOrdini);
+D.eseguiForniture(ordiniTest,coOrdini);
+assert.equal(D.cassa(coOrdini),saldoOrdini);
+assert.equal(cmdOrdini({...ordine,target:40,prezzoMax:1}).errore,undefined);
+D.eseguiForniture(ordiniTest,coOrdini);
+assert.equal(D.scorta(coOrdini,0,pane),20);
+assert.equal(cmdOrdini({...ordine,target:40,riserva:saldoOrdini}).errore,undefined);
+D.eseguiForniture(ordiniTest,coOrdini);
+assert.equal(D.cassa(coOrdini),saldoOrdini);
+D.validaSalvataggio(D.copia(ordiniTest));
+assert.equal(cmdOrdini({...ordine,target:0}).errore,undefined);
+assert.equal(coOrdini.ordiniFornitura.length,0);
+console.log('Riordini programmati, soglia prezzo e riserva di cassa: OK');

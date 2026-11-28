@@ -249,6 +249,27 @@
         return `<div class="row full passi">${btn('−5%','passo-valore',campo+':-1')}${btn('+5%','passo-valore',campo+':1')}${btn('Auto','passo-valore',campo+':0')}</div>`;
     }
 
+    U.actions['ordine-fornitura']=id=>{
+        const [luogo,p]=id.split(':').map(Number),s=U.s,c=U.own(),m=D.quotazione(s,luogo,p);
+        const attuale=c.ordiniFornitura?.find(x=>x.p===p&&x.luogo===luogo),offerte=D.offerteDomestiche(s,c,luogo,p);
+        const fornitori=[...new Set([...offerte.map(x=>x.id),...(attuale?.fornitore&&s.societa[attuale.fornitore]?[attuale.fornitore]:[])])];
+        U.apri('Rifornimento programmato · '+D.prodotti[p].nome,`<form class="grid-form" data-form="ordine-fornitura" data-id="${id}">
+            ${label('Fornitore',selectName('fornitore',option('','Grossista esterno',attuale?.fornitore||'')+fornitori.map(i=>option(i,s.societa[i].nome,attuale?.fornitore)).join('')))}
+            ${label('Scorta obiettivo',inputNum('target',attuale?.target||30,1,5000))}
+            ${label('Prezzo massimo consegnato (€/u.)',inputNum('prezzoMax',attuale?.prezzoMax||m.acquisto,1,1e7))}
+            ${label('Liquidità minima da proteggere (€)',inputNum('riserva',attuale?.riserva??10000,0,1e12))}
+            ${label('Durata (mesi)',inputNum('mesi',Math.max(1,Math.min(24,(attuale?.scadenza??s.mese+2)-s.mese+1)),1,24))}
+            <p class="full form-help">Prima della produzione controlla scorte e arrivi, poi ordina solo ciò che manca entro il prezzo massimo e la riserva di cassa. Le consegne dipendono dalle offerte disponibili: non sono garantite.</p>
+            <div class="row">${send('Salva mandato')}${attuale?btn('Rimuovi mandato','ordine-fornitura-rimuovi',id,'text-button'):''}</div></form>`,'cassetto');
+    };
+    U.forms['ordine-fornitura']=(f,el)=>{
+        const [luogo,p]=el.dataset.id.split(':').map(Number);
+        U.comando('ordineFornitura',{luogo,p,fornitore:f.get('fornitore'),...Object.fromEntries(['target','prezzoMax','riserva','mesi'].map(k=>[k,Number(f.get(k))]))},'Rifornimento programmato salvato',()=>U.chiudi());
+    };
+    U.actions['ordine-fornitura-rimuovi']=id=>{
+        const [luogo,p]=id.split(':').map(Number);
+        U.comando('ordineFornitura',{luogo,p,target:0},'Mandato rimosso',()=>U.chiudi());
+    };
     function scambiLocali(mercato,loc,p) {
         const s = U.s;
         const c = U.own();
@@ -259,7 +280,8 @@
         const offres = D.offerteDomestiche(s,c,loc,p);
         const ritiro = Math.min(mercato.ritiro,dispon);
         const destinazione = D.connessi(s,loc)[1];
-        return `<div class="grid">
+        const mandato=c.ordiniFornitura?.find(o=>o.p===p&&o.luogo===loc);
+        return card('Rifornimento programmato',`<p>${mandato?(mandato.scadenza>=s.mese?'Attivo':'Scaduto')+' · scorta obiettivo '+N(mandato.target)+' u. · massimo '+M(mandato.prezzoMax)+'/u.':'Imposta un riordino automatico con prezzo massimo e liquidità minima.'}</p>${btn(mandato?'Modifica mandato':'Programma acquisti','ordine-fornitura',loc+':'+p,'primary')}`)+`<div class="grid">
             ${card('Grossisti esterni',`<div class="row">${pill('Acquisto '+M(mercato.acquisto))}${pill('Ritiro '+M(mercato.offerta))}</div>
                 <small>${N(qcompra)} u. acquistabili · ${N(ritiro)} u. vendibili dalle scorte locali.</small>
                 <form class="grid-form" data-form="commercio">
