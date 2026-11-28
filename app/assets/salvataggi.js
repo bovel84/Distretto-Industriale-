@@ -121,8 +121,19 @@
             typeof o.id!=='string' || !/^\d+-ramo$/.test(o.id) || !campi(o,['venditore','acquirente'],v=>typeof v==='string'&&/^[A-Z0-9]{2,12}$/.test(v)) ||
             o.venditore===o.acquirente || !intero(o.luogo,0,D.citta.length-1) || !intero(o.prezzo,1,1e12) ||
             !intero(o.mese,1,s.mese) || o.scadenza!==o.mese+2 || !lista(o.sedi) || !intero(o.sedi.length,1,3) ||
-            new Set(o.sedi).size!==o.sedi.length || o.sedi.some(id=>typeof id!=='string'||!id||id.length>80)) ||
+            new Set(o.sedi).size!==o.sedi.length || o.sedi.some(id=>typeof id!=='string'||!id||id.length>80) ||
+            (o.motivata!==undefined&&typeof o.motivata!=='boolean') ||
+            (o.dialogo!==undefined&&(!lista(o.dialogo)||!intero(o.dialogo.length,1,4)||
+                o.dialogo.some(v=>!oggetto(v)||!intero(v.mese,o.mese,s.mese)||!campi(v,['prezzo','proposta'],q=>intero(q,1,1e12))||
+                    !['accettata','controproposta','rifiutata'].includes(v.risposta)||!Object.hasOwn(D.ragioniTrattativa,v.ragione))||
+                o.dialogo.at(-1).prezzo!==o.prezzo))) ||
             new Set(s.offerteRami.map(o=>o.id)).size!==s.offerteRami.length) throw Error('Offerte di acquisizione non valide.');
+        const idSocieta = v=>typeof v==='string' && /^[A-Z0-9]{2,12}$/.test(v);
+        if(!lista(s.relazioniIA)||s.relazioniIA.length>80||s.relazioniIA.some(r=>!oggetto(r)||
+            !campi(r,['giocatore','partner'],idSocieta)||r.giocatore===r.partner||!intero(r.fiducia,-5,5)||
+            !campi(r,['accordi','rotture'],n=>intero(n,0,1e6)))||
+            new Set(s.relazioniIA.map(r=>r.giocatore+'|'+r.partner)).size!==s.relazioniIA.length)
+            throw Error('Relazioni societarie non valide.');
         if (!lista(s.cronacaEconomica) || s.cronacaEconomica.length>48 || s.cronacaEconomica.some(v=>!oggetto(v) ||
             !intero(v.mese,1,s.mese) || !['ingresso','uscita','cessione','opa','finanza','fusione','antitrust'].includes(v.tipo) ||
             typeof v.testo!=='string' || v.testo.length>300 || typeof v.id!=='string' || v.id.length>12 ||

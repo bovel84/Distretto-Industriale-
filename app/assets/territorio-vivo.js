@@ -13,6 +13,7 @@
     function inizializzaVita(s) {
         s.vitaComuni ??= citta.map(()=>null);
         s.offerteRami ??= [];
+        s.relazioniIA ??= [];
         s.cronacaEconomica ??= [];
         s.opaIA ??= [];
         s.prestitiIA ??= [];
@@ -145,6 +146,8 @@
         const costo = o.prezzo+scorte;
         const errore = acquirente.sedi.length+sedi.length>100 ? 'L’acquirente ha raggiunto il limite di sedi.' :
             cassa(acquirente)<costo ? 'Cassa dell’acquirente insufficiente.' :
+            o.motivata && !D.controllo(s,o.acquirente) && costo>D.prospettivaIA(s,acquirente).capitale ?
+                'L’acquirente deve conservare la sua riserva di liquidità.' :
             unita>D.spazio(acquirente,o.luogo)+capienza ? 'Spazio insufficiente per trasferire le scorte dedicate.' : '';
         return {venditore,acquirente,sedi,chiavi,carichi,scorte,unita,costo,errore};
     }
@@ -156,6 +159,7 @@
         const v = valutaRamo(s,o);
         if (!v) return 'L’offerta è scaduta o le sedi hanno cambiato proprietà.';
         if (accetta && v.errore) return v.errore;
+        D.registraLegame(s,c.id,c.id===o.acquirente?o.venditore:o.acquirente,accetta?'accordo':'rottura');
         if (accetta) {
             const {venditore,acquirente,sedi,scorte,chiavi,carichi,costo} = v;
             for (const x of sedi) if (D.rilevaCosti(venditore,x)) venditore.sediCedute.push(D.copia(x));
@@ -199,12 +203,14 @@
         const budget = new Map(rivali.map(c=>[c.id,cassa(c)-D.riservaRivale(s,c)]));
         const proposte = new Set(s.offerteRami.flatMap(o=>o.sedi));
         const vendute = new Set(s.offerteRami.map(o=>o.venditore+'|'+o.acquirente));
-        function aggiungi(venditore,acquirente,ramo,prezzo) {
+        function aggiungi(venditore,acquirente,ramo) {
             if (s.offerteRami.length>=32 || vendute.has(venditore.id+'|'+acquirente.id) || !ramo.length) return false;
-            const o = {venditore:venditore.id,acquirente:acquirente.id,luogo:ramo[0].luogo,sedi:ramo.map(x=>x.id),prezzo,
+            const o = {venditore:venditore.id,acquirente:acquirente.id,luogo:ramo[0].luogo,sedi:ramo.map(x=>x.id),prezzo:1,motivata:true,
                 mese:s.mese,scadenza:s.mese+2};
             const v = valutaRamo(s,o);
-            if (!v || v.errore || v.costo>(budget.get(acquirente.id)??cassa(acquirente))) return false;
+            if (!v) return false;
+            o.prezzo=D.prezzoAperturaRamo(s,o,v);
+            if(!o.prezzo||valutaRamo(s,o)?.errore)return false;
             o.id = D.nuovaVoce(s,'ramo');
             s.offerteRami.push(o);
             vendute.add(venditore.id+'|'+acquirente.id);
@@ -231,15 +237,14 @@
                 for (const {r,sedi,score} of candidati) {
                     if (score<=0) break;
                     const ramo = sedi.filter(x=>!proposte.has(x.id));
-                    if (aggiungi(r,c,ramo,Math.max(1,round(sum(ramo.map(D.ricavoCessione))*(score>=5 ? 1.03 : 1.20))))) break;
+                    if (aggiungi(r,c,ramo)) break;
                 }
             }
             if (!s.offerteRami.some(o=>o.venditore===c.id)) {
                 for (const {settore,sedi} of compatti(c)) {
                     const acquirenti = rivali.filter(r=>r.settore===settore || r.hq===sedi[0].luogo ||
                         r.sedi.some(x=>x.luogo===sedi[0].luogo)).sort((a,b)=>budget.get(b.id)-budget.get(a.id));
-                    const prezzo = Math.max(1,round(sum(sedi.map(D.ricavoCessione))*1.16));
-                    const r = acquirenti.find(r=>aggiungi(c,r,sedi,prezzo));
+                    const r = acquirenti.find(r=>aggiungi(c,r,sedi));
                     if (r) {
                         D.notizia(s,r.nome+' presenta un’offerta per un ramo di '+c.nome+'.',c.id);
                         break;
@@ -264,5 +269,5 @@
         proponiRami(s,indipendenti(s));
     }
 
-    Object.assign(D,{panieri,inizializzaVita,demografiaComune,aggiornaSocietaVive,valutaRamo,trattaRamo});
+    Object.assign(D,{panieri,inizializzaVita,demografiaComune,aggiornaSocietaVive,sediVendibili,valutaRamo,trattaRamo});
 })();

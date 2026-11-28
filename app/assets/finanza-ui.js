@@ -36,7 +36,8 @@
             ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>
             ${dettagli && ticker ? U.spark(ticker.storia.slice(-12).map(q => q.prezzo),'Prezzo per azione',M) : ''}
             <div class="row">${gestibile ? btn('Amministra','gestisci-societa',c.id,'primary') : ''}
-                ${btn('Scheda','societa-dettaglio',c.id)}${ticker ? btn('Quotazione','titolo',c.id) : ''}</div>
+                ${btn('Scheda','societa-dettaglio',c.id)}${gestibile?'':btn('Parla con la direzione','direzione-rivale',c.id)}
+                ${ticker ? btn('Quotazione','titolo',c.id) : ''}</div>
         </section>`;
     }
 
@@ -98,7 +99,52 @@
     };
 
     U.actions['offerte-rami']=()=>U.apriPannello('gruppo','offerte');
-    U.actions['ramo-dettaglio']=id=>{
+    function direzioneRivale(id,argomento='piano') {
+        const s=U.s,c=lookup(id);
+        if(!c||D.controllo(s,id))return;
+        const legame=D.legameIA(s,U.own().id,id);
+        const rami=argomento==='ramo'?D.ramiDaDiscutere(s,c):[];
+        const nomeRamo=sedi=>D.comune(s,sedi[0].luogo).nome+' · '+sedi.map(x=>x.tipo==='deposito'?'Magazzino':D.prodotti[x.p].nome).join(', ');
+        U.apri('Direzione · '+c.nome,`
+            <div class="row">${pill('Accordi conclusi '+N(legame.accordi),'blue')}${pill('Offerte rifiutate '+N(legame.rotture))}</div>
+            <div class="segment">${[['piano','Piano aziendale'],['decisioni','Ultime decisioni'],['ramo','Vorrei acquistare un ramo']].map(([tema,testo])=>
+                btn(testo,'direzione-tema',id+':'+tema,tema===argomento?'active':'')).join('')}</div>
+            ${argomento==='ramo'?card('Direzione commerciale',rami.length?
+                `<form class="grid-form" data-form="direzione-ramo" data-id="${E(id)}">
+                    ${label('Ramo',selectName('sede',rami.map(v=>option(v[0].id,nomeRamo(v),rami[0][0].id)).join('')))}
+                    <div class="row">${send('Chiedi un prezzo')}</div></form>`:no('Al momento non abbiamo sedi su cui aprire una trattativa.')):
+                card(c.nome,D.motivazioneIA(s,c,argomento).map(t=>'<p>'+E(t)+'</p>').join(''))}`,'cassetto');
+    }
+    U.actions['direzione-rivale']=id=>direzioneRivale(id);
+    U.actions['direzione-tema']=valore=>{
+        const [id,tema]=valore.split(':');
+        direzioneRivale(id,tema);
+    };
+    U.forms['direzione-ramo']=(form,el)=>U.comando('chiediRamo',{partner:el.dataset.id,idSede:form.get('sede')},'',
+        esito=>U.actions['ramo-dettaglio'](esito.id));
+
+    function dialogoRamo(o,compra,partner,motivo) {
+        const dialogo=o.dialogo||[];
+        const risposte={accettata:'Accettiamo il prezzo proposto. Conferma tu il trasferimento.',
+            controproposta:'Possiamo venirti incontro a queste condizioni.',
+            rifiutata:'Non possiamo accettare quella cifra. Resta valido il prezzo indicato.'};
+        const ultimo=dialogo.at(-1);
+        const scambi=dialogo.slice(0,-1);
+        const risposta=ultimo?'<p>'+risposte[ultimo.risposta]+' <b>'+M(ultimo.prezzo)+'.</b></p><small>'+
+            E(D.ragioniTrattativa[ultimo.ragione])+'</small>':'<p>'+E(D.ragioniTrattativa[motivo])+'</p>';
+        return card('Trattativa con '+partner.nome,`${risposta}
+            ${scambi.length?`<details><summary>Scambi precedenti</summary><ul>${scambi.map(v=>
+                `<li>${U.date(v.mese)} · Hai proposto ${M(v.proposta)}. ${risposte[v.risposta]} ${M(v.prezzo)}.</li>`).join('')}</ul></details>`:''}
+            ${dialogo.length<4?`<form class="grid-form" data-form="ramo-negozia" data-id="${E(o.id)}">
+                ${label(compra?'Quanto offri per le sedi (€)':'Quanto chiedi per le sedi (€)',
+                    inputNum('prezzo',Math.max(1,Math.min(1e12,Math.round(o.prezzo*(compra?.94:1.06)))),1,1e12))}
+                <div class="row">${send('Invia controproposta')}</div></form>`:no('Hai utilizzato tutte le controproposte.')}
+            <small>${4-dialogo.length} controproposte rimaste · scorte dedicate pagate a parte</small>`);
+    }
+    U.forms['ramo-negozia']=(form,el)=>U.comando('negoziaRamo',{id:el.dataset.id,prezzo:n(form,'prezzo')},'',
+        ()=>U.actions['ramo-dettaglio'](el.dataset.id));
+
+    function dettaglioRamo(id,tab='trattativa'){
         const s=U.s,c=U.own(),o=s.offerteRami.find(x=>x.id===id);
         if (!o || ![o.acquirente,o.venditore].includes(c.id)) return;
         const v=D.valutaRamo(s,o);
@@ -108,12 +154,20 @@
             <p><b>${E(v.venditore.nome)}</b> → <b>${E(v.acquirente.nome)}</b><br>${E(D.comune(s,o.luogo).nome)} · fino a ${U.date(o.scadenza)}</p>
             <div class="row">${pill('Sedi '+M(o.prezzo))}${pill('Scorte dedicate '+M(v.scorte))}
                 ${pill('Totale '+M(v.costo),'blue')}</div>
-            ${card('Sedi incluse',`<ul>${v.sedi.map(x=>`<li>${E(D.TIPI[x.tipo])}${x.tipo==='deposito'?'':' · '+E(D.prodotti[x.p].nome)}
-                · ${N(x.personale)} ${U.plural(x.personale,'addetto','addetti')} · ${x.aperta?'Aperta':'Sospesa'}</li>`).join('')}</ul>`)}
-            <small>Passano sedi, personale, inventari dedicati e rispettive consegne in viaggio. Scorte comuni, contratti e debiti restano al venditore.</small>
+            <div class="segment">${btn('Trattativa','ramo-tab',id+':trattativa',tab==='trattativa'?'active':'')}
+                ${btn('Sedi incluse','ramo-tab',id+':sedi',tab==='sedi'?'active':'')}</div>
+            ${tab==='sedi'?card('Sedi incluse',`<ul>${v.sedi.map(x=>`<li>${E(D.TIPI[x.tipo])}${x.tipo==='deposito'?'':' · '+E(D.prodotti[x.p].nome)}
+                · ${N(x.personale)} ${U.plural(x.personale,'addetto','addetti')} · ${x.aperta?'Aperta':'Sospesa'}</li>`).join('')}</ul>`)
+                +'<small>Passano sedi, personale, inventari dedicati e rispettive consegne in viaggio. Scorte comuni, contratti e debiti restano al venditore.</small>':
+                dialogoRamo(o,compra,compra?v.venditore:v.acquirente,D.terminiRamo(s,o,v).ragione)}
             ${v.errore?no(v.errore):''}<div class="row">
                 ${btn(compra?'Acquista il ramo':'Vendi il ramo','ramo-accetta',id,'primary',Boolean(v.errore))}
                 ${btn('Rifiuta','ramo-rifiuta',id)}</div>`,'cassetto');
+    }
+    U.actions['ramo-dettaglio']=id=>dettaglioRamo(id);
+    U.actions['ramo-tab']=valore=>{
+        const [id,tab]=valore.split(':');
+        dettaglioRamo(id,tab);
     };
     U.actions['ramo-accetta']=id=>{
         const s=U.s,c=U.own(),o=s.offerteRami.find(x=>x.id===id);

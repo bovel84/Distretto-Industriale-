@@ -1,4 +1,4 @@
-# Distretto Industriale 6.2
+# Distretto Industriale 6.6
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
@@ -11,6 +11,8 @@ La dashboard riporta l’utile delle ultime 12 chiusure. Nello schema illustrato
 In **Territorio → Abitanti** confronti popolazione e variazione mensile. Tocca un comune per vedere **Vita locale**, con copertura dei bisogni, occupazione e saldo migratorio. Le vendite locali a prezzi accessibili migliorano la copertura dei bisogni. La popolazione incide sulla domanda e sul bacino di lavoratori.
 
 In **Impresa → Società → Offerte rami** puoi acquistare sedi dai concorrenti o accettare offerte sulle sedi della società selezionata. La cessione comprende immobili e impianti, addetti, scorte dedicate e consegne a quelle sedi. Debiti e contratti restano al venditore. In **Cronaca** trovi ingressi dei nuovi concorrenti, uscite e cessioni. Un concorrente insolvente può essere liquidato. I nuovi concorrenti non quotati si ritirano anche dopo quattro mesi senza ricavi, se non hanno commesse attive.
+
+In **Società → Concorrenti → Parla con la direzione** puoi chiedere il piano aziendale, le ultime decisioni o un prezzo per un ramo specifico. In ogni trattativa puoi inviare fino a quattro controproposte per il prezzo delle sedi. La direzione risponde in base a liquidità, redditività, valore per la filiera e rapporti passati. Il trasferimento richiede una conferma esplicita e il costo delle scorte dedicate si aggiunge al prezzo concordato.
 
 ## Costruisci la filiera
 

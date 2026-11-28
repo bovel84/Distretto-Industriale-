@@ -84,6 +84,8 @@
     const azioni = {
         rispondiOPA:(s,c,d)=>c.id===D.CAPOGRUPPO?D.rispondiOPA(s,d.id,d.accetta):'Seleziona la capogruppo.',
         trattaRamo:(s,c,d) => D.trattaRamo(s,c,d.id,d.accetta),
+        negoziaRamo:(s,c,d) => D.negoziaRamo(s,c,d.id,d.prezzo),
+        chiediRamo:(s,c,d) => D.chiediRamo(s,c,d.partner,d.idSede),
         avanza:(s,c,d) => ({report:d.mese ? D.chiudiMese(s) : D.passaGiorni(s,d.giorni)}),
         apriSede:(s,c,d) => beneficio(d) && okIntero(d.ritmo,0,100) ?
             D.apriSede(s,c,d.tipo,d.p,d.luogo,d.ritmo,d.lotto || undefined) : postoNonValido,

@@ -1134,9 +1134,11 @@
         }
         const intervallo = Math.max(2,round(politica.mesi/aggressivita));
         if (s.mese < 4 || debole || piano?.tipo==='risanamento' || inScalata || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= ia.sedi) return;
-        const riserva=riservaRivale(s,c);
-        if(cassa(c)<=riserva)return;
-        const ampliamento=c.sedi.filter(x=>x.tipo!=='deposito').map(x=>valutaEspansioneRivale(s,c,x)).filter(Boolean).sort((a,b)=>a.rientro-b.rientro)[0];
+        const quadro=DI.prospettivaIA(s,c);
+        const riserva=cassa(c)-quadro.capitale;
+        if(!quadro.capitale)return;
+        const ampliamento=c.sedi.filter(x=>x.tipo!=='deposito').map(x=>valutaEspansioneRivale(s,c,x))
+            .filter(x=>x&&x.preventivo<=quadro.capitale&&x.rientro<=quadro.orizzonte).sort((a,b)=>a.rientro-b.rientro)[0];
         if(ampliamento && !amplia(c,ampliamento.x)){
             cambiaPersonale(s,c,ampliamento.x,ampliamento.x.personale+1,ampliamento.x.salario);
             notizia(s,c.nome+' amplia '+prodotti[ampliamento.x.p].nome.toLowerCase()+' dopo aver valutato il ritorno dell’investimento.',c.id);return;
@@ -1169,9 +1171,15 @@
             const volume = Math.max(q.domanda*.12,q.domanda-vendite);
             const contendibile=Math.max(0,vendite-(q.ultimo.societa?.[c.id]?.q||0)-(q.ultimo.esterno||0))*.12*ia.pressione;
             const locale = DI.profilo(s,luogo);
+            const costi=preventivo.costi;
+            const attese=Math.min(prodotti[p].cap,Math.floor(volume*.65+contendibile));
+            const contributo=attese*margine-costi;
+            const rientro=contributo>0?preventivo.totale/contributo:Infinity;
+            if (rientro>quadro.orizzonte) continue;
             const score = (volume+contendibile)*(margine/q.prezzo)*(p===piano?.p?1.18:1)*(strategia === 'premium' ? locale.potere**1.8 : 1)
-                - DI.distanza(s,c.hq,luogo)*(strategia === 'opportunita' ? .10 : .28);
-            candidati.push({p,luogo,q,score});
+                - DI.distanza(s,c.hq,luogo)*(strategia === 'opportunita' ? .10 : .28) +
+                Math.min(8,(quadro.orizzonte-rientro)*.20);
+            candidati.push({p,luogo,q,score,rientro});
         }
         candidati.sort((a,b) => b.score-a.score);
         const offerta = candidati[0];
@@ -1181,7 +1189,8 @@
             x.approvv = 'misto';
             x.qualitaAcquisti = politica.grado;
             x.prezzo = round(offerta.q.prezzo*politica.prezzo);
-            notizia(s,c.nome+' apre a '+citta[offerta.luogo].nome+' per servire domanda inevasa di '+prodotti[offerta.p].nome.toLowerCase()+'.',c.id);
+            notizia(s,c.nome+' apre a '+citta[offerta.luogo].nome+' per servire la domanda di '+prodotti[offerta.p].nome.toLowerCase()+
+                ' con un rientro stimato in '+Math.max(1,round(offerta.rientro))+' mesi.',c.id);
         }
     }
 
