@@ -271,10 +271,10 @@
     }
 
     U.actions['contratto-acquisto']=id=>{
-        const [luogo,p]=id.split(':').map(Number),s=U.s,c=U.own();
+        const [luogo,p,quantita=30]=id.split(':').map(Number),c=U.own();
         if(c.contrattiAcquisto?.some(x=>x.p===p&&x.luogo===luogo)){U.go('logistica');return;}
         U.apri('Contratto a prezzo fisso · '+D.prodotti[p].nome,`<form class="grid-form" data-form="contratto-acquisto" data-id="${id}">
-            ${label('Quantità mensile',inputNum('q',30,1,500))}
+            ${label('Quantità mensile',inputNum('q',D.clamp(quantita,1,500),1,500))}
             ${label('Durata',selectName('mesi',[3,6,12].map(m=>option(m,m+' mesi',6)).join('')))}
             <p class="full form-help">Grossista esterno. Parte il prossimo mese, con prezzo bloccato e consegne giornaliere. Le quantità non ritirate per spazio o liquidità generano una penale del 15%. Il recesso comporta una penale del 15% sugli impegni residui.</p>
             ${send('Calcola preventivo')}</form>`,'cassetto');

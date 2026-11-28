@@ -1,8 +1,10 @@
-# Distretto Industriale 5.9
+# Distretto Industriale 6.1
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
 Simulatore economico offline per Android in italiano. La partita avanza per giorni di produzione, trasporto e vendita. A fine mese registra stipendi, interessi, ammortamenti e consuntivi. A fine anno rivaluta i terreni, aggiorna la frontiera tecnologica e calcola il bilancio di gruppo.
+
+La dashboard riporta l’utile delle ultime 12 chiusure. Nello schema illustrato puoi aprire ciascuna fase. Da **Acquisto o produzione?** confronti acquisto a pronti, contratto a prezzo fisso e produzione interna, poi apri la schermata corrispondente.
 
 ## Costruisci la filiera
 

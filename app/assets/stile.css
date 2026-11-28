@@ -504,3 +504,19 @@ body[data-vista=home] #main{display:block}
 
 /* Atlante illustrato offline: 3 colonne × 2 righe. */
 .arte-distretto{display:block;width:108px;height:108px;flex:0 0 auto;background-image:url('arte/distretto-atlante.webp');background-size:300% 200%;background-repeat:no-repeat;border-radius:10px;background-color:#f8f2e9}.arte-grano{background-position:0 0}.arte-mulino{background-position:50% 0}.arte-pane{background-position:100% 0}.arte-deposito{background-position:0 100%}.arte-negozio{background-position:50% 100%}.arte-ufficio{background-position:100% 100%}.portale .arte-distretto{margin:auto}.mappa-nodo .arte-distretto{align-self:center}.mappa-sbocco .arte-distretto{margin:auto}
+
+.direzione-insegna{
+    background:linear-gradient(90deg,#fff1d7 16%,#fff1d7e6 41%,#f2e7cb28 90%),url("arte/panorama-direzione.webp") right center/auto 100% no-repeat;
+    background-color:#fff1d7;
+}
+.direzione-situazione{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(230px,1fr);gap:10px;align-items:start}
+.direttore-card img{object-fit:cover;background:#f8f2e9}
+.mappa-filiera.lineare{display:flex;flex-direction:row;align-items:center;overflow:auto;max-width:100%;padding-inline:5px;scrollbar-width:thin}
+.mappa-filiera.lineare .mappa-stadio,.mappa-filiera.lineare .mappa-sbocco{flex:1 0 139px;min-width:0}
+.mappa-filiera.lineare .mappa-nodi{grid-template-columns:minmax(0,1fr)}
+.mappa-filiera.lineare .mappa-freccia{flex:none}
+.mappa-filiera.lineare .mappa-nodo{height:100%;width:100%;padding:8px}
+.mappa-filiera.lineare .mappa-sbocco{align-self:stretch;align-content:center}
+.scelte-approvvigionamento{display:grid;gap:8px;margin-block:8px}
+.scelte-approvvigionamento>section{background:var(--tinta,var(--paper))}
+@media(max-width:750px){.direzione-situazione{grid-template-columns:minmax(0,1fr)}}

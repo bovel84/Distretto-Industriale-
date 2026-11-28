@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="it.distrettoindustriale.edizione" android:versionCode="14" android:versionName="6.0.0">
+    package="it.distrettoindustriale.edizione" android:versionCode="15" android:versionName="6.1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <application android:label="Distretto Industriale" android:icon="@drawable/distretto"
         android:allowBackup="false" android:usesCleartextTraffic="false"

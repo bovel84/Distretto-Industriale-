@@ -96,7 +96,7 @@
     U.actions['licenza-revoca']=id=>U.conferma('Chiudi licenza','Il rapporto termina senza recuperare il costo di avvio.',()=>U.comando('licenzaMarchio',{azione:'revoca',id},'Licenza chiusa',()=>U.actions.marchi()),'Chiudi');
     function cardDirettore(c){
         const d=c.direttore?.inattivo?null:c.direttore,ruoli={manutenzione:'Manutenzione',produzione:'Produzione',commerciale:'Marketing'};
-        return card('Direttore aziendale',`<div class="direttore-card"><img src="arte/direttore.svg" alt=""><div><b>${d?ruoli[d.ruolo]:'Gestione manuale'}</b><p>${d?'Budget '+M(d.budget)+' · speso '+M(d.speso)+' · '+N(d.interventi)+' interventi':'Delega attività ripetitive senza perdere il controllo della cassa.'}</p>${btn(d?'Modifica delega':'Nomina direttore','direttore','','primary')}</div></div>`);
+        return card('Direttore aziendale',`<div class="direttore-card"><img src="arte/direzione-ritratto.webp" width="112" height="96" alt=""><div><b>${d?ruoli[d.ruolo]:'Gestione manuale'}</b><p>${d?'Budget '+M(d.budget)+' · speso '+M(d.speso)+' · '+N(d.interventi)+' interventi':'Delega attività ripetitive senza perdere il controllo della cassa.'}</p>${btn(d?'Modifica delega':'Nomina direttore','direttore','','primary')}</div></div>`);
     }
     U.views.impresa=()=>{
         const c=U.own(),s=U.s,b=D.bilancio(c),r=D.risultato(c),last=U.last(c);
@@ -116,7 +116,11 @@
         return `<header class="direzione-insegna"><div><small>Direzione generale</small><h2>${E(c.nome)}</h2></div>${btn('Home','go','home')}</header>
             <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
                 ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
-            ${schedaProssimoPasso(s,c)}${quadroOperativo(s,c,piano)}${cardDirettore(c)}
+            ${schedaProssimoPasso(s,c)}
+            <div class="direzione-situazione">${quadroOperativo(s,c,piano)}
+                ${card('Andamento utile',`<small>Ultime 12 chiusure</small>${U.spark(c.storico.slice(-12).map(v=>v.utile),'Utile mensile',M)}
+                    ${last?pill('Ultimo utile '+M(last.utile),last.utile<0?'red':''):''}`)}</div>
+            ${cardDirettore(c)}
             ${card('Marchi e rete commerciale',`<div class="direttore-card"><div class="arte-distretto arte-negozio" aria-hidden="true"></div><div><b>${N(Object.keys(c.marchiNomi||{}).length)} marchi · ${N((c.licenzeMarchio||[]).filter(l=>l.fine>=s.mese).length)} licenze</b><p>Royalties incassate nel mese ${M(-D.saldo(c,'royalties'))}</p>${btn('Gestisci marchi e franchising','marchi','','primary')}</div></div>`)}
             <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
                 ${["fabbrica","deposito","farina","negozio","ufficio"].includes(immagine)?`<span class="arte-distretto arte-${immagine==="fabbrica"?"pane":immagine==="farina"?"mulino":immagine}" aria-hidden="true"></span>`:`<img src="arte/${immagine}.webp" alt="" width="175" height="94">`}<b>${nome}</b></button>`).join('')}</div>

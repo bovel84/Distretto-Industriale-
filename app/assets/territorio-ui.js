@@ -487,22 +487,40 @@
 
     // Mappa delle ricette reali, non una falsa sequenza lineare per prodotti con più input.
     function mappaFiliera(c,p,piano,fasi,arrivo) {
+        const lineare=piano.every((n,i)=>{
+            const input=D.prodotti[n.p].input;
+            return i===0?!input.length:input.length===1 && input[0][0]===piano[i-1].p;
+        });
+        const separatore=lineare?'<div class="mappa-freccia" aria-hidden="true">→</div>':'';
         const nodo=n=>{
             const x=D.prodotti[n.p], attiva=n.sede?.aperta && n.sede.personale && n.sede.ritmo;
             const stato=n.manca===0?'Coperto':attiva?'Sede attiva':n.sede?'Da avviare':'Da rifornire / costruire';
             const arte=x.id==='grano'?'grano':x.id==='farina'?'mulino':x.id==='pane'?'pane':null;
             return `<button class="mappa-nodo" data-action="filiera-fase-focus" data-id="${n.p}">${arte?`<span class="arte-distretto arte-${arte}" aria-hidden="true"></span>`:`<img src="arte/${x.risorsa?"grano":"fabbrica"}.webp" alt="">`}<strong>${E(x.nome)}</strong><small>${E(stato)}</small><span>${N(n.scorte)} in scorta comune · ${N(n.manca)} da coprire</span>${n.sede?.inventarioDedicato?`<small>Scorte dedicate: ${N(D.scortaSede(c,n.sede,n.p))}</small>`:''}${x.input.length?`<small>Riceve: ${x.input.map(([i,q])=>N(q)+' × '+E(D.prodotti[i].nome)).join(', ')}</small>`:''}</button>`;
         };
-        return card('La tua catena produttiva',`<p class="muted">Tocca un bene per acquistare, costruire o collegare una sede. Le dipendenze sono indicate in ogni scheda.</p><div class="mappa-filiera">${[...fasi].map(([livello,nodi])=>`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`).join('<div class="mappa-freccia" aria-hidden="true">↓</div>')}<div class="mappa-freccia" aria-hidden="true">↓</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div></div>`);
+        return card('La tua catena produttiva',`<p class="muted">Tocca un bene per acquistare, costruire o collegare una sede. Le dipendenze sono indicate in ogni scheda.</p><div class="mappa-filiera${lineare?' lineare':''}" aria-label="Schema della filiera">${[...fasi].map(([livello,nodi])=>`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`).join(separatore)}<div class="mappa-freccia" aria-hidden="true">${lineare?'→':'↓'}</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div></div>`);
     }
     U.actions['filiera-confronto']=id=>{
-        const [luogo,p,q]=id.split(':').map(Number),v=D.confrontoApprovvigionamento(U.s,U.own(),p,luogo,q);
+        const [luogo,p,q]=id.split(':').map(Number),s=U.s,c=U.own();
+        const v=D.confrontoApprovvigionamento(s,c,p,luogo,q);
         if(!v)return;
-        const z=v.produzione;
-        U.apri('Acquisto o produzione · '+D.prodotti[p].nome,
-            card('Acquisto sul mercato',`<p><b>${M(v.totaleAcquisto)}</b> per ${N(q)} unità · ${M(v.acquisto)}/u.</p><small>${N(v.disponibili)} unità disponibili al listino corrente.</small><div class="row">${btn('Confronta fornitori','piano-mercato',luogo+':'+p,'primary')}</div>`)+
-            (z?card(z.esistente?'Produci nella tua sede':'Investi in una sede',`<p><b>${M(z.totale)}</b> costo mensile indicativo per ${N(q)} unità</p><div class="row">${pill('Investimento '+M(z.investimento))}${pill('Fissi '+M(z.fissi))}${pill('Trasporto '+M(z.nolo))}</div><small>${E(D.citta[z.luogo].nome)} · capacità mensile ${N(z.capacita)} · produzione possibile stimata ${N(z.possibile)}. ${z.fattibile?'': 'Volume oltre la capacità o la riserva disponibile.'} ${E(z.errore)}</small><div class="row">${!z.esistente?btn('Preventivo impianto','build-filiera','impianto:'+z.luogo+':'+p,'primary'):btn('Piano produzione','go','produzione')}</div>`):no('Nessun sito produttivo individuato.'))+
-            '<small>Confronto per un lotto mensile: include tutti i costi fissi della sede, anche se già esistente. Non garantisce prezzi, disponibilità, tempi di consegna o volumi effettivi.</small>','cassetto');
+        const z=v.produzione,contratto=D.preventivoContrattoAcquisto(s,p,luogo,q,6);
+        const bene=D.prodotti[p].nome;
+        U.apri('Come rifornire · '+bene,`<p>${N(q)} unità al mese a ${E(D.citta[luogo].nome)}.</p>`+
+            `<div class="scelte-approvvigionamento">
+                ${card('Compra sul mercato',`<b>${M(v.totaleAcquisto)}</b><small>${M(v.acquisto)}/u. · ${N(v.disponibili)} disponibili ora</small>
+                    ${btn('Apri forniture','piano-mercato',luogo+':'+p)}`,'azzurro')}
+                ${card('Firma un contratto',contratto?
+                    `<b>${M(contratto.mensile)}/mese</b><small>Prezzo fisso per 6 mesi · prime consegne dal prossimo mese</small>
+                    ${btn('Configura contratto','contratto-acquisto',luogo+':'+p+':'+q)}`:
+                    `<small>Il singolo contratto copre fino a 500 u./mese.</small>
+                    ${btn('Configura contratto','contratto-acquisto',luogo+':'+p+':500')}`,'albicocca')}
+                ${card('Produci in proprio',z?`<b>${M(z.totale)}/mese · stima</b>
+                    <small>${E(D.citta[z.luogo].nome)} · investimento ${M(z.investimento)} · capacità ${N(z.capacita)} u./mese.
+                    ${z.fattibile?'': 'Verifica capacità e disponibilità degli input.'} ${E(z.errore)}</small>
+                    ${z.esistente?btn('Piano produzione','go','produzione'):
+                    btn('Preventivo impianto','build-filiera','impianto:'+z.luogo+':'+p)}`:no('Sito produttivo da individuare.'),'salvia')}
+            </div><small>Il costo di produzione include le spese fisse stimate della sede. Per il contratto valgono quantità e penali mostrate nel preventivo.</small>`,'cassetto');
     };
     U.actions['filiera-fase-focus']=id=>{
         const prodotto=D.prodotti[Number(id)];
