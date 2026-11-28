@@ -74,7 +74,7 @@
             piano.input.map(l => `<div class="flow-material">${btn(D.prodotti[l.p].nome,'scambi-sede',x.id+':'+l.p,'text-button')}
                 <small>${N(l.scorte)} u. · ${U.decimi.format(l.prezzo)} €/u.${l.qualita ? ` · Q ${N(l.qualita)}/100` : ''}${l.inArrivo ? ' · '+N(l.inArrivo)+' in arrivo' : ''}</small>
                 <small class="${l.massimo < piano.piano ? 'down' : ''}">${N(l.richiesto)} u. richieste</small>${btn('Ricevi da una sede','rotta-ricevi',x.id+':'+l.p,'text-button')}</div>`).join('');
-        const lotti = D.datiLotti(D.lotto(c,x.luogo,x.p));
+        const lotti = D.datiLotti(D.lotto(c,x.luogo,x.p,D.idInventario(x)));
         return `<div class="gapped line"><div class="plant-flow" aria-label="Flusso di produzione">
             <section><h4>Input</h4>${input || '<small>Nessuna materia prima distinta</small>'}</section>
             <section><h4>Lavorazione</h4><small>${N(piano.capacita)} u./mese · ${N(x.turni || 1)} ${U.plural(x.turni || 1,'turno','turni')}</small>
@@ -133,7 +133,7 @@
                 ${x.livello<5?'Dopo l’ampliamento: '+D.postiNegozio(x.livello+1)+' referenze.':''}</small>
             <div class="filiera-elenco">${articoli.map(v=>`<article class="filiera-fase">
                 <b>${E(D.prodotti[v.p].nome)}</b>
-                <small>${N(D.scorta(c,x.luogo,v.p))} u. in scorta · ${N(D.inArrivo(c,x.luogo,v.p))} in arrivo · ${N(v.ultimo.vendute || 0)} vendute</small>
+                <small>${N(D.scortaSede(c,x,v.p))} u. in scorta · ${N(D.arriviSede(c,x,v.p))} in arrivo · ${N(v.ultimo.vendute || 0)} vendute</small>
                 <form class="row controls" data-form="referenza" data-id="${E(x.id)}" data-prodotto="${v.p}">
                     ${label('Prezzo (€)',inputNum('prezzo',v.prezzo,1,Math.max(v.prezzo,D.prodotti[v.p].prezzo*4)))}
                     ${send('Applica prezzo')}${v.p!==x.p?btn('Togli','referenza-togli',x.id+':'+v.p,'text-button'):''}</form>
@@ -144,6 +144,26 @@
                 ${send('Aggiungi prodotto')}</form>` : ''}`;
     }
 
+    U.actions['inventario-sede']=id=>{
+        const c=U.own(),x=c.sedi.find(v=>v.id===id);if(!x)return;
+        const righe=D.contenutoInventario(c,x);
+        const ammessi=D.prodotti.map((_,p)=>p).filter(p=>x.tipo==='deposito'||x.tipo==='impianto'&&(p===x.p||D.prodotti[x.p].input.some(([i])=>i===p))||D.articoliNegozio(x).some(v=>v.p===p)||D.scortaSede(c,x,p)>0);
+        U.apri('Inventario · '+nombre(x),card(x.inventarioDedicato?'Scorte dedicate':'Scorte condivise per comune',
+            '<p>'+(x.inventarioDedicato?'Le altre sedi non possono consumare queste scorte. Usa i collegamenti o sposta merce dal deposito comune.':'Attiva la separazione per gestire materiali e prodotti di questa sede. Le scorte esistenti restano nel deposito comune.')+'</p>'+
+            btn(x.inventarioDedicato?'Torna a scorte condivise':'Attiva inventario dedicato','inventario-modalita',id,'primary'))+
+            (x.inventarioDedicato?card('Disponibilità',righe.length?table(['Prodotto','Scorte','In arrivo'],righe.map(v=>[E(D.prodotti[v.p].nome),N(v.q),N(v.arrivi)])):no('Inventario vuoto.'))+
+            `<form class="grid-form" data-form="assegna-inventario" data-id="${E(id)}">${label('Prodotto',selectName('p',U.prodotti(ammessi[0],(_,p)=>ammessi.includes(p))))}
+                ${label('Quantità',inputNum('q',10,1,5000))}${label('Movimento',selectName('verso',option('si','Dal deposito comune alla sede','si')+option('no','Dalla sede al deposito comune','si')))}${send('Sposta merce')}</form>`:''),
+            'cassetto');
+    };
+    U.actions['inventario-modalita']=id=>{
+        const x=U.own().sedi.find(v=>v.id===id);if(!x)return;
+        U.conferma('Modalità inventario',x.inventarioDedicato?'Scorte e spedizioni dedicate saranno riassegnate al deposito comune.':'Le scorte comuni restano condivise; assegna poi i materiali a questa sede.',
+            ()=>U.comando('inventarioSede',{id,attivo:!x.inventarioDedicato},'Inventario aggiornato',()=>U.actions['inventario-sede'](id)),'Conferma');
+    };
+    U.forms['assegna-inventario']=(f,el)=>{
+        const id=el.dataset.id;U.comando('assegnaInventario',{id,p:Number(f.get('p')),q:Number(f.get('q')),verso:f.get('verso')==='si'},'Merce spostata',()=>U.actions['inventario-sede'](id));
+    };
     function dettaglioSede(x) {
         if (!x) return;
         const c = U.own();
@@ -167,11 +187,11 @@
         U.apri(nombre(x)+' · '+sitoNome,`
             <div class="row">${pill(D.TIPI[x.tipo])}${destinazione ? pill(destinazione) : ''}${pill('Livello '+x.livello)}
             ${pill('Efficienza '+N(x.stato)+'%')}${pill(metriche.stato,metriche.colore === 'down' ? 'red' : metriche.colore === 'warm-text' ? 'warm' : '')}
-            ${btn('Mappa','mappa-link',x.luogo)}</div>
+            ${btn('Mappa','mappa-link',x.luogo)}${btn(x.inventarioDedicato?'Inventario dedicato':'Inventario','inventario-sede',x.id,'primary')}</div>
             <div class="segment unit-tabs">${tabs.map(([id,titolo]) => btn(titolo,'pannello-sede',id,id===pannello?'active':'')).join('')}</div>
             <section data-unita="filiera"${pannello==='filiera'?'':' hidden'}>
-                ${imp ? flussoImpianto(s,c,x) : `<div class="stats">${stat('Scorte',N(mag ? D.pesoStoccato(c,x.luogo) : D.scorta(c,x.luogo,x.p)))}
-                    ${stat('In arrivo',N(D.inArrivo(c,x.luogo,mag ? undefined : x.p)))}
+                ${imp ? flussoImpianto(s,c,x) : `<div class="stats">${stat('Scorte',N(mag ? (x.inventarioDedicato?D.sum(D.contenutoInventario(c,x).map(v=>v.q)):D.pesoStoccato(c,x.luogo)) : D.scortaSede(c,x,x.p)))}
+                    ${stat('In arrivo',N(D.arriviSede(c,x,mag ? undefined : x.p)))}
                     ${stat(mag ? 'Spazio' : 'Vendute',N(mag ? D.spazio(c,x.luogo) : r.vendute || 0))}</div>`}
                 <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : btn('Ricevi un prodotto','rotta-deposito',x.id)+btn('Distribuisci merce','rotta-deposito-invia',x.id,'primary')}${negozio ? btn('Ricevi da una sede','rotta-ricevi',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
             </section>
@@ -267,7 +287,7 @@
     U.actions['contratto-recedi']=id=>{
         const c=U.own(),x=c.contrattiAcquisto?.find(o=>o.id===id);
         if(!x)return;
-        const residuo=Math.max(0,x.fine-U.s.mese)*x.q+Math.max(0,x.q-(x.mese===U.s.mese?x.consegnate:0));
+        const residuo=Math.max(0,x.fine-Math.max(U.s.mese+1,x.inizio)+1)*x.q+(U.s.mese>=x.inizio&&U.s.mese<=x.fine?Math.max(0,x.q-(x.mese===U.s.mese?x.consegnate:0)):0);
         U.conferma('Recedi dal contratto','Penale massima residua '+M(Math.ceil(residuo*x.prezzo*.15)),
             ()=>U.comando('contrattoAcquisto',{azione:'recedi',id},'Contratto chiuso'),'Recedi');
     };

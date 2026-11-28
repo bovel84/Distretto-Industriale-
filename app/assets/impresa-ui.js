@@ -53,7 +53,7 @@
 
     function quadroOperativo(s,c,piano) {
         const negozi=c.sedi.filter(x=>x.tipo==='negozio' && x.aperta);
-        const carenze=negozi.flatMap(x=>D.articoliNegozio(x).map(v=>({x,p:v.p,scorte:D.scorta(c,x.luogo,v.p),arrivi:D.inArrivo(c,x.luogo,v.p)}))).filter(v=>!v.scorte);
+        const carenze=negozi.flatMap(x=>D.articoliNegozio(x).map(v=>({x,p:v.p,scorte:D.scortaSede(c,x,v.p),arrivi:D.arriviSede(c,x,v.p)}))).filter(v=>!v.scorte);
         const materiali=piano.fabbisogni.filter(v=>v.scoperto>0);
         const ferme=piano.linee.filter(v=>v.x.aperta && (!v.x.personale||!v.x.ritmo||v.stima.collo));
         return card('Cosa richiede attenzione',`<div class="quadro-operativo">
@@ -65,17 +65,18 @@
     }
     U.actions['direttore']=()=>{
         const d=U.own().direttore;
+        const attivo=d&&!d.inattivo;
         U.apri('Direttore aziendale',`<form class="grid-form" data-form="direttore">
             ${label('Delega',selectName('ruolo',[['manutenzione','Manutenzione impianti'],['produzione','Pianificazione produttiva'],['commerciale','Marketing']].map(([v,t])=>option(v,t,d?.ruolo||'manutenzione')).join('')))}
             ${label('Budget mensile incluso compenso',inputNum('budget',d?.budget||3000,1000,100000))}
             ${label('Liquidità da proteggere',inputNum('riserva',d?.riserva??10000,0,1e12))}
             <p class="full form-help">Compenso 900 €/mese quando finanziabile; esegue una volta al mese solo il mandato selezionato. Non apre sedi, non contrae debiti e non modifica i contratti.</p>
-            <div class="row">${send('Conferma delega')}${d?btn('Revoca','direttore-revoca') : ''}</div></form>`,'cassetto');
+            <div class="row">${send('Conferma delega')}${attivo?btn('Revoca','direttore-revoca') : ''}</div></form>`,'cassetto');
     };
     U.forms.direttore=(f)=>U.comando('direttore',{attivo:true,ruolo:f.get('ruolo'),budget:Number(f.get('budget')),riserva:Number(f.get('riserva'))},'Delega attiva',()=>U.chiudi());
     U.actions['direttore-revoca']=()=>U.comando('direttore',{attivo:false},'Delega revocata',()=>U.chiudi());
     function cardDirettore(c){
-        const d=c.direttore,ruoli={manutenzione:'Manutenzione',produzione:'Produzione',commerciale:'Marketing'};
+        const d=c.direttore?.inattivo?null:c.direttore,ruoli={manutenzione:'Manutenzione',produzione:'Produzione',commerciale:'Marketing'};
         return card('Direttore aziendale',`<div class="direttore-card"><img src="arte/direttore.svg" alt=""><div><b>${d?ruoli[d.ruolo]:'Gestione manuale'}</b><p>${d?'Budget '+M(d.budget)+' · speso '+M(d.speso)+' · '+N(d.interventi)+' interventi':'Delega attività ripetitive senza perdere il controllo della cassa.'}</p>${btn(d?'Modifica delega':'Nomina direttore','direttore','','primary')}</div></div>`);
     }
     U.views.impresa=()=>{

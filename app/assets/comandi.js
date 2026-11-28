@@ -44,6 +44,8 @@
     }
 
     const sedi = {
+        inventarioSede:(s,c,x,d)=>D.configuraInventario(c,x,d.attivo),
+        assegnaInventario:(s,c,x,d)=>D.assegnaInventario(s,c,x,d.p,d.q,d.verso),
         referenza:(s,c,x,d) => aggiornaReferenza(x,d),
         pianoLinea:(s,c,x,d) => {
             if (x.tipo !== 'impianto' || !okIntero(d.priorita,1,3) || !okIntero(d.giorniScorta,1,15) ||
@@ -96,7 +98,7 @@
         rottaFiliera:(s,c,d) => D.configuraRotta(c,d.da,d.a,d.q,d.p),
         spedisciRotta:(s,c,d) => {
             const sedi=D.sediRotta(c,d.da,d.a,d.p);
-            return sedi ? D.trasferisci(s,c,sedi.p,sedi.origine.luogo,sedi.destinazione.luogo,d.q) : 'Sedi non compatibili.';
+            return sedi ? D.spedisciSedi(s,c,sedi,d.q) : 'Sedi non compatibili.';
         },
         firma:(s,c,d) => D.firma(s,c,d.id),
         rinuncia:(s,c,d) => D.rinuncia(s,c,d.id),

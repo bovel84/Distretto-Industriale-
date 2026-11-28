@@ -125,6 +125,7 @@
         const parent = s.societa[CAPOGRUPPO];
         const x = parent.sedi.find(z => z.id === idSede);
         if (!x) return {errore:'Sede della capogruppo assente.'};
+        if(x.inventarioDedicato)return {errore:'Disattiva prima l’inventario dedicato per conferire il ramo.'};
         const settore = x.tipo === 'deposito' ? parent.settore : DI.prodotti[x.p].settoreId;
         const risultato = DI.nuovoVeicolo(s,nome,settore,x.luogo,capitale);
         if (typeof risultato === 'string') return {errore:risultato};
@@ -150,6 +151,7 @@
     function incorpora(s,id) {
         const parent = s.societa[CAPOGRUPPO];
         const target = s.societa[id];
+        if(target?.contrattiAcquisto?.length)return 'Chiudi prima i contratti di acquisto della società da incorporare.';
         if (!target || target === parent || DI.quota(s,id) < 1) return 'Serve il 100% dei diritti di voto della società da incorporare.';
         if (parent.sedi.length+target.sedi.length > 100 || parent.fido && target.fido) return 'Limite di sedi o due linee di credito attive. Chiudi prima una linea.';
         const privata = Boolean(s.private[id]);
@@ -161,8 +163,8 @@
         parent.sedi.push(...target.sedi);
         parent.transito.push(...target.transito);
         for (const [k,arr] of Object.entries(target.magazzini)) {
-            const [luogo,p] = k.split(':').map(Number);
-            DI.aggiungi(parent,luogo,p,arr);
+            const [luogo,p,sede] = k.split(':');
+            DI.aggiungi(parent,Number(luogo),Number(p),arr,sede);
         }
         parent.fatture.push(...target.fatture);
         parent.mutui.push(...target.mutui);

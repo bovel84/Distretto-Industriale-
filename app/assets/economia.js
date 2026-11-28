@@ -184,6 +184,7 @@
     }
 
     function cedi(c,x) {
+        DI.liberaInventario(c,x);
         if (rilevaCosti(c,x)) c.sediCedute.push(x);
         const ricavo = ricavoCessione(x);
         const valore = x.valore-x.fondo;
@@ -264,7 +265,7 @@
     }
 
 
-    function importa(s,c,luogo,p,q,pagamento = 'cassa',grado = 'standard') {
+    function importa(s,c,luogo,p,q,pagamento = 'cassa',grado = 'standard',sede) {
         const listino = quotazione(s,luogo,p);
         const differita = pagamento === 'credito';
         const prezzo = prezzoGrado(listino,grado);
@@ -274,15 +275,15 @@
         if (!differita && costo > cassa(c)) return 'Cassa insufficiente.';
         if (differita) passiva(c,'scorte',costo,s.mese+2,'Fornitura ' + prodotti[p].nome);
         else registra(c,'Acquisto spot · ' + prodotti[p].nome,[['scorte',costo],['cassa',-costo]],'operativo');
-        aggiungi(c,luogo,p,[creaLotto(s,c,luogo,p,q,costo,DI.qualitàImportata(s,luogo,p,grado))]);
+        aggiungi(c,luogo,p,[creaLotto(s,c,luogo,p,q,costo,DI.qualitàImportata(s,luogo,p,grado))],sede);
         const m = scriviMercato(s,luogo,p);
         m.acquisti += q;
         m.spot = clamp((m.spot || 1)+Math.min(.027,q*.00027),.93,1.13);
         return '';
     }
 
-    function registraVendita(c,p,luogo,q,prezzo,conto,cliente,mese,riferimento = 0) {
-        const dati = datiLotti(preleva(c,luogo,p,q));
+    function registraVendita(c,p,luogo,q,prezzo,conto,cliente,mese,riferimento = 0,sede) {
+        const dati = datiLotti(preleva(c,luogo,p,q,sede));
         const ricavo = prezzo*q;
         if (mese) fattura(c,conto,ricavo,mese,cliente);
         else registra(c,cliente,[['cassa',ricavo],[conto,-ricavo]],'operativo');
@@ -291,10 +292,10 @@
         return {ricavo,...dati};
     }
 
-    function esporta(s,c,luogo,p,q) {
+    function esporta(s,c,luogo,p,q,sede) {
         const listino = quotazione(s,luogo,p);
-        if (!Number.isSafeInteger(q) || q < 1 || q > Math.min(listino.ritiro,scorta(c,luogo,p))) return 'Quantità oltre le scorte locali o il ritiro disponibile.';
-        registraVendita(c,p,luogo,q,listino.offerta,'ingrosso','Vendita al grossista');
+        if (!Number.isSafeInteger(q) || q < 1 || q > Math.min(listino.ritiro,scorta(c,luogo,p,sede))) return 'Quantità oltre le scorte locali o il ritiro disponibile.';
+        registraVendita(c,p,luogo,q,listino.offerta,'ingrosso','Vendita al grossista',0,0,sede);
         const m = scriviMercato(s,luogo,p);
         m.ritiri += q;
         m.spot = clamp((m.spot || 1)-Math.min(.025,q*.00024),.93,1.13);
@@ -353,7 +354,7 @@
         if(d.azione==='recedi'){
             const x=lista.find(o=>o.id===d.id);
             if(!x)return 'Contratto assente.';
-            const residuo=Math.max(0,x.fine-s.mese)*x.q+Math.max(0,x.q-(x.mese===s.mese?x.consegnate:0));
+            const residuo=Math.max(0,x.fine-Math.max(s.mese+1,x.inizio)+1)*x.q+(s.mese>=x.inizio&&s.mese<=x.fine?Math.max(0,x.q-(x.mese===s.mese?x.consegnate:0)):0);
             const penale=Math.ceil(residuo*x.prezzo*.15);
             if(penale>cassa(c))return 'Liquidità insufficiente per il recesso.';
             spesa(c,'penali',penale,'Recesso fornitura · '+prodotti[x.p].nome);
@@ -393,7 +394,7 @@
 
     // Direttore operativo: mandato mensile esplicito, costi e limite di liquidità.
     function configuraDirettore(c,d){
-        if(d.attivo===false){delete c.direttore;return '';}
+        if(d.attivo===false){if(c.direttore)c.direttore.inattivo=true;return '';}
         if(d.attivo!==true||!Number.isSafeInteger(d.riserva)||d.riserva<0||d.riserva>1e12||
             !Number.isSafeInteger(d.budget)||d.budget<1000||d.budget>100000||
             !['manutenzione','produzione','commerciale'].includes(d.ruolo))return 'Mandato del direttore non valido.';
@@ -403,7 +404,7 @@
     }
     function eseguiDirettore(s,c){
         const d=c.direttore;
-        if(!d||d.mese===s.mese||!DI.controllo(s,c.id))return;
+        if(!d||d.inattivo||d.mese===s.mese||!DI.controllo(s,c.id))return;
         d.mese=s.mese;d.speso=0;d.interventi=0;
         const stipendio=900;
         if(Math.min(d.budget,cassa(c)-d.riserva)<stipendio)return;
@@ -481,6 +482,14 @@
     function rifornisci(s,c,x,p,target,limiti) {
         const luogo = x.luogo;
         const grado = x.qualitaAcquisti || 'standard';
+        if(x.inventarioDedicato){
+            // Inventario isolato: i trasferimenti interni sono espliciti, acquisto spot solo in modalità mista.
+            if(x.approvv!=='misto')return;
+            const d=quotazione(s,luogo,p),prezzo=prezzoGrado(d,grado),mancanti=Math.max(0,target-DI.scortaSede(c,x,p)-DI.arriviSede(c,x,p));
+            const q=Math.min(mancanti,d.disponibili,spazio(c,luogo),Math.floor(Math.max(0,cassa(c)-Math.min(2000,cassa(c)*.15))/prezzo));
+            if(q>0)importa(s,c,luogo,p,q,'cassa',grado,x.id);
+            return;
+        }
         const disponibili=scorta(c,luogo,p)+DI.inArrivo(c,luogo,p);
         let mancanti=Math.max(0,target-disponibili);
         if (mancanti && x.consegna==='rete') {
@@ -582,8 +591,8 @@
             const {orizzonte}=fabbisognoLinea(s,c,x);
             if (orizzonte < 1) continue;
             for (const [p,dose] of prodotti[x.p].input) {
-                const k = c.id+':'+x.luogo+':'+p;
-                const bisogno = richieste.get(k) || {c,x:{luogo:x.luogo,consegna:'locale',approvv:'interno',qualitaAcquisti:'economica'},p,q:0,limiti:{rete:0,mercato:0}};
+                const k = c.id+':'+x.luogo+':'+p+(x.inventarioDedicato?':'+x.id:'');
+                const bisogno = richieste.get(k) || {c,x:{luogo:x.luogo,id:x.id,inventarioDedicato:x.inventarioDedicato,consegna:'locale',approvv:'interno',qualitaAcquisti:'economica'},p,q:0,limiti:{rete:0,mercato:0}};
                 const unita=orizzonte*dose;
                 bisogno.q += unita;
                 if (x.consegna === 'rete') {
@@ -616,7 +625,7 @@
             return;
         }
         const riserva = p.risorsa ? s.riserve[x.luogo][x.p] || 0 : Infinity;
-        const limite = Math.max(0,p.cap*3*x.livello-scortaTotale(c,x.p)-DI.inArrivo(c,x.luogo,x.p));
+        const limite = Math.max(0,p.cap*3*x.livello-(x.inventarioDedicato?DI.scortaSede(c,x,x.p):scortaTotale(c,x.p))-DI.arriviSede(c,x,x.p));
         let q = Math.min(giornaliera,riserva,limite);
         let causa = q < giornaliera ? (!riserva ? 'Riserva locale esaurita' : 'Scorta massima o resa estrattiva raggiunta') : '';
         if (p.risorsa && rinnovabili[x.p] && s.macro.evento === 5 && p.settoreId === 'agro') q = Math.min(q,Math.ceil(giornaliera*.70));
@@ -625,8 +634,8 @@
         if (cassaCap < q) causa = 'Cassa insufficiente per la lavorazione';
         q = Math.min(q,cassaCap);
         for (const [i,dose] of p.input) {
-            const cap = Math.floor(scorta(c,x.luogo,i)/dose);
-            if (q > cap) causa = (DI.inArrivo(c,x.luogo,i) ? 'In viaggio: ' : 'Manca: ')+prodotti[i].nome;
+            const cap = Math.floor(DI.scortaSede(c,x,i)/dose);
+            if (q > cap) causa = (DI.arriviSede(c,x,i) ? 'In viaggio: ' : 'Manca: ')+prodotti[i].nome;
             q = Math.min(q,cap);
         }
         if (!p.input.length && q > spazio(c,x.luogo)) {
@@ -636,7 +645,7 @@
         if (causa) segnaOstacolo(x,causa);
         else if (q) r.causa = '';
         if (!q) return;
-        const materiali = p.input.flatMap(([i,dose]) => preleva(c,x.luogo,i,q*dose));
+        const materiali = p.input.flatMap(([i,dose]) => preleva(c,x.luogo,i,q*dose,DI.idInventario(x)));
         const dati = datiLotti(materiali);
         const variabili = round(q*costoUnita);
         const materia = p.risorsa ? DI.qualitàEstrazione(s,x.luogo,x.p,riserva,DI.comune(s,x.luogo).risorse[x.p]) : 0;
@@ -647,7 +656,7 @@
         const lotto = creaLotto(s,c,x.luogo,x.p,q,dati.costo+variabili,qualita,
             {materie,lavorazione:variabili,nolo:dati.componenti.nolo});
         lotto.rettifica = dati.rettifica || 0;
-        aggiungi(c,x.luogo,x.p,[lotto]);
+        aggiungi(c,x.luogo,x.p,[lotto],DI.idInventario(x));
         x.stato = Math.max(44,x.stato-(q/Math.max(1,capacità))*1.18);
         r.prodotte = prodotte+q;
         r.costo = (r.costo || 0)+lotto.costo;
@@ -705,7 +714,7 @@
                 const xDom = Math.min(mensile,round(d.domanda*.64));
                 const prezzo = prezzoGrado(d,x.qualitaAcquisti);
                 if (x.prezzo >= prezzo*1.03 || x.approvv === 'interno') rifornisci(s,c,x,p,Math.ceil(xDom/30*5));
-                const qualita = DI.qualitàLocale(c,luogo,p) || 60;
+                const qualita = DI.qualitàLocale(c,luogo,p,DI.idInventario(x)) || 60;
                 const w = DI.attrattiva(s,x,d.prezzo,qualita,clamp((c.marchio[p] || .03)+Math.min(.30,(c.campagne[p] || 0)/18000),0,1.1));
                 x.ultimo.cap = (x.ultimo.cap || 0)+cap;
                 x.ultimo.domanda = (x.ultimo.domanda || 0)+domanda;
@@ -713,7 +722,7 @@
             });
             if (!domanda) continue;
             candidati.sort((a,b) => b.w-a.w || a.x.id.localeCompare(b.x.id));
-            const offerte = candidati.filter(x => scorta(x.c,luogo,p) > 0);
+            const offerte = candidati.filter(z => DI.scortaSede(z.c,z.x,p) > 0);
             const forza = sum(offerte.map(z => z.w));
             const esterno = Math.min(modelloEsterno,round(domanda*.65/(1+forza)));
             const migliore = offerte[0]?.w || .05;
@@ -731,9 +740,9 @@
                     const ratio = d.prezzo/x.prezzo;
                     const fascia = clamp(ratio**(potere > 1.10 ? 1.03 : 1.55),.05,1.09);
                     const massimo = Math.max(0,Math.round(domanda*fascia)-(z.venduto || 0));
-                    const q = Math.min(z.cap,restano,turno === 1 && forza ? Math.ceil(blocco*z.w/forza) : restano,massimo,scorta(c,luogo,p));
+                    const q = Math.min(z.cap,restano,turno === 1 && forza ? Math.ceil(blocco*z.w/forza) : restano,massimo,DI.scortaSede(c,x,p));
                     if (!q) continue;
-                    const a = registraVendita(c,p,luogo,q,x.prezzo,'vendite','Vendita · '+prodotti[p].nome,0,d.prezzo);
+                    const a = registraVendita(c,p,luogo,q,x.prezzo,'vendite','Vendita · '+prodotti[p].nome,0,d.prezzo,DI.idInventario(x));
                     const r = x.ultimo;
                     r.vendute = (r.vendute || 0)+q;
                     r.ricavi = (r.ricavi || 0)+a.ricavo;
@@ -755,7 +764,7 @@
             }
             for (const z of candidati) {
                 if (!z.cap || z.venduto || restano < 1) continue;
-                if (!scorta(z.c,luogo,p)) segnaOstacolo(z.x,DI.inArrivo(z.c,luogo,p) ? 'Scorte in viaggio' : 'Scorte locali esaurite');
+                if (!DI.scortaSede(z.c,z.x,p)) segnaOstacolo(z.x,DI.arriviSede(z.c,z.x,p) ? 'Scorte in viaggio' : 'Scorte locali esaurite');
                 else if (z.x.prezzo > d.prezzo*1.12) segnaOstacolo(z.x,'Prezzo oltre il riferimento del comune');
             }
             const vendite = locali-restano;
@@ -1034,9 +1043,9 @@
                 if (!x.aperta || x.tipo !== 'impianto') continue;
                 if (gestita && !x.exportAuto) continue;
                 const sicura = gestita ? x.riservaScorta : c.sedi.some(z => z.aperta && z.tipo === 'negozio' && z.p === x.p) ? 110 : 24;
-                const stock = scorta(c,x.luogo,x.p);
+                const stock = DI.scortaSede(c,x,x.p);
                 const q = Math.min(Math.floor(Math.max(0,stock-sicura)*(gestita ? x.exportAuto/100 : 1)),quotazione(s,x.luogo,x.p).ritiro);
-                if (q) esporta(s,c,x.luogo,x.p,q);
+                if (q) esporta(s,c,x.luogo,x.p,q,DI.idInventario(x));
             }
         }
     }

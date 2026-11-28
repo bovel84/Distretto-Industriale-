@@ -6,7 +6,7 @@
     const oggetto = x => x !== null && typeof x === 'object' && !lista(x);
     const intero = (v,min,max) => Number.isSafeInteger(v) && v >= min && v <= max;
     const campi = (x,ks,fn) => ks.every(k => fn(x[k]));
-    const chiaveLocale = /^\d+:\d+$/;
+    const chiaveLocale = /^\d+:\d+(?::[^:]+)?$/;
 
     function statoLotto(l) {
         return oggetto(l) && intero(l.q,1,1e8) && intero(l.costo,0,1e12) && intero(l.fino,0,4e6) && intero(l.creato,1,4e6) &&
@@ -27,7 +27,7 @@
                 !Object.hasOwn(D.TIPI,x.tipo) || !D.citta[x.luogo] || !D.prodotti[x.p] ||
                 typeof x.id !== 'string' || !intero(x.livello,1,5) || !intero(x.prezzo,0,1e7) || (x.tipo === 'negozio' && x.prezzo < 1) ||
                 (x.priorita !== undefined && !intero(x.priorita,1,3)) || (x.giorniScorta !== undefined && !intero(x.giorniScorta,1,15)) ||
-                !intero(x.personale,0,20) || !intero(x.ritmo,0,100) || !oggetto(x.ultimo) ||
+                (x.inventarioDedicato!==undefined && typeof x.inventarioDedicato!=='boolean') || !intero(x.personale,0,20) || !intero(x.ritmo,0,100) || !oggetto(x.ultimo) ||
                 !campi(x,['valore','fondo','eta','morale','stato','salario','formazione'],Number.isFinite)) throw Error('Sede non valida.');
             if (x.assortimento!==undefined) {
                 if (x.tipo!=='negozio' || !lista(x.assortimento) || x.assortimento.length>D.prodotti.length ||
@@ -47,7 +47,7 @@
         if(c.direttore!==undefined){
             const d=c.direttore;
             if(!oggetto(d)||!['manutenzione','produzione','commerciale'].includes(d.ruolo)||!intero(d.riserva,0,1e12)||!intero(d.budget,1000,100000)||
-                !intero(d.mese,0,s.mese)||!intero(d.speso,0,100000)||!intero(d.interventi,0,500))throw Error('Mandato direttore non valido.');
+                (d.inattivo!==undefined&&typeof d.inattivo!=='boolean')||!intero(d.mese,0,s.mese)||!intero(d.speso,0,100000)||!intero(d.interventi,0,500))throw Error('Mandato direttore non valido.');
         }
         if(c.contrattiAcquisto!==undefined){
             const a=c.contrattiAcquisto;
@@ -65,13 +65,14 @@
         }
         let scorte = 0;
         for (const [k,v] of Object.entries(c.magazzini)) {
-            const [a,b] = k.split(':').map(Number);
+            const [aa,bb,sede] = k.split(':'),a=Number(aa),b=Number(bb);
+            if (sede&&!c.sedi.some(x=>x.id===sede&&x.luogo===a&&x.inventarioDedicato))throw Error('Inventario dedicato non valido.');
             if (!chiaveLocale.test(k) || !D.citta[a] || !D.prodotti[b] || !lista(v) || !v.every(statoLotto)) throw Error('Lotto non valido.');
             scorte += D.valoreLotti(v);
         }
         for (const t of c.transito) {
             if (!oggetto(t) || !D.citta[t.a] || !D.citta[t.b] || !D.prodotti[t.p] || !intero(t.arriva,D.oggi(s),4e6) ||
-                !lista(t.lotti) || !t.lotti.length || !t.lotti.every(statoLotto)) throw Error('Spedizione non valida.');
+                (t.sedeDest!==undefined&&!c.sedi.some(x=>x.id===t.sedeDest&&x.luogo===t.b&&x.inventarioDedicato))||!lista(t.lotti) || !t.lotti.length || !t.lotti.every(statoLotto)) throw Error('Spedizione non valida.');
             scorte += D.valoreLotti(t.lotti);
         }
         if (scorte !== D.saldo(c,'scorte') || D.sum(c.mutui.map(x => x.residuo)) !== D.debiti(c) ||

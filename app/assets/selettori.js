@@ -36,7 +36,7 @@
         const listino = D.quotazione(s,i,p);
         const grado = x.qualitaAcquisti || 'standard';
         const prezzoAcquisto = D.prezzoGrado(listino,grado);
-        const lotti = D.datiLotti([...D.lotto(c,i,p),...D.movimento(c,i,p).flatMap(t=>t.lotti)]);
+        const lotti = D.datiLotti([...D.lotto(c,i,p,D.idInventario(x)),...D.movimento(c,i,p,D.idInventario(x)).flatMap(t=>t.lotti)]);
         const qualita = lotti.q ? lotti.qualita : D.qualitàImportata(s,i,p,grado);
         const marchio = clamp((c.marchio[p] || .03)+Math.min(.30,((c.campagne[p] || 0)+budget)/18000),0,1.1);
         const attrattiva = D.attrattiva(s,{...x,prezzo},listino.prezzo,qualita,marchio);
@@ -65,9 +65,9 @@
         const capacita = D.capacita(c,sede);
         const piano = obiettivo ? Math.min(obiettivo,capacita) : capacita;
         const input = p.input.map(([k,dose]) => {
-            const lotti = D.datiLotti(D.lotto(c,i,k));
+            const lotti = D.datiLotti(D.lotto(c,i,k,D.idInventario(x)));
             const acquisto = D.quotazione(s,i,k);
-            const transito = D.inArrivo(c,i,k);
+            const transito = D.arriviSede(c,x,k);
             const unita = lotti.q+transito;
             const listino = D.prezzoGrado(acquisto,x.qualitaAcquisti);
             const esterni = x.approvv === 'misto' ? Math.min(acquisto.disponibili,Math.floor(D.cassa(c)/listino)) : 0;
@@ -77,7 +77,7 @@
         const riserva = p.risorsa ? s.riserve[i][x.p] || 0 : Infinity;
         const variabile = p.costo*s.macro.energia*s.macro.prezzi*(1-D.livelloRicerca(c,x.p)*.045);
         const costo = sum(input.map(l => l.prezzo*l.dose))+variabile;
-        const limiteScorte = Math.max(0,p.cap*3*x.livello-D.scortaTotale(c,x.p)-D.inArrivo(c,i,x.p));
+        const limiteScorte = Math.max(0,p.cap*3*x.livello-(x.inventarioDedicato?D.scortaSede(c,x,x.p):D.scortaTotale(c,x.p))-D.arriviSede(c,x,x.p));
         const vincoli = [
             {valore:Math.floor(D.cassa(c)/Math.max(.01,variabile)),causa:'Cassa disponibile per la lavorazione'},
             {valore:Math.min(limiteScorte,p.risorsa ? D.spazio(c,i) : Infinity),causa:'Capacità residua di stoccaggio'},
@@ -117,7 +117,7 @@
                 continue;
             }
             for (const v of D.articoliNegozio(x)) {
-                if (D.scorta(c,x.luogo,v.p) || D.inArrivo(c,x.luogo,v.p) || ospitanti.has(immesso({...x,p:v.p}))) continue;
+                if (D.scortaSede(c,x,v.p) || D.arriviSede(c,x,v.p) || !x.inventarioDedicato&&ospitanti.has(immesso({...x,p:v.p}))) continue;
                 const q=D.quotazione(s,x.luogo,v.p);
                 if (x.approvv!=='misto' || !q.disponibili || D.cassa(c)<D.prezzoGrado(q,x.qualitaAcquisti)) {
                     const nome=D.prodotti[v.p].nome+' · '+D.citta[x.luogo].nome;

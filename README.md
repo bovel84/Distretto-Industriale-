@@ -60,3 +60,5 @@ Da Mercato → Ingrosso e logistica puoi programmare acquisti periodici fino a u
 ## Contratti e direzione (seconda fase)
 
 I contratti a prezzo fisso con grossisti esterni durano 3, 6 o 12 mesi, partono dal prossimo mese e consegnano quote giornaliere; penale del 15% sulla quantità non ritirata e sul recesso. Il direttore esegue un mandato mensile di manutenzione, pianificazione produttiva o marketing con compenso di 900 €, tetto di spesa e riserva di cassa. Non apre sedi o assume debiti. Le scorte sono ancora per comune.
+
+Inventario dedicato facoltativo per singola sede: attivalo nella scheda Inventario, assegna dal deposito comune o usa rotte dirette (anche nello stesso comune). Le scorte dedicate non sono accessibili alle altre sedi; produzione e vendite consumano solo il proprio inventario. Gli acquisti spot automatici in modalità mista possono entrare direttamente nella sede; le consegne di contratti e gli acquisti manuali entrano nel deposito comune e si assegnano esplicitamente. Il deposito comune resta il default per vecchie partite e nuove sedi.

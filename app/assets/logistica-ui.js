@@ -25,14 +25,14 @@
             form.dataset.arrivo=a.value;
         }
         const unità=Number(q.value);
-        const stesso=partenza===arrivo;
-        const limite=D.limiteTrasferimento(s,c,p,partenza,arrivo);
+        const stesso=partenza===arrivo&&D.idInventario(origine)===D.idInventario(destinazione);
+        const limite=D.limiteRotta(s,c,sedi);
         const pronto=Number.isSafeInteger(unità) && unità>=1 && unità<=5000;
         const viaggio=D.giorniRotta(s,partenza,arrivo,c);
         const nolo=pronto?D.nolo(s,partenza,arrivo,unità,c):0;
         form.querySelector('.projection').innerHTML=stesso?
             '<b>Stesso comune</b><p>Le due sedi usano già le stesse scorte locali.</p>':
-            `<div class="row">${pill('Scorte in partenza '+N(D.scorta(c,partenza,p))+' u.')}
+            `<div class="row">${pill('Scorte in partenza '+N(D.scortaSede(c,origine,p))+' u.')}
                 ${pill('Spedibili ora '+N(limite)+' u.')}${pill('Viaggio '+viaggio+' g','blue')}
                 ${pronto?pill('Nolo '+M(nolo)):''}</div>
                 <small>Con un rifornimento automatico la scorta obiettivo comprende anche la merce in viaggio.</small>`;
@@ -59,7 +59,7 @@
         da=origine?.id ?? sorgenti[0].id;
         a=arrivo?.id ?? destinazioni.find(x=>x.id!==da)?.id ?? destinazioni[0].id;
         const sedi=D.sediRotta(c,da,a,p);
-        const massimo=sedi?D.limiteTrasferimento(s,c,p,sedi.origine.luogo,sedi.destinazione.luogo):0;
+        const massimo=sedi?D.limiteRotta(s,c,sedi):0;
         const qIniziale=Math.min(25,massimo) || 25;
         const selettore=(id,sedi,scelta)=>`<select name="${id}" data-change="preventivo-rotta">
             ${sedi.map(x=>option(x.id,nome(x),scelta)).join('')}</select>`;
@@ -125,7 +125,7 @@
             return [`<article class="filiera-fase"><b>${E(D.prodotti[p].nome)} · ${N(r.q)} u. obiettivo</b>
                 <small>${E(nome(origine))} → ${E(nome(destinazione))}</small>
                 <div class="row">${pill(attiva(destinazione)?'Attivo':'In pausa','warm')}
-                    ${pill('In viaggio '+N(D.inArrivo(c,destinazione.luogo,p))+' u.','blue')}
+                    ${pill('In viaggio '+N(D.arriviSede(c,destinazione,p))+' u.','blue')}
                     ${btn('Modifica','rotta-modifica',id)}${btn('Rimuovi','rotta-rimuovi',id,'text-button')}</div></article>`];
         });
         const ordini=c.ordiniFornitura||[];
