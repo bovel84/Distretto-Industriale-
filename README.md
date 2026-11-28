@@ -48,3 +48,7 @@ La verifica degli scenari simula 11 esercizi con otto concorrenti, controlla i s
 La nuova schermata Impresa aggrega gli indicatori della società selezionata e collega operazioni, finanza, logistica e allarmi. Operazioni → Produzione presenta le linee per stadio e il fabbisogno aggregato per materiale e comune, al netto di stock e spedizioni in arrivo. Per ogni impianto si configurano obiettivo, ritmo, turni, priorità tra linee dello stesso stadio e orizzonte di approvvigionamento da 1 a 15 giorni (default 6). Le ricette sono eseguite in ordine di stadio, poi di priorità; non vengono riservate scorte. I salvataggi preesistenti usano priorità normale e sei giorni in assenza dei nuovi campi.
 
 Verifica dedicata: `node scripts/verifica-produzione.cjs`.
+
+## Evoluzione 5.8 (in revisione)
+
+Mappa visuale delle ricette per stadio, con dipendenze esplicite e accesso diretto alle singole fasi. La direzione evidenzia referenze esaurite, materiali scoperti, vincoli produttivi e spedizioni. I magazzini possono distribuire più prodotti verso altre sedi, con una rotta per prodotto e protezione dai cicli di rifornimento. Le scorte restano aggregate per comune: non si tratta ancora di inventari indipendenti per stabilimento.

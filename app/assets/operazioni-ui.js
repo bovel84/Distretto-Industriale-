@@ -173,7 +173,7 @@
                 ${imp ? flussoImpianto(s,c,x) : `<div class="stats">${stat('Scorte',N(mag ? D.pesoStoccato(c,x.luogo) : D.scorta(c,x.luogo,x.p)))}
                     ${stat('In arrivo',N(D.inArrivo(c,x.luogo,mag ? undefined : x.p)))}
                     ${stat(mag ? 'Spazio' : 'Vendute',N(mag ? D.spazio(c,x.luogo) : r.vendute || 0))}</div>`}
-                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : btn('Ricevi un prodotto','rotta-deposito',x.id)}${negozio ? btn('Ricevi da una sede','rotta-ricevi',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
+                <div class="row">${!mag ? btn('Scambi','scambi-sede',x.id+':'+x.p) : btn('Ricevi un prodotto','rotta-deposito',x.id)+btn('Distribuisci merce','rotta-deposito-invia',x.id,'primary')}${negozio ? btn('Ricevi da una sede','rotta-ricevi',x.id+':'+x.p) : ''}${!mag ? btn('Costruisci la filiera','filiera',x.p+':'+x.luogo,'primary') : ''}</div>
             </section>
             ${negozio ? `<section class="gapped" data-unita="assortimento"${pannello==='assortimento'?'':' hidden'}>${assortimento(s,c,x)}</section>` : ''}
             <section class="gapped" data-unita="prezzi"${pannello==='prezzi'?'':' hidden'}>

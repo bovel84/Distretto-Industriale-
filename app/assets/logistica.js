@@ -146,13 +146,16 @@
 
     const riceveProdotto = (sede,p) => sede.tipo==='deposito' || (sede.tipo==='negozio' ? DI.articoliNegozio(sede).some(v=>v.p===p) :
         sede.tipo==='impianto' && prodotti[sede.p].input.some(([i])=>i===p));
-    const sorgentiRotta = (c,p) => c.sedi.filter(x=>x.tipo==='impianto' && x.p===p);
+    const sorgentiRotta = (c,p) => c.sedi.filter(x=>x.tipo==='impianto' && x.p===p || x.tipo==='deposito' && (x.aperta && scorta(c,x.luogo,p)>0 || c.rotteFiliera?.some(r=>r.a===x.id && (r.p ?? c.sedi.find(z=>z.id===r.da)?.p)===p) || c.rotteFiliera?.some(r=>r.da===x.id && r.p===p)));
     const destinazioniRotta = (c,p) => c.sedi.filter(x=>riceveProdotto(x,p));
 
-    function sediRotta(c,da,a) {
-        const origine=c.sedi.find(x=>x.id===da && x.tipo==='impianto');
+    function sediRotta(c,da,a,bene) {
+        const origine=c.sedi.find(x=>x.id===da && ['impianto','deposito'].includes(x.tipo));
         const destinazione=c.sedi.find(x=>x.id===a);
-        return origine && destinazione && riceveProdotto(destinazione,origine.p) ? {origine,destinazione,p:origine.p} : null;
+        if (!origine || !destinazione || da===a) return null;
+        const p=origine.tipo==='impianto'?origine.p:bene;
+        if (!Number.isSafeInteger(p) || !prodotti[p] || (bene!==undefined && bene!==p) || !riceveProdotto(destinazione,p)) return null;
+        return {origine,destinazione,p};
     }
 
     function limiteTrasferimento(s,c,p,a,b) {
@@ -160,28 +163,41 @@
         return Math.min(scorta(c,a,p),spazio(c,b),residuoCorriere(s,a,b),Math.floor((cassa(c)+.499)/noloUnitario(s,a,b,c)));
     }
 
-    function configuraRotta(c,da,a,q) {
+    function configuraRotta(c,da,a,q,bene) {
         const rotte=c.rotteFiliera || [];
-        const attuale=rotte.find(r=>r.da===da && r.a===a);
+        const origine=c.sedi.find(x=>x.id===da);
+        const attuale=rotte.find(r=>r.da===da && r.a===a && (r.p ?? origine?.p)===(bene ?? origine?.p));
         if (q===0) {
             if (!attuale) return 'Collegamento assente.';
             c.rotteFiliera=rotte.filter(r=>r!==attuale);
             return '';
         }
-        const sedi=sediRotta(c,da,a);
+        const sedi=sediRotta(c,da,a,bene);
         if (!sedi || sedi.origine.luogo===sedi.destinazione.luogo || !Number.isSafeInteger(q) || q<1 || q>5000) return 'Controlla sedi e scorta obiettivo.';
         if (attuale) attuale.q=q;
         else if (rotte.length>=100) return 'Raggiunto il limite dei collegamenti.';
-        else c.rotteFiliera=[...rotte,{da,a,q}];
+        else {
+            // Evita cicli di rifornimento dello stesso bene tra comuni.
+            const visto=new Set(), partenza=sedi.origine.luogo;
+            const raggiunge=i=>{
+                if(i===partenza)return true;
+                if(visto.has(i))return false;
+                visto.add(i);
+                return rotte.some(r=>{const v=sediRotta(c,r.da,r.a,r.p);return v && v.p===sedi.p && v.origine.luogo===i && raggiunge(v.destinazione.luogo);});
+            };
+            if(raggiunge(sedi.destinazione.luogo))return 'Collegamento circolare: scegli una destinazione a valle.';
+            c.rotteFiliera=[...rotte,sedi.origine.tipo==='deposito'?{da,a,q,p:sedi.p}:{da,a,q}];
+        }
         return '';
     }
 
     function eseguiRotteFiliera(s,c) {
         if (!c.rotteFiliera?.length) return;
         c.rotteFiliera=c.rotteFiliera.filter(r=>{
-            const sedi=sediRotta(c,r.da,r.a);
+            const sedi=sediRotta(c,r.da,r.a,r.p);
             if (!sedi) return false;
             const {origine,destinazione,p}=sedi;
+            if (origine.tipo==='deposito' && (!origine.aperta || !origine.personale)) return true;
             if (!destinazione.aperta || !destinazione.personale || destinazione.tipo!=='deposito' && !destinazione.ritmo) return true;
             const a=origine.luogo,b=destinazione.luogo;
             const mancanti=r.q-scorta(c,b,p)-inArrivo(c,b,p);

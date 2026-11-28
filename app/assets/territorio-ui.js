@@ -480,6 +480,23 @@
                 ${btn('Confronta i comuni','filiera-sbocchi',p)}${btn('Commesse','go','commesse','text-button')}</div>`,'filiera-sbocco');
     }
 
+    // Mappa delle ricette reali, non una falsa sequenza lineare per prodotti con più input.
+    function mappaFiliera(c,p,piano,fasi,arrivo) {
+        const nodo=n=>{
+            const x=D.prodotti[n.p], attiva=n.sede?.aperta && n.sede.personale && n.sede.ritmo;
+            const stato=n.manca===0?'Coperto':attiva?'Sede attiva':n.sede?'Da avviare':'Da rifornire / costruire';
+            const arte=['grano','farina','pasta'].includes(x.id)?x.id:x.risorsa?'grano':'fabbrica';
+            return `<button class="mappa-nodo" data-action="filiera-fase-focus" data-id="${n.p}"><img src="arte/${arte}.webp" alt=""><strong>${E(x.nome)}</strong><small>${E(stato)}</small><span>${N(n.scorte)} in scorta · ${N(n.manca)} da coprire</span>${x.input.length?`<small>Riceve: ${x.input.map(([i,q])=>N(q)+' × '+E(D.prodotti[i].nome)).join(', ')}</small>`:''}</button>`;
+        };
+        return card('La tua catena produttiva',`<p class="muted">Tocca un bene per acquistare, costruire o collegare una sede. Le dipendenze sono indicate in ogni scheda.</p><div class="mappa-filiera">${[...fasi].map(([livello,nodi])=>`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`).join('<div class="mappa-freccia" aria-hidden="true">↓</div>')}<div class="mappa-freccia" aria-hidden="true">↓</div><div class="mappa-sbocco"><img src="arte/${arrivo==='Magazzino'?'deposito':'negozio'}.webp" alt=""><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div></div>`);
+    }
+    U.actions['filiera-fase-focus']=id=>{
+        const prodotto=D.prodotti[Number(id)];
+        if(!prodotto)return;
+        const fase=[...document.querySelectorAll('.filiera-fase[data-prodotto]')].find(e=>e.dataset.prodotto===prodotto.id);
+        if(fase){const gruppo=fase.closest('details');if(gruppo)gruppo.open=true;fase.scrollIntoView({block:'center'});fase.querySelector('button')?.focus({preventScroll:true});}
+    };
+    U.actions['filiera-sbocco-focus']=()=>{const el=document.querySelector('.filiera-sbocco');if(el){el.scrollIntoView({block:'center'});el.querySelector('button')?.focus({preventScroll:true});}};
     U.views.filiere = () => {
         const s=U.s,c=U.own(),{prodotto:p,luogo,quantita}=F,x=D.prodotti[p];
         const produzione=F.modalitaFiliera==='produci';
@@ -493,7 +510,8 @@
             fasi.get(livello).push(n);
         }
         const progetto=c.progetti[p];
-        const catena=piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → '+arrivo :
+        const lineare=piano.every(n=>D.prodotti[n.p].input.length<=1);
+        const catena=lineare && piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → '+arrivo :
             N(piano.length)+' beni · '+N(fasi.size)+' stadi · '+arrivo;
         return heading('Operazioni','Costruisci la filiera','')+
             card('',`<div class="row controls filiera-controlli">
@@ -508,7 +526,7 @@
             <small>${produzione?(x.input.length ? 'Per produrre '+E(x.nome.toLocaleLowerCase('it-IT'))+' ti serve '+x.input.map(([i])=>E(D.prodotti[i].nome.toLocaleLowerCase('it-IT'))).join(' e ')+'. Puoi acquistare i materiali o produrli negli impianti a monte.' :
                 'Apri un sito produttivo dove è presente la risorsa e organizza la consegna.'):
                 'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)+
-            sboccoFiliera(s,c,p,luogo,magazzino)+
+            mappaFiliera(c,p,piano,fasi,arrivo)+sboccoFiliera(s,c,p,luogo,magazzino)+
             `<section class="card"><h3>Materie prime, componenti e prodotto</h3>
                 <details class="filiera-aiuto"><summary>Come leggere le quantità</summary><p>Le scorte locali e quelle in viaggio riducono il fabbisogno. Se hai già un semilavorato, le sue materie prime servono solo per la parte ancora mancante. Se scegli un impianto altrove, i trasferimenti sono a parte.</p></details>
                 ${[...fasi].map(([livello,nodi])=>`<details class="filiera-stadio"${piano.length<=8 || livello===x.livello?' open':''}>

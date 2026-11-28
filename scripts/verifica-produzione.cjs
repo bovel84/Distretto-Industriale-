@@ -148,3 +148,15 @@ assert.equal(chiusuraSbocchi.volumi[farina].vendute,righeVendita.find(v=>v.p===f
 assert.equal(centroNegozio.ricavi,chiusuraSbocchi.volumi[pane].ricavi+chiusuraSbocchi.volumi[farina].ricavi);
 D.validaSalvataggio(D.copia(sbocchi));
 console.log('Magazzino multimerce, prezzi per referenza, capacità condivisa e consuntivo del negozio: OK');
+
+// Magazzino distributivo: rotta per prodotto e compatibilità con le rotte precedenti.
+assert.equal(modifica(farina,25).errore,undefined);
+assert.ok(D.sediRotta(gruppoSbocchi,deposito.id,punto.id,pane));
+assert.equal(cmdSbocchi('rottaFiliera',{da:deposito.id,a:punto.id,p:pane,q:50}).errore,undefined);
+assert.equal(cmdSbocchi('rottaFiliera',{da:deposito.id,a:punto.id,p:farina,q:50}).errore,undefined);
+assert.equal(gruppoSbocchi.rotteFiliera.filter(r=>r.da===deposito.id && r.a===punto.id).length,2);
+assert.ok(cmdSbocchi('rottaFiliera',{da:deposito.id,a:punto.id,p:-1,q:50}).errore);
+D.validaSalvataggio(D.copia(sbocchi));
+assert.equal(cmdSbocchi('rottaFiliera',{da:deposito.id,a:punto.id,p:pane,q:0}).errore,undefined);
+assert.equal(gruppoSbocchi.rotteFiliera.filter(r=>r.da===deposito.id && r.a===punto.id).length,1);
+console.log('Distribuzione dal magazzino, rotte multiprodotto e salvataggi: OK');

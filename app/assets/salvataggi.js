@@ -41,8 +41,8 @@
             const rotte=c.rotteFiliera;
             if (!lista(rotte) || rotte.length>100 || rotte.some(r=>!oggetto(r) ||
                 typeof r.da!=='string' || r.da.length<1 || r.da.length>80 || typeof r.a!=='string' || r.a.length<1 ||
-                r.a.length>80 || r.da===r.a || !intero(r.q,1,5000)) ||
-                new Set(rotte.map(r=>JSON.stringify([r.da,r.a]))).size!==rotte.length) throw Error('Collegamenti di filiera non validi.');
+                r.a.length>80 || r.da===r.a || !intero(r.q,1,5000) || (r.p!==undefined && !intero(r.p,0,D.prodotti.length-1))) ||
+                new Set(rotte.map(r=>JSON.stringify([r.da,r.a,r.p ?? c.sedi.find(x=>x.id===r.da)?.p]))).size!==rotte.length) throw Error('Collegamenti di filiera non validi.');
         }
         let scorte = 0;
         for (const [k,v] of Object.entries(c.magazzini)) {

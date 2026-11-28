@@ -51,6 +51,18 @@
             ()=>U.comando('importa',{p,luogo,q,grado:'standard',pagamento:'cassa'},'Merce disponibile nel deposito locale'),'Acquista');
     };
 
+    function quadroOperativo(s,c,piano) {
+        const negozi=c.sedi.filter(x=>x.tipo==='negozio' && x.aperta);
+        const carenze=negozi.flatMap(x=>D.articoliNegozio(x).map(v=>({x,p:v.p,scorte:D.scorta(c,x.luogo,v.p),arrivi:D.inArrivo(c,x.luogo,v.p)}))).filter(v=>!v.scorte);
+        const materiali=piano.fabbisogni.filter(v=>v.scoperto>0);
+        const ferme=piano.linee.filter(v=>v.x.aperta && (!v.x.personale||!v.x.ritmo||v.stima.collo));
+        return card('Cosa richiede attenzione',`<div class="quadro-operativo">
+            <div><b>${N(carenze.length)} referenze esaurite</b><small>Vendita a rischio</small>${carenze.length?btn('Rifornisci '+D.prodotti[carenze[0].p].nome,'filiera',carenze[0].p+':'+carenze[0].x.luogo,'primary'):link('Negozi','sedi')}</div>
+            <div><b>${N(materiali.length)} materiali scoperti</b><small>Fabbisogno di produzione</small>${materiali.length?btn('Trova '+D.prodotti[materiali[0].p].nome,'piano-mercato',materiali[0].luogo+':'+materiali[0].p):link('Produzione','produzione')}</div>
+            <div><b>${N(ferme.length)} linee con vincoli</b><small>Capacità e operatività</small>${ferme.length?btn('Risolvi vincolo','piano-linea',ferme[0].x.id):link('Stabilimenti','sedi')}</div>
+            <div><b>${N(c.transito.length)} spedizioni</b><small>Merce in viaggio</small>${link('Logistica','logistica')}</div>
+        </div>`);
+    }
     U.views.impresa=()=>{
         const c=U.own(),s=U.s,b=D.bilancio(c),r=D.risultato(c),last=U.last(c);
         const piano=D.pianoProduzione(s,c),attive=c.sedi.filter(x=>x.aperta);
@@ -69,7 +81,7 @@
         return `<header class="direzione-insegna"><div><small>Direzione generale</small><h2>${E(c.nome)}</h2></div>${btn('Home','go','home')}</header>
             <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
                 ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
-            ${schedaProssimoPasso(s,c)}
+            ${schedaProssimoPasso(s,c)}${quadroOperativo(s,c,piano)}
             <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
                 <img src="arte/${immagine}.webp" alt="" width="175" height="94"><b>${nome}</b></button>`).join('')}</div>
             <div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
