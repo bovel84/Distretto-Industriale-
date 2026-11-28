@@ -63,26 +63,23 @@
                 ${stat('Utile ultimo mese',r ? M(r.utile) : '—',r ? M(r.ricavi)+' di ricavi' : 'Primo mese da chiudere',r ? U.status(r.utile) : '')}
                 ${stat('Debiti bancari',M(b.mutui),N(lavoro)+' '+U.plural(lavoro,'addetto','addetti'))}
             </div>
-            ${quadroScenario(s)}${settoriCongiuntura(s)}
-            ${avvisi.length ? card('Scadenze da gestire',`<p>${avvisi.map(E).join(' · ')}</p><div>${btn('Apri bilancio','go','bilancio')}</div>`,'banner-note') : ''}
-            <div class="grid">
-                ${card(ciclo.nome,`<p><b>${E(evento.nome)}</b>. ${E(evento.nota)}</p><div class="row">${pill('Tasso base '+P(m.tasso))}
+            ${U.pannelli('Pannelli del riepilogo',[
+                ['societa','Attività',()=>card('Attività della società',`${stato}<div class="row">${pill(N(attive.filter(x => x.tipo === 'impianto').length)+' linee')}
+                    ${pill(N(attive.filter(x => x.tipo === 'negozio').length)+' negozi')}${pill(N(gruppo.length)+' società amministrate')}</div>
+                    ${U.spark(patrimonio,'Patrimonio netto',M)}`)],
+                ['economia','Economia',()=>card(ciclo.nome,`<p><b>${E(evento.nome)}</b>. ${E(evento.nota)}</p><div class="row">${pill('Tasso base '+P(m.tasso))}
                     ${pill('Spesa reale '+P(m.spesa-1)+' sul livello iniziale')}
                     ${pill('Energia '+P(m.energia-1)+' sul livello iniziale')}${pill('Inflazione annua '+P(m.inflazione))}</div>
-                    ${U.spark(m.storia.slice(-12).map(x => x.tasso),'Tasso base',P)}`,'hero')}
-                ${card('Attività della società',`${stato}<div class="row">${pill(N(attive.filter(x => x.tipo === 'impianto').length)+' linee')}
-                    ${pill(N(attive.filter(x => x.tipo === 'negozio').length)+' negozi')}${pill(N(gruppo.length)+' società amministrate')}</div>
-                    ${U.spark(patrimonio,'Patrimonio netto',M)}`)}
-            </div>
-            <div class="grid">
-                ${card('Incassi e pagamenti in arrivo',prossime.length ? table(['Fattura','Scadenza','Importo'],prossime.map(f =>
+                    ${U.spark(m.storia.slice(-12).map(x => x.tasso),'Tasso base',P)}`,'hero')+settoriCongiuntura(s)],
+                ['scadenze','Scadenze',()=> (avvisi.length ? card('Scadenze da gestire',`<p>${avvisi.map(E).join(' · ')}</p><div>${btn('Apri bilancio','go','bilancio')}</div>`,'banner-note') : '')+
+                    card('Incassi e pagamenti in arrivo',prossime.length ? table(['Fattura','Scadenza','Importo'],prossime.map(f =>
                     [E(f.nome),U.date(f.mese),U.valore(f.tipo === 'attiva' ? f.importo : -f.importo)])) :
-                    no('Le fatture delle commesse e degli acquisti a credito compaiono qui.'))}
-                ${card('Notizie economiche',news.length ? `<ul>${news.map(x => `<li><small>${U.date(x.mese)}</small><br>${E(x.testo)}</li>`).join('')}</ul>` :
-                    no('Le decisioni dei rivali e le notizie del gruppo compaiono dopo la chiusura.'))}
-            </div>
-            ${card('Traguardi',`<div class="row between"><small>${obiettivi.filter(x => x.fatto).length} su ${obiettivi.length} raggiunti</small></div>
-                <div class="grid">${obiettivi.map(x => `<div class="lesson"><b>${x.fatto ? '✓ ' : ''}${E(x.titolo)}</b><br><small>${E(x.testo)}</small></div>`).join('')}</div>`)}`;
+                    no('Le fatture delle commesse e degli acquisti a credito compaiono qui.'))],
+                ['notizie','Notizie',()=>card('Notizie economiche',news.length ? `<ul>${news.map(x => `<li><small>${U.date(x.mese)}</small><br>${E(x.testo)}</li>`).join('')}</ul>` :
+                    no('Le decisioni dei rivali e le notizie del gruppo compaiono dopo la chiusura.'))],
+                ['traguardi','Traguardi',()=>quadroScenario(s)+card('Traguardi',`<div class="row between"><small>${obiettivi.filter(x => x.fatto).length} su ${obiettivi.length} raggiunti</small></div>
+                    <div class="grid">${obiettivi.map(x => `<div class="lesson"><b>${x.fatto ? '✓ ' : ''}${E(x.titolo)}</b><br><small>${E(x.testo)}</small></div>`).join('')}</div>`)]
+            ])}`;
     };
 
     const visteMappa = {
@@ -397,19 +394,20 @@
                 <span class="dot" aria-hidden="true"></span>${sedi.length ? `<span class="map-site" aria-hidden="true">${sedi.length}</span>` : ''}
                 <span class="map-label" aria-hidden="true">${E(x.nome)}</span></button>`;
         }).join('');
-        return `<section class="card map-shell">
+        return U.pannelli('Pannelli del territorio',[
+            ['mappa','Mappa',()=>`<section class="card map-shell">
                 <div class="segment" aria-label="Regione">${D.regioni.map((r,i) => btn(r,'zona',i,i === zona ? 'active' : '')).join('')}</div>
                 <div class="map-controls controls"><div class="segment" aria-label="Livello informativo">${Object.entries(visteMappa).map(([id,l]) =>
                     btn(l.nome,'layer-mappa',id,vista === id ? 'active' : '')).join('')}</div>
                     ${label('Prodotto di riferimento',`<select data-change="prodotto-mappa">${U.prodotti(p)}</select>`)}</div>
-                ${territorioSvg(zona,strade,flussi,marcatori,indicatori.join(''))}
-                <details class="map-legenda"><summary>Legenda e località</summary><div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
+                ${territorioSvg(zona,strade,flussi,marcatori,indicatori.join(''))}</section>`],
+            ['legenda','Legenda e località',()=>card('Località · '+D.regioni[zona],`<div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
                     ${pill('● Sede attiva','blue')}${pill('● Sospesa','warm')}${pill('● Criticità','red')}${pill('┄ Trasporto merci')}</div>
-                ${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}</details>
-            </section>
-            <details><summary>Movimenti merci</summary>${card('Ultimi movimenti',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
-              [E(D.prodotti[f.p].nome),E(D.citta[f.a].nome),E(D.citta[f.b].nome),N(f.q),M(f.costo)])) : no('Le rotte compaiono quando spedisci o attivi rifornimenti automatici.'))}
-            ${U.vistaSpedizioni(c)}</details>`;
+                ${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}`)],
+            ['movimenti','Movimenti merci',()=>card('Ultimi movimenti',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
+                [E(D.prodotti[f.p].nome),E(D.citta[f.a].nome),E(D.citta[f.b].nome),N(f.q),M(f.costo)])) : no('Le rotte compaiono quando spedisci o attivi rifornimenti automatici.'))+
+                U.vistaSpedizioni(c)]
+        ]);
     };
 
     function trovaProdotti() {
@@ -523,12 +521,12 @@
             </div><small>Il costo di produzione include le spese fisse stimate della sede. Per il contratto valgono quantità e penali mostrate nel preventivo.</small>`,'cassetto');
     };
     U.actions['filiera-fase-focus']=id=>{
-        const prodotto=D.prodotti[Number(id)];
-        if(!prodotto)return;
-        const fase=[...document.querySelectorAll('.filiera-fase[data-prodotto]')].find(e=>e.dataset.prodotto===prodotto.id);
-        if(fase){const gruppo=fase.closest('details');if(gruppo)gruppo.open=true;fase.scrollIntoView({block:'center'});fase.querySelector('button')?.focus({preventScroll:true});}
+        const s=U.s,c=U.own(),{prodotto,luogo,quantita}=F;
+        const produzione=F.modalitaFiliera==='produci';
+        const fase=D.pianoFiliera(s,c,prodotto,luogo,quantita,produzione).find(n=>n.p===Number(id));
+        if (fase) U.apri(D.prodotti[fase.p].nome,faseFiliera(s,c,fase,luogo,produzione && fase.p===prodotto),'cassetto');
     };
-    U.actions['filiera-sbocco-focus']=()=>{const el=document.querySelector('.filiera-sbocco');if(el){el.scrollIntoView({block:'center'});el.querySelector('button')?.focus({preventScroll:true});}};
+    U.actions['filiera-sbocco-focus']=()=>U.apriPannello('filiere','destinazione');
     U.views.filiere = () => {
         const s=U.s,c=U.own(),{prodotto:p,luogo,quantita}=F,x=D.prodotti[p];
         const produzione=F.modalitaFiliera==='produci';
@@ -545,8 +543,12 @@
         const lineare=piano.every(n=>D.prodotti[n.p].input.length<=1);
         const catena=lineare && piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → '+arrivo :
             N(piano.length)+' beni · '+N(fasi.size)+' stadi · '+arrivo;
-        return heading('Operazioni','Costruisci la filiera','')+
-            card('',`<div class="row controls filiera-controlli">
+        const stadio=F.stadioFiliera==='' || fasi.has(Number(F.stadioFiliera)) ? F.stadioFiliera :
+            (piano.length>8?String(x.livello):'');
+        return heading('','Costruisci la filiera',x.nome+' · '+D.citta[luogo].nome+' · '+N(quantita)+' u.')+
+            U.pannelli('Pannelli della filiera',[
+                ['schema','Schema',()=>mappaFiliera(c,p,piano,fasi,arrivo,luogo)],
+                ['impostazioni','Imposta filiera',()=>card('',`<div class="row controls filiera-controlli">
                 ${label('Prodotto',`<select data-change="prodotto-filiera">${U.prodotti(p)}</select>`)}
                 ${label('Comune di arrivo',`<select data-change="luogo-filiera">${U.luoghi(luogo)}</select>`)}
                 ${label('Quantità',`<select data-change="quantita-filiera">${[1,10,25,50,100].map(n=>option(n,n+' u.',quantita)).join('')}</select>`)}
@@ -557,24 +559,28 @@
                 ${btn('Produci in proprio','filiera-modo','produci',produzione?'active':'')}</div>
             <small>${produzione?(x.input.length ? 'Per produrre '+E(x.nome.toLocaleLowerCase('it-IT'))+' ti serve '+x.input.map(([i])=>E(D.prodotti[i].nome.toLocaleLowerCase('it-IT'))).join(' e ')+'. Puoi acquistare i materiali o produrli negli impianti a monte.' :
                 'Apri un sito produttivo dove è presente la risorsa e organizza la consegna.'):
-                'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)+
-            mappaFiliera(c,p,piano,fasi,arrivo,luogo)+sboccoFiliera(s,c,p,luogo,magazzino)+
-            `<section class="card"><h3>Materie prime, componenti e prodotto</h3>
+                'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)],
+                ['materiali','Materiali',()=>`<section class="card"><h3>Materie prime, componenti e prodotto</h3>
+                ${label('Stadio',`<select data-change="stadio-filiera">${option('','Tutti gli stadi',stadio)}
+                    ${[...fasi.keys()].map(livello=>option(livello,'Stadio '+livello,stadio)).join('')}</select>`)}
                 <details class="filiera-aiuto"><summary>Come leggere le quantità</summary><p>Le scorte locali e quelle in viaggio riducono il fabbisogno. Se hai già un semilavorato, le sue materie prime servono solo per la parte ancora mancante. Se scegli un impianto altrove, i trasferimenti sono a parte.</p></details>
-                ${[...fasi].map(([livello,nodi])=>`<details class="filiera-stadio"${piano.length<=8 || livello===x.livello?' open':''}>
-                    <summary>Stadio ${livello} · ${N(nodi.length)} ${nodi.length===1?'bene':'beni'}</summary>
-                    <div class="filiera-elenco">${nodi.map(n=>faseFiliera(s,c,n,luogo,produzione && n.p===p)).join('')}</div></details>`).join('')}
-            </section>
-            <details class="card"><summary>Distinta completa, ricerca e catalogo</summary>
+                ${[...fasi].filter(([livello])=>!stadio || Number(stadio)===livello).map(([livello,nodi])=>`<section class="filiera-stadio">
+                    <h4>Stadio ${livello} · ${N(nodi.length)} ${nodi.length===1?'bene':'beni'}</h4>
+                    <div class="filiera-elenco">${nodi.map(n=>faseFiliera(s,c,n,luogo,produzione && n.p===p)).join('')}</div></section>`).join('')}
+            </section>`],
+                ['destinazione','Destinazione',()=>sboccoFiliera(s,c,p,luogo,magazzino)],
+                ['distinta','Distinta e ricerca',()=>`<section class="card"><h3>Distinta, ricerca e catalogo</h3>
                 ${table(['Bene','Stadio','Senza scorte','In piano'],piano.map(n=>[E(D.prodotti[n.p].nome),N(D.prodotti[n.p].livello),N(n.completa),N(n.richiesta)]))}
                 <div class="row">${pill('Tecnologia '+N(D.livelloTecnologia(s,c,p))+'/100')}
                     ${progetto ? pill('Ricerca fino a '+U.date(progetto.arriva),'blue') :
                     btn('Ricerca · '+M(D.costoRicerca(c,p)),'ricerca',p,'',(c.ricerca[p]||0)>=5 || D.cassa(c)<D.costoRicerca(c,p))}</div>
                 <div class="row controls">${label('Cerca',`<input type="search" data-input="cerca-catalogo" value="${E(F.ricerca)}">`)}
                     ${label('Settore',`<select data-change="settore-catalogo">${U.settori(F.settore,true)}</select>`)}</div>
-                <div id="catalog-results" class="gapped">${catalogoProdotti()}</div></details>`;
+                <div id="catalog-results" class="gapped">${catalogoProdotti()}</div></section>`]
+            ]);
     };
 
+    U.changes['stadio-filiera']=v=>{F.stadioFiliera=v;U.render();};
     Object.assign(U.actions,{
         'filiera-arrivo':id=>{F.arrivoFiliera=id;U.render();},
         'filiera-modo':id=>{F.modalitaFiliera=id;U.render();},
@@ -644,14 +650,15 @@
             const z = posizioneMappa(f).z;
             zoomMappa(f,id === 'centra' ? 1 : z*(id === 'in' ? 1.28 : 1/1.28));
         },
-        'mappa-link':i => { selezionaLuogo(i); U.go('mappa'); },
+        'mappa-link':i => { selezionaLuogo(i); U.apriPannello('mappa','mappa'); },
         'mercato-luogo':i => { selezionaLuogo(i); U.go('mercato'); },
         'mercato-prodotto':p => { F.prodotto = Number(p); U.go('mercato'); },
         filiera:id => {
             const [p,luogo] = id.split(':').map(Number);
             F.prodotto = p;
             if (Number.isInteger(luogo)) selezionaLuogo(luogo);
-            U.go('filiere');
+            F.stadioFiliera=undefined;
+            U.apriPannello('filiere','schema');
         },
         catalogo:() => {
             F.elencoTutto = !F.elencoTutto;
@@ -662,7 +669,7 @@
     Object.assign(U.changes,{
         'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo));},
         'prodotto-mappa':v => { F.prodotto = Number(v); U.render(); },
-        'prodotto-filiera':v => { F.prodotto = Number(v); U.render(); },
+        'prodotto-filiera':v => { F.prodotto = Number(v); F.stadioFiliera=undefined; U.render(); },
         'quantita-filiera':v => { F.quantita = Number(v); U.render(); },
         'luogo-filiera':v => { selezionaLuogo(v); U.render(); },
         'settore-catalogo':v => { F.settore = v; F.elencoTutto = false; U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti(); },

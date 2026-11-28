@@ -250,8 +250,8 @@
         const vista = dati.filter(([x,r]) => filtro==='tutte' || filtro==='perdita' && r.margine<0 ||
             filtro==='critici' && r.colore!=='up' || filtro===x.tipo);
         const filtri = [['tutte','Tutti'],['perdita','In perdita'],['critici','Fermi / saturi'],['impianto','Fabbriche'],['negozio','Negozi'],['deposito','Depositi']];
-        return `<div class="row between"><div class="segment">${filtri.map(([id,nome])=>btn(nome,'reparto',id,filtro===id?'active':'')).join('')}</div>
-            ${btn('Apri sede','build','','primary')}</div>
+        return heading('','Sedi e scorte','',btn('Apri sede','build','','primary'))+U.pannelli('Pannelli delle sedi',[
+            ['edifici','Edifici',()=>`<div class="segment">${filtri.map(([id,nome])=>btn(nome,'reparto',id,filtro===id?'active':'')).join('')}</div>
             <section class="card ops-master" aria-label="Edifici">
                 <div class="riga-operativa ops-label"><small>Edificio</small><small>Utilizzo</small><small>Risultato</small><small>Stato</small></div>
                 ${vista.map(([x,r]) => `<button type="button" class="riga-operativa" data-action="sede" data-id="${E(x.id)}">
@@ -259,11 +259,11 @@
                     <span><progress value="${Math.min(1,r.utilizzo)}" max="1" class="${r.utilizzo>.90?'satura':''}" aria-label="Utilizzo"></progress><small>${P(r.utilizzo)}</small></span>
                     <span>${r.margine===null?'—':U.valore(r.margine)}</span>
                     <span class="${r.colore}" title="${E(r.stato)}" aria-label="${E(r.stato)}">●</span>
-                </button>`).join('')||no('Nessuna sede.')}</section>
-            <details${F.scorteRete ? ' open' : ''}><summary>Scorte di rete</summary>
-                ${label('Prodotto',`<select data-change="inventario">${U.prodotti(p)}</select>`)}
-                ${inventario.length?table(['Località','Unità','In arrivo','Qualità','Valore'],inventario):no('Scorte esaurite.')}</details>
-            <details><summary>Spedizioni</summary>${U.vistaSpedizioni(c)}</details>`;
+                </button>`).join('')||no('Nessuna sede.')}</section>`],
+            ['scorte','Scorte di rete',()=>card('',label('Prodotto',`<select data-change="inventario">${U.prodotti(p)}</select>`)+
+                (inventario.length?table(['Località','Unità','In arrivo','Qualità','Valore'],inventario):no('Scorte esaurite.')))],
+            ['spedizioni','Spedizioni',()=>U.vistaSpedizioni(c)]
+        ]);
     };
 
     function passi(campo) {
@@ -272,7 +272,7 @@
 
     U.actions['contratto-acquisto']=id=>{
         const [luogo,p,quantita=30]=id.split(':').map(Number),c=U.own();
-        if(c.contrattiAcquisto?.some(x=>x.p===p&&x.luogo===luogo)){U.go('logistica');return;}
+        if(c.contrattiAcquisto?.some(x=>x.p===p&&x.luogo===luogo)){U.apriPannello('logistica','contratti');return;}
         U.apri('Contratto a prezzo fisso · '+D.prodotti[p].nome,`<form class="grid-form" data-form="contratto-acquisto" data-id="${id}">
             ${label('Quantità mensile',inputNum('q',D.clamp(quantita,1,500),1,500))}
             ${label('Durata',selectName('mesi',[3,6,12].map(m=>option(m,m+' mesi',6)).join('')))}
@@ -599,7 +599,7 @@
             const m = D.quotazione(U.s,F.luogo,F.prodotto);
             el.form.querySelector('#grado-prezzo').textContent = M(D.prezzoGrado(m,v))+'/u. · qualità '+D.qualitàImportata(U.s,F.luogo,F.prodotto,v)+'/100';
         },
-        inventario:x => { F.scorteRete=true;F.prodotto = Number(x); U.render(); },
+        inventario:x => { F.prodotto = Number(x); U.render(); },
         'mercato-luogo':x => { F.luogo = Number(x); F.zona = D.citta[F.luogo].zona; U.render(); },
         'mercato-prodotto':x => { F.prodotto = Number(x); U.render(); },
         'preventivo-trasporto':(_,el) => {

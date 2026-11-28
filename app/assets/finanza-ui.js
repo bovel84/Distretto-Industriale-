@@ -361,18 +361,23 @@
         const c=U.own();
         const r=c.storico.find(x=>x.mese===F.giornale) || U.last(c);
         const righe=F.giornale ? r?.giornale || [] : c.righe;
-        return periodo(c)+(r?contoEconomico(r,c.storico.find(x=>x.mese===r.mese-1)):no('In attesa della prima chiusura.'))+
-            `<details><summary>Giornale</summary>${table(['Causale','Conto','Dare','Avere'],righe.slice(-85).reverse().flatMap(v=>v.righe.map(([k,q],i)=>
-                [i?'':E(v.descrizione),E(D.conti[k][0]),q>0?M(q):'—',q<0?M(-q):'—'])))}</details>`;
+        return periodo(c)+U.pannelli('Pannelli del bilancio',[
+            ['conto','Conto economico',()=>r?contoEconomico(r,c.storico.find(x=>x.mese===r.mese-1)):no('In attesa della prima chiusura.')],
+            ['giornale','Giornale',()=>card('Giornale',table(['Causale','Conto','Dare','Avere'],righe.slice(-85).reverse().flatMap(v=>v.righe.map(([k,q],i)=>
+                [i?'':E(v.descrizione),E(D.conti[k][0]),q>0?M(q):'—',q<0?M(-q):'—']))))]
+        ]);
     };
 
     U.views.patrimonio = () => {
         const c=U.own(),r=c.storico.find(x=>x.mese===F.giornale);
         const mese=r || U.last(c);
-        return periodo(c)+statoPatrimoniale(c,r)+`<div class="grid">
-            ${card('Flussi · '+(mese?U.date(mese.mese):'In corso'),rendiconto(mese || {cassaInizio:c.cassaInizio,flussi:c.movimenti,cassa:D.cassa(c)}))}
-            ${card('Patrimonio',U.spark(serie(c,'patrimonio',16),'Patrimonio',M))}</div>
-            <details><summary>Scadenze</summary>${scadenziario(c)}</details>`;
+        return periodo(c)+U.pannelli('Pannelli patrimonio e cassa',[
+            ['patrimonio','Stato patrimoniale',()=>statoPatrimoniale(c,r)],
+            ['flussi','Flussi di cassa',()=>card('Flussi · '+(mese?U.date(mese.mese):'In corso'),
+                rendiconto(mese || {cassaInizio:c.cassaInizio,flussi:c.movimenti,cassa:D.cassa(c)}))],
+            ['andamento','Andamento',()=>card('Patrimonio',U.spark(serie(c,'patrimonio',16),'Patrimonio',M))],
+            ['scadenze','Scadenze',()=>scadenziario(c)]
+        ]);
     };
 
     function spinOff() {

@@ -71,6 +71,11 @@ strong,b{font-weight:720}
 #subnav[hidden]{display:none}
 #subnav button{min-height:39px;padding:5px 12px;color:var(--muted)}
 main{min-width:0;display:grid;gap:14px;align-content:start}
+.menu-pannelli{position:sticky;top:var(--mast-height,120px);z-index:3;display:flex;gap:5px;flex-wrap:wrap;
+    padding:6px;background:var(--head);border:1px solid var(--line);border-radius:9px}
+.menu-pannelli button{flex:1 1 auto;min-height:42px;padding:4px 8px;font-size:.83rem}
+.menu-pannelli button[aria-pressed=true]{background:#dce6cd;border-color:#839777;color:var(--blue)}
+.pannello-corrente{display:grid;gap:10px;align-content:start;min-width:0}
 .page-head{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:2px 0 4px}
 .eyebrow{color:var(--blue);font-weight:730;font-size:.76rem;margin-bottom:3px}
 .page-head p{font-size:.93rem;color:var(--muted);margin-top:8px;max-width:70ch}
@@ -324,7 +329,6 @@ progress.bassa{accent-color:var(--down)}
 .analisi-indicatori .analisi-risultato{background:#e7ead8;border-radius:4px;border-color:transparent;padding-inline:5px}
 .analisi-avvisi{margin:8px 0 0;padding:7px 0 0 18px;border-top:1px solid var(--line);font-size:.9rem}
 .analisi-avvisi li+li{margin-top:5px}
-.analisi-dettaglio{scroll-margin-top:calc(var(--mast-height, 120px) + 8px)}
 .riga-operativa{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(42px,.85fr) minmax(63px,.85fr) 37px;gap:8px;align-items:center;width:100%;text-align:left;padding:6px 8px}
 .ops-master{gap:1px}
 .ops-master button{min-height:52px;border-radius:3px;border-color:transparent;border-bottom-color:var(--line);text-align:left}
@@ -347,7 +351,6 @@ progress.bassa{accent-color:var(--down)}
 .map-controls{display:flex;flex-wrap:nowrap;align-items:center}
 .map-controls>label{font-size:0;max-width:235px;min-width:95px;min-height:0}
 .map-controls select{font-size:.82rem;min-height:39px}
-.map-legenda summary{min-height:33px;padding:5px 6px}
 @media(min-width:768px) and (orientation:landscape){
     dialog.bottom-sheet{position:fixed;inset:48px 0 0 auto;margin:0;width:min(54vw,760px);height:calc(100dvh - 48px);max-height:none;border-radius:0;
         border-top:0;box-shadow:-10px 0 32px #050911ad}
@@ -479,6 +482,9 @@ body[data-vista=home] #main{display:block}
 .portale{background:var(--tinta);padding:0;text-align:left;display:grid;overflow:hidden;min-width:0}
 .portale img{width:100%;height:clamp(59px,9vw,113px);object-fit:cover}
 .portale b{padding:7px 8px;font-size:clamp(.85rem,1.4vw,1.18rem);line-height:1.18}
+.direzione-portali .portale{grid-template-columns:45px minmax(0,1fr);align-items:center;padding:4px}
+.direzione-portali .portale :is(.arte-distretto,img){width:45px;height:45px;border-radius:5px}
+.direzione-portali .portale b{padding:4px}
 .direzione-comandi button:first-child{background:var(--salvia)}
 .direzione-comandi button:nth-child(2){background:var(--azzurro)}
 .linea-copertina{width:100%;height:90px;object-fit:cover;object-position:center 42%;border-radius:7px}
@@ -502,7 +508,7 @@ body[data-vista=home] #main{display:block}
 
 .filiera-percorso{font-family:var(--serif);font-weight:700;color:#3b5036;font-size:clamp(.95rem,2vw,1.2rem)}
 .filiera-stadio{border-top:1px solid var(--line)}
-.filiera-stadio summary{color:#4b6548}
+.filiera-stadio h4{color:#4b6548;margin:8px 0}
 .filiera-elenco{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:8px}
 .filiera-fase{display:grid;align-content:start;gap:5px;min-width:0;padding:9px;background:#faf0db;border:1px solid var(--line);border-radius:8px}
 .filiera-fase .row{gap:4px}
@@ -523,7 +529,6 @@ body[data-vista=home] #main{display:block}
     background:linear-gradient(90deg,#fff1d7 16%,#fff1d7e6 41%,#f2e7cb28 90%),url("arte/panorama-direzione.webp") right center/auto 100% no-repeat;
     background-color:#fff1d7;
 }
-.direzione-situazione{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(230px,1fr);gap:10px;align-items:start}
 .direttore-card img{object-fit:cover;background:#f8f2e9}
 .mappa-filiera.lineare{display:flex;flex-direction:row;align-items:center;overflow:auto;max-width:100%;padding-inline:5px;scrollbar-width:thin}
 .mappa-filiera.lineare .mappa-stadio,.mappa-filiera.lineare .mappa-sbocco{flex:1 0 139px;min-width:0}
@@ -533,4 +538,3 @@ body[data-vista=home] #main{display:block}
 .mappa-filiera.lineare .mappa-sbocco{align-self:stretch;align-content:center}
 .scelte-approvvigionamento{display:grid;gap:8px;margin-block:8px}
 .scelte-approvvigionamento>section{background:var(--tinta,var(--paper))}
-@media(max-width:750px){.direzione-situazione{grid-template-columns:minmax(0,1fr)}}

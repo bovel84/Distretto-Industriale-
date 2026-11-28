@@ -116,23 +116,22 @@
         return `<header class="direzione-insegna"><div><small>Direzione generale</small><h2>${E(c.nome)}</h2></div>${btn('Home','go','home')}</header>
             <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
                 ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
-            ${schedaProssimoPasso(s,c)}
-            <div class="direzione-situazione">${quadroOperativo(s,c,piano)}
-                ${card('Andamento utile',`<small>Ultime 12 chiusure</small>${U.spark(c.storico.slice(-12).map(v=>v.utile),'Utile mensile',M)}
-                    ${last?pill('Ultimo utile '+M(last.utile),last.utile<0?'red':''):''}`)}</div>
-            ${cardDirettore(c)}
-            ${card('Marchi e rete commerciale',`<div class="direttore-card"><div class="arte-distretto arte-negozio" aria-hidden="true"></div><div><b>${N(Object.keys(c.marchiNomi||{}).length)} marchi · ${N((c.licenzeMarchio||[]).filter(l=>l.fine>=s.mese).length)} licenze</b><p>Royalties incassate nel mese ${M(-D.saldo(c,'royalties'))}</p>${btn('Gestisci marchi e franchising','marchi','','primary')}</div></div>`)}
-            <div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
-                ${["fabbrica","deposito","farina","negozio","ufficio"].includes(immagine)?`<span class="arte-distretto arte-${immagine==="fabbrica"?"pane":immagine==="farina"?"mulino":immagine}" aria-hidden="true"></span>`:`<img src="arte/${immagine}.webp" alt="" width="175" height="94">`}<b>${nome}</b></button>`).join('')}</div>
-            <div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
-                ${btn('Bilancio','go','bilancio')}${btn('Allarmi ('+allarmi.length+')','allarmi')}</div>`+
-            '<details class="card impresa-dettagli"><summary>Dettagli impresa</summary><div class="stats impresa-kpi">'+stat('Copertura costi',costi?U.decimi.format(b.cassa/costi)+' mesi':'—')+
+            ${U.pannelli('Pannelli della direzione',[
+                ['attivita','Attività',()=>`<div class="direzione-portali">${portali.map(([nome,id,immagine,tinta])=>`<button type="button" class="portale ${tinta}" data-action="go" data-id="${id}">
+                ${["fabbrica","deposito","farina","negozio","ufficio"].includes(immagine)?`<span class="arte-distretto arte-${immagine==="fabbrica"?"pane":immagine==="farina"?"mulino":immagine}" aria-hidden="true"></span>`:`<img src="arte/${immagine}.webp" alt="" width="175" height="94">`}<b>${nome}</b></button>`).join('')}</div>`],
+                ['priorita','Priorità',()=>`<div class="row direzione-comandi">${btn('Avanza un giorno','passo','giorno')}${btn('Chiudi il mese','passo','mese')}
+                ${btn('Bilancio','go','bilancio')}${btn('Allarmi ('+allarmi.length+')','allarmi')}</div>`+schedaProssimoPasso(s,c)+quadroOperativo(s,c,piano)],
+                ['risultati','Andamento',()=>card('Andamento utile',`<small>Ultime 12 chiusure</small>${U.spark(c.storico.slice(-12).map(v=>v.utile),'Utile mensile',M)}
+                    ${last?pill('Ultimo utile '+M(last.utile),last.utile<0?'red':''):''}`)],
+                ['gestione','Gestione',()=>cardDirettore(c)+card('Marchi e rete commerciale',`<div class="direttore-card"><div class="arte-distretto arte-negozio" aria-hidden="true"></div><div><b>${N(Object.keys(c.marchiNomi||{}).length)} marchi · ${N((c.licenzeMarchio||[]).filter(l=>l.fine>=s.mese).length)} licenze</b><p>Royalties incassate nel mese ${M(-D.saldo(c,'royalties'))}</p>${btn('Gestisci marchi e franchising','marchi','','primary')}</div></div>`)],
+                ['dettagli','Dettagli impresa',()=>'<div class="stats impresa-kpi">'+stat('Copertura costi',costi?U.decimi.format(b.cassa/costi)+' mesi':'—')+
             stat('Debito bancario',M(b.mutui))+stat('Scorte contabili',M(b.scorte))+stat('Addetti',N(sum(c.sedi.map(x=>x.personale))))+
             stat('Sedi attive',N(attive.length)+' / '+N(c.sedi.length))+'</div>'+
             '<div class="enterprise-grid">'+card('Produzione', '<div class="stats">'+stat('Fabbriche',N(piano.linee.length))+stat('Prodotti distinti',N(prodotti.size))+stat('Materiali scoperti',N(piano.fabbisogni.filter(m=>m.scoperto).length))+'</div><div class="row">'+link('Piano di produzione','produzione')+link('Sedi e personale','sedi')+link('Filiere','filiere')+'</div>')+
             card('Commerciale e logistica','<div class="stats">'+stat('Negozi attivi',N(attive.filter(x=>x.tipo==='negozio').length))+stat('Depositi attivi',N(attive.filter(x=>x.tipo==='deposito').length))+stat('Spedizioni',N(c.transito.length))+'</div><div class="row">'+link('Mercati','mercato')+link('Commesse','commesse')+link('Mappa','mappa')+'</div>')+
             card('Finanza e risultati','<div class="stats">'+stat('Ultimo utile chiuso',last?U.valore(last.utile):'—')+stat('Scaduti',M(b.scaduti))+'</div><div class="row">'+link('Bilancio','bilancio')+link('Credito e borsa','banche')+link('Patrimonio e cassa','patrimonio')+'</div>')+
-            card('Priorità della direzione',allarmi.length?allarmi.slice(0,6).map(a=>'<div class="row between executive-alert"><span><b>'+E(a.titolo)+'</b><small>'+E(a.nota)+'</small></span>'+btn('Apri',a.sede?'sede':'go',a.sede||a.pagina)+'</div>').join(''):no('Nessun allarme operativo.'))+'</div></details>';
+            card('Priorità della direzione',allarmi.length?allarmi.slice(0,6).map(a=>'<div class="row between executive-alert"><span><b>'+E(a.titolo)+'</b><small>'+E(a.nota)+'</small></span>'+btn('Apri',a.sede?'sede':'go',a.sede||a.pagina)+'</div>').join(''):no('Nessun allarme operativo.'))+'</div>']
+            ])}`;
     };
     U.views.produzione=()=>{
         const c=U.own(),piano=D.pianoProduzione(U.s,c),f=U.filters;
@@ -147,10 +146,16 @@
             N(m.mensile),N(m.richiesto),N(m.scorte),N(m.arrivi),U.valore(-m.scoperto,()=>N(m.scoperto)),m.sede?btn('Inventario','inventario-sede',m.sede):btn('Forniture','piano-mercato',m.luogo+':'+m.p)]));
         return heading(c.nome,'Controllo produzione','Pianifica volumi, turni, priorità e approvvigionamenti per ogni impianto.',btn('Nuovo impianto','build-tipo','impianto:'+U.filters.luogo+':'+U.filters.prodotto,'primary')+link('Filiere','filiere'))+
             '<div class="stats">'+stat('Linee attive',N(all.filter(l=>l.x.aperta).length))+stat('Linee in produzione',N(all.filter(l=>l.prodotte).length))+stat('Fabbisogni scoperti',N(materiali.filter(m=>m.scoperto).length))+'</div>'+
-            card('Materiali da coprire',(scoperti.length?tableMateriali(scoperti):no('Nessun fabbisogno scoperto.'))+
-                (materiali.length?'<details><summary>Tutti i materiali</summary>'+tableMateriali(materiali)+'</details>':''))+
-            '<div class="row between">'+label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',''+(f.prodCritici?'active':''))+'</div>'+
-            '<div class="enterprise-grid">'+(lines.map(pianoCard).join('')||no('Nessuna linea corrispondente.'))+'</div>';
+            U.pannelli('Pannelli produzione',[
+                ['linee','Linee produttive',()=>'<div class="row between">'+
+                    label('Stadio produttivo','<select data-change="prod-stadio">'+option('','Tutti',f.prodStadio??'')+
+                        Array.from({length:max},(_,i)=>option(i+1,'Stadio '+(i+1),f.prodStadio)).join('')+'</select>')+
+                    btn(f.prodCritici?'Mostra tutte':'Solo linee critiche','prod-critici','',f.prodCritici?'active':'')+'</div>'+
+                    '<div class="enterprise-grid">'+(lines.map(pianoCard).join('')||no('Nessuna linea corrispondente.'))+'</div>'],
+                ['scoperti','Da rifornire ('+N(scoperti.length)+')',()=>card('Materiali da coprire',
+                    scoperti.length?tableMateriali(scoperti):no('Nessun fabbisogno scoperto.'))],
+                ['materiali','Tutti i materiali',()=>card('Fabbisogni',materiali.length?tableMateriali(materiali):no('Nessun fabbisogno.'))]
+            ]);
     };
     U.actions['prod-critici']=()=>{U.filters.prodCritici=!U.filters.prodCritici;U.render();};
     U.changes['prod-stadio']=v=>{U.filters.prodStadio=v;U.render();};

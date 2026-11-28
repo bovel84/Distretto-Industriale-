@@ -22,6 +22,7 @@ globalThis.UI = (() => {
     let autoOK = true;
     let velocita = 0;
     const ultimeViste = {};
+    const pannelloAttivo = new Map();
     const gruppi = [
         {id:'impresa',nome:'Impresa',icona:'M3 21h18M5 21V5h14v16M9 9h2m2 0h2m-6 4h2m2 0h2m-4 4v4',voci:[['impresa','Direzione'],['gruppo','Società']]},
         {id:'territorio',nome:'Territorio',icona:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15',voci:[['mappa','Territorio']]},
@@ -129,6 +130,7 @@ globalThis.UI = (() => {
             <button type="submit" class="close" aria-label="Chiudi">×</button></form></div>
             <p class="dialog-feedback" role="status"></p>${contenuto}`;
         if (!choices.open) choices.showModal();
+        choices.scrollTop = 0;
     }
 
     function chiudi() {
@@ -197,6 +199,7 @@ globalThis.UI = (() => {
         filters.zona = 0;
         filters.prodotto = D.scenario(s)?.profilo === 'startup' ? D.indice.pane : D.indice.grano;
         filters.book = 'TSP';
+        pannelloAttivo.clear();
         impostaVelocita(0);
         chiudi();
         persist();
@@ -311,6 +314,19 @@ globalThis.UI = (() => {
         if (id === 'home') impostaVelocita(0);
         if (id !== 'home') ultimeViste[gruppoPagina(id).id] = id;
         render(top);
+    }
+
+    function pannelli(nome,voci) {
+        const attivo = voci.find(([id]) => id === pannelloAttivo.get(pagina)) || voci[0];
+        return `<nav class="menu-pannelli" aria-label="${escape(nome)}">${voci.map(([id,titolo]) =>
+            `<button type="button" data-action="pannello" data-id="${escape(id)}" aria-pressed="${id === attivo[0]}"
+                aria-controls="pannello-corrente">${escape(titolo)}</button>`).join('')}</nav>
+            <section id="pannello-corrente" class="pannello-corrente" aria-label="${escape(attivo[1])}">${attivo[2]()}</section>`;
+    }
+
+    function apriPannello(vista,id) {
+        pannelloAttivo.set(vista,id);
+        go(vista);
     }
 
     function societa(id) {
@@ -462,6 +478,10 @@ globalThis.UI = (() => {
 
     Object.assign(actions,{
         go,
+        pannello:id => {
+            apriPannello(pagina,id);
+            main.querySelector('.menu-pannelli [aria-pressed="true"]')?.focus({preventScroll:true});
+        },
         'continua-partita':() => { if (partitaSalvata) go('impresa'); },
         close:indietro,
         export:esportaBackup,
@@ -607,5 +627,5 @@ globalThis.UI = (() => {
 
     return {D,views,actions,forms,changes,filters,nav,main,choices,toast,money,num,pct,decimi,date,dataGiorno,plural,escape,status,valore,btn,pill,heading,
         stat,card,no,option,luoghi,prodotti,settori,table,inputNum,selectName,label,send,account,own,parent,last,apri,chiudi,conferma,comando,
-        render,dopoRender,registraGesto,go,societa,spark,avvia,get s() { return datiVista; },get pagina() { return pagina; }};
+        render,dopoRender,registraGesto,go,pannelli,apriPannello,societa,spark,avvia,get s() { return datiVista; },get pagina() { return pagina; }};
 })();
