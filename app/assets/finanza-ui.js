@@ -24,7 +24,7 @@
             <div class="row between"><h3>${E(c.nome)}</h3>${pill(ticker ? ticker.id : gestibile ? 'Gruppo' : 'Privata',ticker ? 'blue' : '')}</div>
             <small>${E(D.settori[c.settore])} · ${E(D.citta[c.hq].nome)} · ${N(c.sedi.length)} sedi</small>
             ${strategia && !gestibile ? `<div class="row">${pill(strategia.nome,'warm')}
-                ${c.ingressoMercato?pill('Sul mercato da '+U.date(c.ingressoMercato.mese),'blue'):''}</div><small>Propensione al rischio ${N(ia.rischio*100)}% · Riserva obiettivo ${M(D.riservaRivale(s,c))}</small>${fronte?`<small>Mercato più conteso: ${E(D.prodotti[fronte.x.p].nome)} · ${E(D.citta[fronte.x.luogo].nome)} · quota ${P(fronte.quota)}${fronte.leader?' · rivale principale '+E(s.societa[fronte.leader]?.nome||fronte.leader):''}</small>`:''}` : ''}
+                ${c.ingressoMercato?pill('Sul mercato da '+U.date(c.ingressoMercato.mese),'blue'):''}</div><small>Propensione al rischio ${N(ia.rischio*100)}% · Riserva obiettivo ${M(D.riservaRivale(s,c))}</small>${fronte?`<small>Mercato più conteso: ${E(D.prodotti[fronte.x.p].nome)} · ${E(D.citta[fronte.x.luogo].nome)} · quota vendite locali ${P(fronte.quota)}${fronte.leader?' · rivale principale '+E(s.societa[fronte.leader]?.nome||fronte.leader):''}</small>`:''}` : ''}
             <p>Patrimonio <b>${M(b.patrimonio)}</b> · ultimo utile ${ult ? U.valore(ult.utile) : '—'}</p>
             <small>Partecipazione ${P(detenuta,2)}${ticker ? ' · Capitalizzazione '+M(ticker.prezzo*ticker.azioni) : ''}
             ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>

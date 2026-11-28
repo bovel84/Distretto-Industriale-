@@ -1101,10 +1101,10 @@
                 (focus.ultimo.vendute||0)>5&&!pubblicita(c,focus.p,budget))
                 notizia(s,c.nome+' lancia una campagna su '+prodotti[focus.p].nome.toLowerCase()+' per difendere la quota di mercato.',c.id);
         }
-        if (strategia === 'premium' && cassa(c) > 35500 && focus && s.mese%4 === i%4) {
+        if (strategia === 'premium' && cassa(c) > 35500 && focus && !debole && s.mese%4 === i%4 && cassa(c)-riservaRivale(s,c)>=5000) {
             const r = ricerca(s,c,focus.p);
             if (!r) notizia(s,c.nome+' avvia R&D su '+prodotti[focus.p].nome.toLowerCase()+'.',c.id);
-            if (cassa(c) > 33500 && (focus.ultimo.vendute || 0) > 20) pubblicita(c,focus.p,725);
+            if (cassa(c) > 33500 && cassa(c)-725>=riservaRivale(s,c) && (focus.ultimo.vendute || 0) > 20) pubblicita(c,focus.p,725);
         }
         if (strategia === 'opportunita' && s.mese%4 === i%4) {
             const uscita = Object.entries(c.investimenti).find(([id,v]) => id !== c.id && v.q > 0 &&

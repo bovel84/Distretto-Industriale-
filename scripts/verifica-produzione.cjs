@@ -335,9 +335,10 @@ assert.ok(D.profiloIA(forteIA,cIA).pressione>D.profiloIA(prudenteIA,cIA).pressio
 assert.ok(D.prezzoRivale(forteIA,cIA,xIA,politicaIA)<=D.prezzoRivale(prudenteIA,cIA,xIA,politicaIA));
 assert.ok(D.pressioneMercato(sIA,cIA,xIA).pressione>0);
 assert.ok(D.prezzoRivale(forteIA,cIA,{...xIA,ultimo:{vendute:1,costoVenduto:1000}},politicaIA)>=1040);
-for(const aggressivita of D.valoriScenario.aggressivita){
+const nomiIA=['Rilassata','Prudente','Standard','Aggressiva','Spietata'];
+for(const [i,aggressivita] of D.valoriScenario.aggressivita.entries()){
     const v=D.nuovaPartita({...D.impostazioniIniziali,aggressivita,seme:'COMPETIZIONE-63'});
-    assert.ok(D.competizione(v).nome);
+    assert.equal(D.competizione(v).nome,nomiIA[i]);
     D.validaSalvataggio(D.copia(v));
 }
 console.log('Cinque livelli di competizione, pressione prezzi, riserva di cassa e compatibilità: OK');

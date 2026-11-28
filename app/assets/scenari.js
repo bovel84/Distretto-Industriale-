@@ -21,7 +21,7 @@
     };
     const livelliCompetizione={
         '.45':{nome:'Rilassata',riserva:5.0,ritorno:30,pressione:.25,marketing:.4,ingresso:6,sedi:8,nota:'Espansione lenta, forte tutela della liquidità e pochi nuovi entranti.'},
-        '.70':{nome:'Prudente',riserva:4.2,ritorno:36,pressione:.55,marketing:.7,ingresso:4,sedi:10,nota:'Investimenti selettivi e reazioni moderate alla concorrenza.'},
+        '.7':{nome:'Prudente',riserva:4.2,ritorno:36,pressione:.55,marketing:.7,ingresso:4,sedi:10,nota:'Investimenti selettivi e reazioni moderate alla concorrenza.'},
         '1':{nome:'Standard',riserva:3.5,ritorno:42,pressione:1,marketing:1,ingresso:3,sedi:12,nota:'Equilibrio fra crescita, rischio e tutela della liquidità.'},
         '1.4':{nome:'Aggressiva',riserva:2.7,ritorno:48,pressione:1.5,marketing:1.5,ingresso:2,sedi:17,nota:'Più investimenti, risposta ai concorrenti e ricerca di nuovi mercati.'},
         '1.85':{nome:'Spietata',riserva:2.1,ritorno:54,pressione:2,marketing:2,ingresso:1,sedi:22,nota:'Rivali molto reattivi, espansione frequente e maggior rischio finanziario.'}
