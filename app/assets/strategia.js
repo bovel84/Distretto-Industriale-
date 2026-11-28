@@ -392,7 +392,7 @@
     }
     function condizioniFusioneIA(s,c,d){
         if(!d||!s.borsa[d.id]||DI.controllo(s,c.id)||DI.controllo(s,d.id)||azionistaControllante(s,d.id)!==c.id||
-            c.sedi.length+d.sedi.length>100||c.fido&&d.fido||d.insoluto||bilancio(d).scaduti||
+            c.sedi.length+d.sedi.length>100||c.fido&&d.fido||d.insoluto||bilancio(d).scaduti||saldo(d,'creditiGruppoIA')||saldo(d,'debitiGruppoIA')||
             (s.prestitiIA||[]).some(v=>v.creditore===d.id||v.debitore===d.id)||
             (d.contrattiAcquisto||[]).length||(d.ordiniFornitura||[]).length||
             (s.contratti||[]).some(v=>v.idSoc===d.id)||

@@ -403,7 +403,8 @@ D.registra(hFus,'Acquisto integrale test',[['titoli',costoFus],['cassa',-costoFu
 const sediFus=hFus.sedi.length+dFus.sedi.length,cassaFus=D.cassa(hFus)+D.cassa(dFus),scorteFus=D.saldo(hFus,'scorte')+D.saldo(dFus,'scorte');
 assert.ok(D.finanziaIA(sFus,hFus,dFus,1000));
 assert.equal(D.incorporaIA(sFus,hFus,dFus.id),false);
-D.chiudiPrestitiIA(sFus,dFus.id);
+for(let i=0;i<12;i++){sFus.mese++;D.servizioPrestitiIA(sFus);}
+assert.equal(sFus.prestitiIA.length,0);
 assert.ok(D.incorporaIA(sFus,hFus,dFus.id));
 assert.equal(hFus.sedi.length,sediFus);
 assert.equal(D.cassa(hFus),cassaFus);
