@@ -476,7 +476,7 @@
         },
         'build-lotto':id => {
             const lotto = U.s.mondo?.lotti[F.luogo]?.find(l => l.id === id);
-            if (lotto) apriBuild(F.prodotto,lotto.luogo,lotto);
+            if (lotto) apriBuild(F.prodotto,lotto.luogo,lotto,false,undefined,U.pagina==='mappa'?'mappa':false);
         },
         'build-prodotto':id => apriBuild(Number(id)),
         sede:(id,origine) => { F.pannelloSede=['stato','assortimento'].includes(origine)?origine:'filiera'; dettaglioSede(sito(id)); },

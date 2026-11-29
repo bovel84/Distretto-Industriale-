@@ -1,4 +1,4 @@
-# Distretto Industriale 6.8
+# Distretto Industriale 8.0
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
@@ -7,6 +7,10 @@ Simulatore economico offline per Android in italiano. La partita avanza per gior
 La dashboard riporta l’utile delle ultime 12 chiusure. Nello schema illustrato puoi aprire ciascuna fase. Da **Acquisto o produzione?** confronti acquisto a pronti, contratto a prezzo fisso e produzione interna, poi apri la schermata corrispondente.
 
 ## Comuni, concorrenti e rami d’azienda
+
+In **Territorio → Mappa regionale** trovi un atlante illustrato generato dal seed. La mappa usa comuni e strade della partita e disegna coste, rilievi, corsi d’acqua e coltivazioni. Il seed è visibile in alto. Puoi scegliere gli indicatori da consultare e mostrare o nascondere strade e flussi delle tue merci.
+
+Da **Apri distretto** passi alla pianta dei lotti del comune. I simboli mostrano lotti liberi, edifici occupati e sedi della società selezionata. Tocca un lotto per un preventivo, per vedere il proprietario o per gestire la tua sede. Le linee delle rotte interne appaiono per i collegamenti configurati tra sedi del distretto.
 
 In **Territorio → Abitanti** confronti popolazione e variazione mensile. Tocca un comune per vedere **Vita locale**, con copertura dei bisogni, occupazione e saldo migratorio. Le vendite locali a prezzi accessibili migliorano la copertura dei bisogni. La popolazione incide sulla domanda e sul bacino di lavoratori.
 

@@ -33,3 +33,16 @@ UI.forms['estero-80'](new Map([['q','1'],['prezzo',String(q.acquisto)]]),{datase
 assert.equal(s.estero[port+':'+pane].importate,1);
 D.validaSalvataggio(D.copia(s));
 console.log('Smoke test UI: apertura schede, mandati, conferme, factoring e commercio estero OK');
+
+const atlante=require.resolve('../app/assets/atlante-ui.js');
+require(atlante);
+const altro=D.nuovaPartita({...D.impostazioniIniziali,seme:'ALTRO-ATLANTE-80'});
+const terreno=UI.atlante.terreno(s,0);
+const griglia=UI.atlante.grigliaDistretto(s,0,s.mondo.lotti[0]);
+assert.notEqual(UI.atlante.terreno(altro,0).svg,terreno.svg);
+delete require.cache[atlante];
+require(atlante);
+assert.deepEqual(UI.atlante.terreno(D.validaSalvataggio(D.copia(s)),0),terreno);
+assert.deepEqual(UI.atlante.grigliaDistretto(s,0,s.mondo.lotti[0]),griglia);
+assert.deepEqual(griglia.flatMap(z=>z.punti.map(p=>p.lotto.id)).sort(),s.mondo.lotti[0].map(l=>l.id).sort());
+console.log('Atlante: rilievi riproducibili dal seed, variazioni tra seed e rappresentazione dei lotti reali OK');
