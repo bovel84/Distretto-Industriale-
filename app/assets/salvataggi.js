@@ -40,7 +40,10 @@
                 !intero(v.p,0,D.prodotti.length-1)||!intero(v.inizio,1,s.mese)||v.fine!==v.inizio+11||
                 !intero(v.quantita,0,1e12)||!intero(v.valore,0,1e12))throw Error('Alleanza commerciale non valida.');
         }
+        if(c.dirigenti!==undefined&&(!oggetto(c.dirigenti)||Object.entries(c.dirigenti).some(([k,v])=>!Object.hasOwn(D.ruoli,k)||!oggetto(v)||typeof v.attivo!=='boolean'||!intero(v.budget,1000,50000)||!intero(v.riserva,0,1e12)||!intero(v.ultimo,0,s.mese)||!intero(v.speso,0,50000)||typeof v.esito!=='string')))throw Error('Mandato dirigente non valido.');
         for (const x of c.sedi) {
+            if(x.reparti!==undefined&&(x.tipo!=='impianto'||!oggetto(x.reparti)||Object.entries(x.reparti).some(([k,v])=>!Object.hasOwn(D.reparti,k)||!intero(v,1,3))))throw Error('Reparto non valido.');
+            if(x.formatoNegozio!==undefined&&(x.tipo!=='negozio'||!Object.hasOwn(D.formati,x.formatoNegozio)||x.livello<D.formati[x.formatoNegozio].livello))throw Error('Formato commerciale non valido.');
             if (!oggetto(x) || ![1,2,3].includes(x.turni) || !intero(x.terreno,0,1e12) ||
                 !Object.hasOwn(D.TIPI,x.tipo) || !D.citta[x.luogo] || !D.prodotti[x.p] ||
                 typeof x.id !== 'string' || !intero(x.livello,1,5) || !intero(x.prezzo,0,1e7) || (x.tipo === 'negozio' && x.prezzo < 1) ||
@@ -183,6 +186,7 @@
         for(const c of Object.values(s.societa)){
             if(D.saldo(c,'creditiGruppoIA')!==D.sum(s.prestitiIA.filter(v=>v.creditore===c.id).map(v=>v.residuo))||-D.saldo(c,'debitiGruppoIA')!==D.sum(s.prestitiIA.filter(v=>v.debitore===c.id).map(v=>v.residuo)))throw Error('Saldi finanziamenti societari incoerenti.');
         }
+        if(s.estero!==undefined&&(!oggetto(s.estero)||Object.entries(s.estero).some(([k,v])=>{const [i,p]=k.split(':').map(Number);return !/^\d+:\d+$/.test(k)||!D.citta[i]||!D.prodotti[p]||!D.portuale(s,i)||!oggetto(v)||!intero(v.mese,1,s.mese)||!intero(v.importate,0,250)||!intero(v.esportate,0,180);})))throw Error('Dati commercio estero non validi.');
         const occupati = new Set();
         for (const c of Object.values(s.societa)) for (const x of c.sedi) {
             if (!x.lotto) continue;

@@ -65,7 +65,7 @@
         const stato = x.stato/100;
         const turni = (x.turni || 1)-1;
         const qualità = .62 + x.morale*.0048 + x.formazione*.055;
-        return round(base*(1+.58*(x.livello-1))*squadra(x)*qualità*(1+livelloRicerca(c,x.p)*.062)*x.ritmo/100*(.55+.45*stato)*(1+turni*.72)*(x.fattoreLotto || 1));
+        return round(base*(1+.58*(x.livello-1))*squadra(x)*qualità*(1+livelloRicerca(c,x.p)*.062)*x.ritmo/100*(.55+.45*stato)*(1+turni*.72)*(x.fattoreLotto || 1)*(x.tipo==='impianto'?DI.fattoreReparti(x):DI.formatoSede(x).cap));
     }
 
     const postiNegozio = livello => [1,3,5,8,12][livello-1] || 1;
@@ -102,7 +102,7 @@
         const coefficiente = x.aperta ? 1 : .22;
         const base = x.tipo === 'negozio' ? 78 : x.tipo === 'deposito' ? 90 : 65+prodotti[x.p].cantiere/280;
         return {
-            fissi:base*comune.costo*(.63+x.livello*.37)*coefficiente*s.macro.prezzi*(x.costiLotto || 1),
+            fissi:base*comune.costo*(.63+x.livello*.37)*coefficiente*s.macro.prezzi*(x.costiLotto || 1)*(x.tipo==='negozio'?DI.formatoSede(x).fissi:1),
             stipendi:stipendio(x,s)*x.personale*coefficiente*DI.costoLocale(s,x.luogo),
             tasseLocali:x.valore*DI.profilo(s,x.luogo).tassa/12,
             ammortamenti:Math.max(0,x.valore-(x.terreno || 0))/(x.tipo === 'impianto' ? 84 : 120)
@@ -636,7 +636,7 @@
         return {fattore:1-risparmio,risparmio,utilizzo};
     }
     function costoLavorazione(s,c,x){
-        return prodotti[x.p].costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045)*economiaScala(c,x).fattore*DI.congiunturaSettore(s,prodotti[x.p].settoreId).costi;
+        return prodotti[x.p].costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045)*economiaScala(c,x).fattore*DI.congiunturaSettore(s,prodotti[x.p].settoreId).costi*DI.risparmioReparti(x);
     }
     function obiettivoProduzione(c,x) {
         const capienza = capacita(c,x);
@@ -1320,7 +1320,7 @@
             deperimento(s,c);
             DI.arrivi(s,c);
         }
-        for(const c of aziende){eseguiDirettore(s,c);eseguiContrattiAcquisto(s,c);eseguiForniture(s,c);}
+        for(const c of aziende){eseguiDirettore(s,c);DI.eseguiDirigenti(s,c);eseguiContrattiAcquisto(s,c);eseguiForniture(s,c);}
         const linee = aziende.flatMap(c => c.sedi.filter(x => x.tipo === 'impianto' && x.aperta).map(x => ({c,x})))
             .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
         pianificaMateriali(s,linee);

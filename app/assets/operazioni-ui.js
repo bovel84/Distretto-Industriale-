@@ -412,7 +412,7 @@
         const p = F.prodotto;
         const m = D.quotazione(s,loc,p);
         const x = D.prodotti[p];
-        return heading('Commercio','Mercati locali','') +
+        return heading('Commercio','Mercati locali','',btn('Formati commerciali','formati-80')+btn('Commercio estero','estero-80')) +
             `${card('',`<div class="row controls">${label('Località',`<select data-change="mercato-luogo">${U.luoghi(loc)}</select>`)}
                 ${label('Prodotto',`<select data-change="mercato-prodotto">${U.prodotti(p)}</select>`)}</div>
                 <div class="row">${pill(x.settore)}${pill(N(D.scorta(c,loc,p))+' u. nel deposito locale','blue')}${pill(N(s.pop[loc])+' abitanti')}</div>`)}

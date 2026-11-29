@@ -302,8 +302,8 @@
             if (!gruppo.length) return '';
             const liberi = gruppo.filter(l => !occupati.has(l.id));
             return `<details class="zone-group"><summary>${E(v.nome)} · ${liberi.length} lotti liberi su ${gruppo.length}</summary>
-                <div class="lot-list">${gruppo.map(l => `<button type="button" data-action="lotto-mappa" data-id="${l.id}">
-                    <b>Lotto ${l.id.split('-')[1]}${l.prodotto !== null ? ' · '+E(D.prodotti[l.prodotto].nome) : ''}</b>
+                <div class="lot-list district-80">${gruppo.map(l => `<button type="button" data-action="lotto-mappa" data-id="${l.id}">
+                    <img src="arte/${occupati.has(l.id)?(l.zona==='urbana'?'negozio':l.zona==='logistica'?'deposito':'fabbrica'):'paesaggio'}.webp" alt="" loading="lazy"><b>Lotto ${l.id.split('-')[1]}${l.prodotto !== null ? ' · '+E(D.prodotti[l.prodotto].nome) : ''}</b>
                     <small>${occupati.has(l.id) ? 'Occupato' : M(D.valoreTerreno(s,l))}${l.quiete ? ' · Uso leggero' : ''}</small></button>`).join('')}</div></details>`;
         }).join('');
     }

@@ -421,7 +421,7 @@
             return [btn(q.id+' · '+a.nome,'titolo',q.id,'text-button'),M(q.prezzo),P((q.prezzo-q.apertura)/q.apertura),
                 M(q.prezzo*q.azioni),M(D.bilancio(a).patrimonio),P(D.quota(s,a.id),2)];
         });
-        return strumentiCapitale() +
+        return strumentiCapitale() + card('Gestione liquidità',btn('Cedi crediti commerciali','factoring-80'))+
             `<div class="stats">${stat('Società quotate',N(listino.length))}${stat('Valore portafoglio',M(valore))}
                 ${stat('Valore a bilancio',M(totale))}${stat('Ordini aperti',N(ordini.length))}</div>
             <div class="segment">${tabs.map(([i,x]) => btn(x,'borsa-tab',i,view===i?'active':'')).join('')}</div>

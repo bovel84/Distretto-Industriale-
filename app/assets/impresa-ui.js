@@ -17,7 +17,7 @@
             '<div class="industrial-flow"><div><small>Materiali per unità</small>'+ (p.input.map(([i,q])=>'<span>'+N(q)+' × '+E(D.prodotti[i].nome)+'</span>').join('') || '<span>Riserva locale</span>')+'</div><div><small>Produzione</small><b>'+N(stima.piano)+' u./mese</b><span>'+N(x.turni||1)+' turni · '+N(x.personale)+' addetti</span><span>Priorità '+(x.priorita??2)+'/3</span></div><div><small>Prodotto</small><b>'+N(prodotte)+' u.</b><span>'+N(D.scortaSede(U.own(),x,x.p))+' in stock</span><span>'+unit(stima.costo)+' stimati</span><span>Scala: '+P(stima.scala.risparmio)+' risparmio lavorazione</span></div></div>'+
             '<div class="row between"><small>Avanzamento mensile</small><b>'+P(avanzamento)+'</b></div><progress max="1" value="'+avanzamento+'" aria-label="Avanzamento mensile"></progress>'+
             (stima.collo && x.aperta?'<small class="down">'+E(stima.collo)+' · stima '+N(stima.possibile)+' u.</small>':'')+
-            '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Apri filiera','filiera',x.p+':'+x.luogo)+'</div></article>';
+            '<div class="row">'+btn('Pianifica','piano-linea',x.id,'primary')+btn('Impianto','sede',x.id)+btn('Reparti e macchinari','reparti-80',x.id)+btn('Apri filiera','filiera',x.p+':'+x.luogo)+'</div></article>';
     }
     function schedaProssimoPasso(s,c) {
         const t=D.prossimoPasso(s,c);
@@ -124,7 +124,7 @@
                 ['risultati','Andamento',()=>card('Andamento utile',`<small>Ultime 12 chiusure</small>${U.spark(c.storico.slice(-12).map(v=>v.utile),'Utile mensile',M)}
                     ${last?pill('Ultimo utile '+M(last.utile),last.utile<0?'red':''):''}`)],
                 ['gestione','Gestione',()=>card('Decisioni societarie','<div class="row">'+btn('Consiglio di amministrazione','apri-cda',c.id)+
-                    btn('Offerte rami','offerte-rami')+'</div>')+cardDirettore(c)+card('Marchi e rete commerciale',`<div class="direttore-card"><div class="arte-distretto arte-negozio" aria-hidden="true"></div><div><b>${N(Object.keys(c.marchiNomi||{}).length)} marchi · ${N((c.licenzeMarchio||[]).filter(l=>l.fine>=s.mese).length)} licenze</b><p>Royalties incassate nel mese ${M(-D.saldo(c,'royalties'))}</p>${btn('Gestisci marchi e franchising','marchi','','primary')}</div></div>`)],
+                    btn('Offerte rami','offerte-rami')+btn('Direzioni aziendali','dirigenti-80')+'</div>')+cardDirettore(c)+card('Marchi e rete commerciale',`<div class="direttore-card"><div class="arte-distretto arte-negozio" aria-hidden="true"></div><div><b>${N(Object.keys(c.marchiNomi||{}).length)} marchi · ${N((c.licenzeMarchio||[]).filter(l=>l.fine>=s.mese).length)} licenze</b><p>Royalties incassate nel mese ${M(-D.saldo(c,'royalties'))}</p>${btn('Gestisci marchi e franchising','marchi','','primary')}</div></div>`)],
                 ['dettagli','Dettagli impresa',()=>'<div class="stats impresa-kpi">'+stat('Copertura costi',costi?U.decimi.format(b.cassa/costi)+' mesi':'—')+
             stat('Debito bancario',M(b.mutui))+stat('Scorte contabili',M(b.scorte))+stat('Addetti',N(sum(c.sedi.map(x=>x.personale))))+
             stat('Sedi attive',N(attive.length)+' / '+N(c.sedi.length))+'</div>'+
