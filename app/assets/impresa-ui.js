@@ -114,6 +114,8 @@
             ['Società','gruppo','ufficio','albicocca']
         ];
         return `<header class="direzione-insegna"><div><small>Direzione generale</small><h2>${E(c.nome)}</h2></div>${btn('Home','go','home')}</header>
+            ${D.scenario(s)?.profilo==='senza-azienda'&&!c.sedi.length ? card('Apri la prima sede',
+                '<p>Scegli se iniziare con un impianto, un negozio o un magazzino.</p>'+btn('Scegli la sede','build','','primary')) : ''}
             <div class="stats impresa-kpi direzione-numeri">${stat('Liquidità',M(b.cassa))}${stat('Ricavi del mese',M(r.ricavi))}
                 ${stat('Risultato ante imposte',U.valore(r.imponibile))}${stat('Patrimonio netto',M(b.patrimonio))}</div>
             ${U.pannelli('Pannelli della direzione',[

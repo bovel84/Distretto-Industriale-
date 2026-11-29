@@ -312,6 +312,7 @@ progress.bassa{accent-color:var(--down)}
 
 /* Sala controllo */
 [hidden]{display:none!important}
+.header-kpi.kpi-personale{grid-template-columns:minmax(0,1fr)}
 .topbar{grid-template-columns:minmax(0,1fr) auto auto;gap:5px;padding:2px 12px;height:47px}
 .header-kpi{grid-column:auto;grid-row:auto;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .header-kpi>div{padding-left:6px;overflow:hidden}

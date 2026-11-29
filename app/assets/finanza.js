@@ -8,7 +8,8 @@
     const rating = ['D','C','B','BB','BBB','A','AA'];
     const posizioni = (s,id) => s.portafoglio[id] || {q:0,costo:0};
     const controllo = (s,id) => id === CAPOGRUPPO || !!s.private[id] || Boolean(s.borsa[id] && posizioni(s,id).q * 2 > DI.azioniVotanti(s.borsa[id]));
-    const controllate = s => Object.values(s.societa).filter(c => controllo(s,c.id));
+    const societaAttive = s => Object.values(s.societa).filter(c => !s.fondazioneInAttesa || c.id !== CAPOGRUPPO);
+    const controllate = s => societaAttive(s).filter(c => controllo(s,c.id));
     const banca = id => banche.find(b => b.id === id);
     const nuovaVoce = (s,id) => s.sequenza++ + '-' + id;
 
@@ -141,11 +142,32 @@
             storia:[],dividendo:0,volumi:0};
     }
 
+    function datiCostituzione(s,nome,settore,hq) {
+        const pulito = typeof nome === 'string' ? nome.trim().replace(/\s+/g,' ') : '';
+        if (pulito.length < 3 || pulito.length > 37 || /[\x00-\x1f\x7f]/.test(nome) ||
+            !Object.hasOwn(settori,settore) || !Number.isSafeInteger(hq) || !citta[hq]) {
+            return {errore:'Controlla ragione sociale, settore e sede.'};
+        }
+        if (societaAttive(s).some(x => x.nome.toLowerCase() === pulito.toLowerCase())) return {errore:'Ragione sociale già esistente.'};
+        return {nome:pulito,settore,hq};
+    }
+
+    function fondaPrimaSocieta(s,nome,settore,hq) {
+        if (!s.fondazioneInAttesa) return 'La prima azienda è già stata fondata.';
+        const dati = datiCostituzione(s,nome,settore,hq);
+        if (dati.errore) return dati.errore;
+        const c = s.societa[CAPOGRUPPO];
+        Object.assign(c,dati);
+        delete s.fondazioneInAttesa;
+        DI.notizia(s,'Società fondata · '+c.nome,c.id);
+        return {id:c.id};
+    }
+
     function nuovoVeicolo(s,nome,settore,hq,importo) {
         const parent = s.societa[CAPOGRUPPO];
-        const pulito = nome.trim().replace(/\s+/g,' ');
-        if (pulito.length < 3 || pulito.length > 37 || !settori[settore] || !citta[hq]) return 'Controlla ragione sociale, settore e sede.';
-        if (Object.values(s.societa).some(x => x.nome.toLowerCase() === pulito.toLowerCase())) return 'Ragione sociale già esistente.';
+        const dati = datiCostituzione(s,nome,settore,hq);
+        if (dati.errore) return dati.errore;
+        const pulito = dati.nome;
         if (controllate(s).length >= 25) return 'Il gruppo può amministrare fino a 25 società.';
         if (!Number.isSafeInteger(importo) || importo < 10000 || importo > cassa(parent)) return 'Capitale minimo 10.000 € e non superiore alla cassa della capogruppo.';
         const id = 'S' + String(s.sequenza++).padStart(3,'0');
@@ -305,7 +327,7 @@
         s.ordini = s.ordini.filter(o => o.q > 0 && o.scade > s.mese);
     }
 
-    Object.assign(DI,{CAPOGRUPPO,posizioni,controllo,controllate,banca,nuovaVoce,merito,rataFrancese,tassoDelMutuo,rataDelMutuo,
-        preventivoMutuo,contraiMutuo,estingui,vincola,svincola,maturazioni,servizioMutui,nuovoVeicolo,capitalizza,quota,quotaInBorsa,
+    Object.assign(DI,{CAPOGRUPPO,posizioni,controllo,societaAttive,controllate,banca,nuovaVoce,merito,rataFrancese,tassoDelMutuo,rataDelMutuo,
+        preventivoMutuo,contraiMutuo,estingui,vincola,svincola,maturazioni,servizioMutui,fondaPrimaSocieta,nuovoVeicolo,capitalizza,quota,quotaInBorsa,
         nuovoTitolo,valoreTeorico,quotazioneTitolo,scambia,ordine,dividendi,pagaDividendi,aggiornaBorsa});
 })();

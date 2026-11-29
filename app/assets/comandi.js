@@ -92,6 +92,7 @@
         negoziaRamo:(s,c,d) => D.negoziaRamo(s,c,d.id,d.prezzo),
         chiediRamo:(s,c,d) => D.chiediRamo(s,c,d.partner,d.idSede),
         avanza:(s,c,d) => ({report:d.mese ? D.chiudiMese(s) : D.passaGiorni(s,d.giorni)}),
+        fondaPrimaSocieta:(s,c,d) => D.fondaPrimaSocieta(s,d.nome,d.settore,d.hq),
         apriSede:(s,c,d) => beneficio(d) && okIntero(d.ritmo,0,100) ?
             D.apriSede(s,c,d.tipo,d.p,d.luogo,d.ritmo,d.lotto || undefined) : postoNonValido,
         ricerca:(s,c,d) => D.ricerca(s,c,d.p),
@@ -141,6 +142,9 @@
     function eseguiComando(s,actor,codice,dati = {}) {
         const c = societaScelta(s,actor);
         if (!c) return {errore:'La società selezionata non è amministrabile.'};
+        if (s.fondazioneInAttesa && codice !== 'avanza' && codice !== 'fondaPrimaSocieta') {
+            return {errore:'Fonda la tua prima azienda per avviare le attività.'};
+        }
         let r;
         if (Object.hasOwn(sedi,codice)) {
             const x = lookupSede(c,dati.id);

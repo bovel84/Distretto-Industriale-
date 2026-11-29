@@ -4,6 +4,7 @@
     const D = DI;
     const capitali = {
         startup:{nome:'Startup commerciale',cassa:500000,obiettivo:2500000},
+        'senza-azienda':{nome:'Senza azienda iniziale',cassa:500000,obiettivo:2500000},
         pmi:{nome:'PMI industriale',cassa:2000000,obiettivo:7000000},
         conglomerato:{nome:'Conglomerato / holding',cassa:10000000,obiettivo:22000000},
         agricolo:{nome:'Imprenditore agricolo',cassa:500000,obiettivo:2500000},

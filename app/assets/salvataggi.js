@@ -178,6 +178,17 @@
         else if (s.mondo) throw Error('Mappa e configurazione non corrispondono.');
         validaVita(s);
         for (const [id,c] of Object.entries(s.societa)) statoSocieta(s,c,id);
+        if (s.fondazioneInAttesa !== undefined) {
+            const c = s.societa[D.CAPOGRUPPO];
+            const capitale = D.capitali['senza-azienda'].cassa;
+            if (s.fondazioneInAttesa !== true || s.scenario?.config.profilo !== 'senza-azienda' ||
+                c.sedi.length || c.sediCedute.length || c.transito.length || c.storico.length ||
+                Object.keys(s.private).length || Object.keys(s.portafoglio).length || s.borsa[c.id] ||
+                D.cassa(c) !== capitale || D.saldo(c,'capitale') !== -capitale ||
+                Object.keys(c.conti).some(k => k !== 'cassa' && k !== 'capitale')) {
+                throw Error('Capitale personale o fondazione non validi.');
+            }
+        }
         for (const [id,t] of Object.entries(s.borsa)) {
             if (!Object.hasOwn(s.societa,id) || t.id !== id || !intero(t.azioni,1,1e7) || !intero(t.proprie,0,t.azioni-1) ||
                 !intero(t.prezzo,1,1e7) || !lista(t.storia) || D.posizioni(s,id).q > D.azioniVotanti(t)) throw Error('Listino non valido.');

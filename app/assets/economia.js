@@ -1232,7 +1232,7 @@
                 new Set(amministrate.flatMap(c => c.sedi.filter(x => x.aperta && x.tipo === 'negozio').map(x => citta[x.luogo].zona))).size >= 2],
             ['gruppo','Seconda società','Costituisci o acquisisci una società controllata.',amministrate.length >= 2],
             ['industria','Industria avanzata','Vendi un prodotto al quinto stadio di lavorazione o superiore.',ultimeVendite.some(p => p.livello >= 5)],
-            ['capitale','Patrimonio industriale','Porta la capogruppo a 400.000 € di patrimonio netto.',bilancio(parent).patrimonio >= 400000],
+            ['capitale','Patrimonio industriale','Porta la capogruppo a 400.000 € di patrimonio netto.',!s.fondazioneInAttesa && bilancio(parent).patrimonio >= 400000],
             ['borsa','Borsa industriale','Controlla un’impresa quotata acquistando la maggioranza o collocando azioni.',amministrate.some(c => s.borsa[c.id])]
         ];
         return esiti.map(([id,titolo,testo,fatto]) => ({id,titolo,testo,fatto:!!s.traguardi[id] || fatto}));
@@ -1298,9 +1298,9 @@
         }
         DI.aggiornaObiettivoScenario(s);
         if (!(s.mese%12)) {
-            DI.registraAnno(s);
+            if (!s.fondazioneInAttesa) DI.registraAnno(s);
             DI.frontieraAnnua(s);
-            notizia(s,'Bilancio annuale di gruppo disponibile. La frontiera tecnologica è avanzata.');
+            notizia(s,(s.fondazioneInAttesa ? '' : 'Bilancio annuale di gruppo disponibile. ')+'La frontiera tecnologica è avanzata.');
         }
         DI.aggiornaBorsa(s);
         s.ultimiFlussi = Object.values(s.flussi).sort((a,b) => b.q-a.q).slice(0,320);
@@ -1314,7 +1314,7 @@
     }
 
     function tickGiorno(s) {
-        const aziende = Object.values(s.societa);
+        const aziende = DI.societaAttive(s);
         if (!s.aperto) apriMese(s,aziende);
         for (const c of aziende) {
             deperimento(s,c);
@@ -1394,11 +1394,14 @@
         };
         if (config) {
             s.scenario = {config,rivali:DI.preparaRivali(s,config),esito:null};
+            if (config.profilo === 'senza-azienda') s.fondazioneInAttesa = true;
             Object.assign(s.macro,{inflazione:config.inflazione,tasso:.019+config.inflazione*.6,salario:config.salari});
             s.frontiera = prodotti.map(p => config.tecnologia*(p.livello>4 ? 3 : 1));
         }
         aggiornaStato(s);
-        const parent = creaSocieta(DI.CAPOGRUPPO,'Distretto Industriale','agro',0,'capogruppo');
+        // Il capitale personale usa il conto di apertura della futura prima società.
+        const nome = s.fondazioneInAttesa ? 'Capitale personale' : 'Distretto Industriale';
+        const parent = creaSocieta(DI.CAPOGRUPPO,nome,'agro',0,'capogruppo');
         const capitale = config ? DI.capitali[config.profilo].cassa : {standard:70000,difficile:44500,sandbox:250000}[difficolta] || 70000;
         s.societa[parent.id] = parent;
         capitaleIniziale(parent,capitale);

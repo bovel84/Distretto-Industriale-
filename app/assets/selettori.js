@@ -182,7 +182,7 @@
                 totale+=r.q;
             }
         }
-        return Object.values(s.societa).map(c => ({id:c.id,nome:c.nome,patrimonio:D.bilancio(c).patrimonio,
+        return D.societaAttive(s).map(c => ({id:c.id,nome:c.nome,patrimonio:D.bilancio(c).patrimonio,
             utile:c.storico.at(-1)?.utile ?? null,quota:totale ? (volumi[c.id] || 0)/totale : null}));
     }
 

@@ -2,6 +2,50 @@
 
 const assert = require('node:assert/strict');
 const D = require('./carica-motore.cjs')();
+
+{
+    const config = {...D.impostazioniIniziali,profilo:'senza-azienda',seme:'FONDAZIONE-82'};
+    let partita = D.nuovaPartita(config);
+    const id = D.CAPOGRUPPO;
+    const capitale = D.cassa(partita.societa[id]);
+    const pane = D.indice.pane;
+    const comando = (codice,dati) => D.eseguiComando(partita,id,codice,dati);
+    assert.equal(capitale,500000);
+    assert.equal(partita.fondazioneInAttesa,true);
+    assert.deepEqual(D.controllate(partita),[]);
+    assert.ok(D.classifica(partita).every(x => x.id !== id));
+    assert.ok(comando('apriSede',{tipo:'negozio',p:pane,luogo:0,ritmo:100}).errore);
+    assert.ok(comando('nuovaSocieta',{nome:'Nuova impresa',settore:'agro',hq:0,importo:50000}).errore);
+    assert.throws(() => D.validaSalvataggio({...D.copia(partita),fondazioneInAttesa:false}));
+
+    for (let mese=0;mese<12;mese++) assert.equal(comando('avanza',{mese:true}).errore,undefined);
+    assert.ok(Object.values(partita.mercati).some(m => m.mese===12));
+    partita = D.validaSalvataggio(JSON.parse(JSON.stringify(partita)));
+    assert.equal(partita.mese,13);
+    assert.equal(partita.annuali.length,0);
+    assert.equal(partita.societa[id].storico.length,0);
+    assert.equal(D.cassa(partita.societa[id]),capitale);
+    assert.equal(partita.traguardi.capitale,undefined);
+
+    const dati = {nome:'  Forni   Aurora ',settore:'agro',hq:2};
+    assert.ok(comando('fondaPrimaSocieta',{...dati,nome:D.societaAttive(partita)[0].nome}).errore);
+    assert.ok(comando('fondaPrimaSocieta',{...dati,hq:'2'}).errore);
+    assert.ok(comando('fondaPrimaSocieta',{...dati,settore:'constructor'}).errore);
+    assert.equal(comando('fondaPrimaSocieta',dati).esito.id,id);
+    assert.ok(comando('fondaPrimaSocieta',dati).errore);
+    partita = D.validaSalvataggio(JSON.parse(JSON.stringify(partita)));
+    const [azienda] = D.controllate(partita);
+    assert.equal(azienda.nome,'Forni Aurora');
+    assert.equal(azienda.hq,dati.hq);
+    assert.equal(azienda.settore,dati.settore);
+    assert.equal(D.cassa(azienda),capitale);
+    assert.deepEqual(azienda.sedi,[]);
+    assert.deepEqual(azienda.magazzini,{});
+    assert.ok(comando('apriSede',{tipo:'negozio',p:pane,luogo:dati.hq,ritmo:100}).esito.id);
+    assert.ok(D.cassa(azienda)<capitale);
+    assert.equal(comando('avanza',{mese:true}).esito.report.mese,13);
+}
+
 const config = {...D.impostazioniIniziali,profilo:'conglomerato',seme:'OLIVASTRO-5',rivali:8,
     obiettivo:'patrimonio',inflazione:.05,volatilita:1.55};
 const s = D.nuovaPartita(config);

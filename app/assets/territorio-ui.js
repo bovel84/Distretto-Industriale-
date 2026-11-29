@@ -436,8 +436,9 @@
 
     const societaAtlante=s=>s.societa[F.atlanteSocieta]||U.own();
     function selettoreAtlante(s,c) {
+        const panoramica=s.fondazioneInAttesa ? option(D.CAPOGRUPPO,'Panoramica del territorio',c.id) : '';
         return label('Società sulla mappa',`<select data-change="atlante-societa">
-            ${Object.values(s.societa).slice().sort((a,b)=>a.nome.localeCompare(b.nome,'it')).map(v=>option(v.id,v.nome,c.id)).join('')}
+            ${panoramica}${D.societaAttive(s).sort((a,b)=>a.nome.localeCompare(b.nome,'it')).map(v=>option(v.id,v.nome,c.id)).join('')}
             </select>`);
     }
 

@@ -1,4 +1,6 @@
-# Distretto Industriale 8.1
+# Distretto Industriale 8.2
+
+Il profilo **Senza azienda iniziale** assegna 500.000 € di capitale personale. Puoi esplorare il territorio, far avanzare il calendario e salvare. Quando fondi la prima società scegli ragione sociale, settore e comune della sede legale. Impianti, negozi, magazzini e scorte restano a tua scelta.
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 

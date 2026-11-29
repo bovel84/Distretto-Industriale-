@@ -23,6 +23,7 @@ globalThis.UI = (() => {
     let velocita = 0;
     const ultimeViste = {};
     const pannelloAttivo = new Map();
+    const vistePrimaFondazione = new Set(['home','mappa','partita','guida']);
     const gruppi = [
         {id:'impresa',nome:'Impresa',icona:'M3 21h18M5 21V5h14v16M9 9h2m2 0h2m-6 4h2m2 0h2m-4 4v4',voci:[['impresa','Direzione'],['gruppo','Società']]},
         {id:'territorio',nome:'Territorio',icona:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15',voci:[['mappa','Territorio']]},
@@ -197,6 +198,7 @@ globalThis.UI = (() => {
         azienda = Object.hasOwn(s.societa,id) && D.controllo(s,id) ? id : D.CAPOGRUPPO;
         filters.luogo = 0;
         filters.zona = 0;
+        if (D.scenario(s)?.profilo === 'senza-azienda' && !s.fondazioneInAttesa) centraPrimaSede();
         filters.prodotto = D.scenario(s)?.profilo === 'startup' ? D.indice.pane : D.indice.grano;
         filters.book = 'TSP';
         pannelloAttivo.clear();
@@ -341,10 +343,25 @@ globalThis.UI = (() => {
     const selettoreMappaFiliera = '.mappa-filiera[data-filiera]';
     let posizioneFiliera = 0, toccoFiliera = false, fineScorrimentoFiliera = 0;
 
+    function vistaFondazione() {
+        return `<header class="direzione-insegna"><div><small>Nuova impresa</small><h2>Senza azienda iniziale</h2></div>${btn('Home','go','home')}</header>` +
+            card('La tua prima azienda',`<div class="direttore-card"><div class="arte-distretto arte-ufficio" aria-hidden="true"></div>
+                <div><p>Hai <b>${money(D.cassa(own()))}</b> di capitale personale. Scegli il nome, il settore e il comune della tua prima azienda, poi decidi quali sedi aprire.</p></div></div>
+                <div class="row">${btn('Fonda la prima azienda','fonda-prima-azienda','','primary')}${btn('Esplora il territorio','go','mappa')}</div>`);
+    }
+
+    function centraPrimaSede() {
+        filters.luogo = parent().hq;
+        filters.zona = D.citta[filters.luogo].zona;
+    }
+
     function render(top = false) {
         if (!D.controllo(s,azienda)) azienda = D.CAPOGRUPPO;
         const c = own();
         const disponibili = D.controllate(datiVista);
+        const attesaFondazione = Boolean(s.fondazioneInAttesa);
+        const mostraFondazione = attesaFondazione && !vistePrimaFondazione.has(pagina);
+        select.closest('.company-control').hidden = attesaFondazione;
         const firma = disponibili.map(x => x.id+'='+x.nome).join('|');
         if (select.dataset.firma !== firma) {
             select.innerHTML = disponibili.map(x => option(x.id,x.nome,azienda)).join('');
@@ -355,10 +372,12 @@ globalThis.UI = (() => {
         meseElement.setAttribute('aria-label','Calendario · '+dataGiorno(D.oggi(s)));
         const bilancio = D.bilancio(c);
         const variazione = bilancio.cassa-c.cassaInizio;
-        headerKpi.innerHTML = [
+        const indicatori = attesaFondazione ? [['Capitale personale',bilancio.cassa]] : [
             ['Cassa',bilancio.cassa],['Flusso mese',variazione],['Patrimonio',bilancio.patrimonio]
-        ].map(([titolo,v],i) => `<div><small>${titolo}</small><strong title="${money(v)}" class="${i === 1 || v < 0 ? status(v) : ''}">${i === 1 && v > 0 ? '+' : ''}${breve(v)}</strong></div>`).join('');
-        const allarmi = D.allarmi(datiVista,c).length;
+        ];
+        headerKpi.classList.toggle('kpi-personale',attesaFondazione);
+        headerKpi.innerHTML = indicatori.map(([titolo,v],i) => `<div><small>${titolo}</small><strong title="${money(v)}" class="${i === 1 || v < 0 ? status(v) : ''}">${i === 1 && v > 0 ? '+' : ''}${breve(v)}</strong></div>`).join('');
+        const allarmi = attesaFondazione ? 0 : D.allarmi(datiVista,c).length;
         alertCount.textContent = String(allarmi);
         alertCount.classList.toggle('critici',allarmi > 0);
         document.querySelector('#open-alerts').setAttribute('aria-label','Allarmi operativi · '+allarmi);
@@ -374,7 +393,7 @@ globalThis.UI = (() => {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${g.icona}"/></svg><span>${g.nome}</span></button>`).join('');
         }
         const voci = gruppoPagina(pagina).voci;
-        subnav.hidden = !inGame || voci.length < 2;
+        subnav.hidden = !inGame || mostraFondazione || voci.length < 2;
         if (subnav.dataset.pagina !== pagina) {
             subnav.dataset.pagina = pagina;
             const sezione = pagina === 'borsa' ? 'banche' : pagina;
@@ -382,7 +401,7 @@ globalThis.UI = (() => {
         }
         const mappaPrima = main.querySelector(selettoreMappaFiliera);
         const posizionePrima = mappaPrima?.scrollLeft ?? 0;
-        main.innerHTML = views[pagina]();
+        main.innerHTML = mostraFondazione ? vistaFondazione() : views[pagina]();
         const mappa = main.querySelector(selettoreMappaFiliera);
         if (mappa) {
             if (mappa.dataset.filiera === mappaPrima?.dataset.filiera) mappa.scrollLeft = posizionePrima;
@@ -458,13 +477,20 @@ globalThis.UI = (() => {
         const profilo = form.elements.profilo.value;
         const obiettivo = form.elements.obiettivo.value;
         const centro = D.capitali[profilo];
-        const inizio = ({startup:'Hai già un negozio e scorte di pane per fare le prime vendite.',agricolo:'Inizi con un campo di grano: scegli come trasformare e vendere il raccolto.',industriale:'Inizi con un panificio e farina: organizza i tuoi sbocchi e fornitori.',conglomerato:'Crea società, investi in partecipazioni e finanzia la crescita.'})[profilo] || 'Cassa iniziale disponibile per i tuoi investimenti.';
+        const inizio = ({startup:'Hai già un negozio e scorte di pane per fare le prime vendite.','senza-azienda':'Parti con capitale personale. Scegli quando fondare la prima azienda e dove aprire le sedi.',agricolo:'Inizi con un campo di grano: scegli come trasformare e vendere il raccolto.',industriale:'Inizi con un panificio e farina: organizza i tuoi sbocchi e fornitori.',conglomerato:'Crea società, investi in partecipazioni e finanzia la crescita.'})[profilo] || 'Cassa iniziale disponibile per i tuoi investimenti.';
         const competizione=D.competizione({scenario:{config:{aggressivita:Number(form.elements.aggressivita.value)}}});
         const target = obiettivo === 'patrimonio' ? 'Raggiungi '+money(centro.obiettivo)+' entro 15 anni.' : D.obiettiviScenario[obiettivo].nota;
         form.querySelector('#scenario-anteprima').innerHTML = `<b>${escape(centro.nome)} · ${money(centro.cassa)}</b><p>${escape(inizio)} ${escape(target)}</p><p><b>Mercato: ${escape(competizione.nome)}</b> · ${escape(competizione.nota)}</p>`;
     }
 
     changes['scenario-anteprima'] = (_,el) => previewScenario(el.form);
+    forms['fonda-prima-azienda'] = f => comando('fondaPrimaSocieta',{
+        nome:f.get('nome'),settore:f.get('settore'),hq:Number(f.get('hq'))
+    },'Prima azienda fondata',() => {
+        centraPrimaSede();
+        go('impresa');
+    });
+
     forms.scenario = (f,el) => {
         const config = Object.fromEntries(f);
         for (const k of ['rivali',...Object.keys(D.valoriScenario)]) config[k] = Number(config[k]);
@@ -485,6 +511,15 @@ globalThis.UI = (() => {
             main.querySelector('.menu-pannelli [aria-pressed="true"]')?.focus({preventScroll:true});
         },
         'continua-partita':() => { if (partitaSalvata) go('impresa'); },
+        'fonda-prima-azienda':() => {
+            if (!s.fondazioneInAttesa) return;
+            apri('Fonda la prima azienda',`<form class="grid-form" data-form="fonda-prima-azienda">
+                <div class="full">${label('Ragione sociale','<input name="nome" minlength="3" maxlength="37" required autocomplete="off" autofocus>')}</div>
+                ${label('Settore',selectName('settore',settori('agro')))}
+                ${label('Comune della sede legale',selectName('hq',luoghi(filters.luogo)))}
+                <p class="full">Il capitale iniziale di ${money(D.cassa(own()))} passa alla società.</p>
+                <div class="row full">${send('Fonda azienda')}</div></form>`);
+        },
         close:indietro,
         export:esportaBackup,
         import:() => piattaforma() ? piattaforma().scegliSalvataggio() : inputBackup.click(),
@@ -559,6 +594,7 @@ globalThis.UI = (() => {
         }
         if (D.scenario(s)?.profilo === 'startup') filters.prodotto = D.indice.pane;
         datiVista = D.snapshot(s);
+        if (D.scenario(s)?.profilo === 'senza-azienda' && !s.fondazioneInAttesa) centraPrimaSede();
         if (precedente && !s.scenario && s.versione !== precedente.partita?.versione) persist();
         select.addEventListener('change',e => societa(e.target.value));
         inputBackup.addEventListener('change',async () => {
