@@ -112,3 +112,7 @@ Le holding aggressive possono acquistare le azioni residue sul flottante e incor
 Lotti illustrati e cliccabili; tre reparti produttivi potenziabili, collo di bottiglia e risparmio lavorazione; formati commerciali con vincoli di livello, capacità e costi fissi; quattro mandati direttivi mensili con budget e riserva; factoring pro soluto; import/export spot da porti con limiti mensili condivisi. Sono estensioni opzionali compatibili con i salvataggi precedenti. Il commercio estero è un mercato astratto senza paesi, trasporto internazionale o cambi; la mappa non è una città 3D; dirigenti senza personaggi individuali; non è una release stabile. Collaudo UI Android e firma APK ancora da verificare.
 
 I concorrenti redditizi possono investire anche in nuovi reparti e formati commerciali, nei limiti di un budget pari al 15% della cassa eccedente la riserva. Il factoring verifica l’identità e l’importo della fattura prima della cessione dall’interfaccia.
+
+## 8.0 RC2 — stabilizzazione
+
+Riserva comune delle direzioni attive e CDA, validazione dei comandi dei reparti e dei formati, conservazione della riserva zero nella UI, controllo del prezzo confermato nelle operazioni estere e identità della fattura nelle cessioni. Indicazione dei volumi, costi e budget nella scheda. Smoke test delle azioni UI con adattatore, non un test Android. GitHub Actions ha restituito runner_id=0, nessuno step e log BlobNotFound: verificare disponibilità Actions/runner e limiti account prima di attribuire il problema al codice. Nessuna chiave di firma inclusa nel repository.

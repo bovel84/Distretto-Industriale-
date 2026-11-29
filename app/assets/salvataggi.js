@@ -42,6 +42,7 @@
         }
         if(c.dirigenti!==undefined&&(!oggetto(c.dirigenti)||Object.entries(c.dirigenti).some(([k,v])=>!Object.hasOwn(D.ruoli,k)||!oggetto(v)||typeof v.attivo!=='boolean'||!intero(v.budget,1000,50000)||!intero(v.riserva,0,1e12)||!intero(v.ultimo,0,s.mese)||!intero(v.speso,0,50000)||typeof v.esito!=='string')))throw Error('Mandato dirigente non valido.');
         for (const x of c.sedi) {
+            if(!oggetto(x))throw Error('Sede non valida.');
             if(x.reparti!==undefined&&(x.tipo!=='impianto'||!oggetto(x.reparti)||Object.entries(x.reparti).some(([k,v])=>!Object.hasOwn(D.reparti,k)||!intero(v,1,3))))throw Error('Reparto non valido.');
             if(x.formatoNegozio!==undefined&&(x.tipo!=='negozio'||!Object.hasOwn(D.formati,x.formatoNegozio)||x.livello<D.formati[x.formatoNegozio].livello))throw Error('Formato commerciale non valido.');
             if (!oggetto(x) || ![1,2,3].includes(x.turni) || !intero(x.terreno,0,1e12) ||

@@ -85,7 +85,7 @@
         reparto:(s,c,d)=>{const x=lookupSede(c,d.id);return x?D.potenziaReparto(c,x,d.reparto):'Sede assente.';},
         formatoNegozio:(s,c,d)=>{const x=lookupSede(c,d.id);return x?D.cambiaFormato(c,x,d.formato):'Sede assente.';},
         dirigente:(s,c,d)=>D.impostaDirigente(c,d),
-        factoring:(s,c,d)=>D.factoring(s,c,d.indice,d.atteso),
+        factoring:(s,c,d)=>d.atteso&&typeof d.atteso.nome==='string'&&Number.isSafeInteger(d.atteso.mese)&&Number.isSafeInteger(d.atteso.importo)?D.factoring(s,c,d.indice,d.atteso):'Riapri il preventivo del credito.',
         estero:(s,c,d)=>D.scambioEstero(s,c,d),
         rispondiOPA:(s,c,d)=>c.id===D.CAPOGRUPPO?D.rispondiOPA(s,d.id,d.accetta):'Seleziona la capogruppo.',
         trattaRamo:(s,c,d) => D.trattaRamo(s,c,d.id,d.accetta),

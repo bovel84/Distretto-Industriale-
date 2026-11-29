@@ -459,7 +459,7 @@
         if(!d||d.inattivo||d.mese===s.mese||!DI.controllo(s,c.id))return;
         d.mese=s.mese;d.speso=0;d.interventi=0;
         const stipendio=900;
-        const riserva=Math.max(d.riserva,c.mandatoCda?.riserva||0);
+        const riserva=DI.riservaDirezione(c);
         if(Math.min(d.budget,cassa(c)-riserva)<stipendio)return;
         spesa(c,'stipendi',stipendio,'Compenso direttore aziendale');d.speso=stipendio;
         const margine=()=>Math.max(0,Math.min(d.budget-d.speso,cassa(c)-riserva));
