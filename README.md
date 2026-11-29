@@ -110,3 +110,5 @@ Le holding aggressive possono acquistare le azioni residue sul flottante e incor
 ## 8.0 RC1 — prima integrazione della roadmap 7.x
 
 Lotti illustrati e cliccabili; tre reparti produttivi potenziabili, collo di bottiglia e risparmio lavorazione; formati commerciali con vincoli di livello, capacità e costi fissi; quattro mandati direttivi mensili con budget e riserva; factoring pro soluto; import/export spot da porti con limiti mensili condivisi. Sono estensioni opzionali compatibili con i salvataggi precedenti. Il commercio estero è un mercato astratto senza paesi, trasporto internazionale o cambi; la mappa non è una città 3D; dirigenti senza personaggi individuali; non è una release stabile. Collaudo UI Android e firma APK ancora da verificare.
+
+I concorrenti redditizi possono investire anche in nuovi reparti e formati commerciali, nei limiti di un budget pari al 15% della cassa eccedente la riserva. Il factoring verifica l’identità e l’importo della fattura prima della cessione dall’interfaccia.

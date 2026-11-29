@@ -441,3 +441,10 @@ D.eseguiDirigenti(sOtto,cOtto);assert.equal(cOtto.dirigenti.logistica.speso,1000
 const cashOtto=D.cassa(cOtto);D.eseguiDirigenti(sOtto,cOtto);assert.equal(D.cassa(cOtto),cashOtto);
 D.validaSalvataggio(D.copia(sOtto));
 console.log('Roadmap 8 RC: reparti, commercio, factoring, porti e mandati: OK');
+
+D.fattura(cOtto,'commesse',5000,sOtto.mese+2,'Cliente secondo');
+const idxOtto=cOtto.fatture.findIndex(v=>v.nome==='Cliente secondo');
+const beforeOtto=D.cassa(cOtto);
+assert.ok(D.factoring(sOtto,cOtto,idxOtto,{nome:'Altro',mese:sOtto.mese+2,importo:5000}));assert.equal(D.cassa(cOtto),beforeOtto);
+assert.equal(D.factoring(sOtto,cOtto,idxOtto,{nome:'Cliente secondo',mese:sOtto.mese+2,importo:5000}),'');
+D.validaSalvataggio(D.copia(sOtto));

@@ -7,11 +7,11 @@ const ruoli={industriale:'Direttore industriale',commerciale:'Direttore commerci
 function repartiSede(x){return Object.entries(reparti).map(([id,v])=>({id,...v,livello:x.reparti?.[id]||1}));}
 function fattoreReparti(x){if(x.tipo!=='impianto'||!x.reparti)return 1;return Math.min(...repartiSede(x).map(v=>1+(v.livello-1)*v.cap));}
 function risparmioReparti(x){return x.tipo==='impianto'?1-sum(repartiSede(x).map(v=>(v.livello-1)*v.costo)):1;}
-function prezzoReparto(x,id){const v=reparti[id],n=x.reparti?.[id]||1;return v&&x.tipo==='impianto'&&n<3?Math.max(1000,round(x.costoEdificio*.10*n)):0;}
+function prezzoReparto(x,id){const v=reparti[id],n=x.reparti?.[id]||1;return v&&x.tipo==='impianto'&&n<3?Math.max(1000,round(Math.max(1,x.costoEdificio||x.valore-x.terreno||x.valore)*.10*n)):0;}
 function potenziaReparto(c,x,id){const costo=prezzoReparto(x,id);if(!costo||cassa(c)<costo)return 'Reparto al massimo livello o liquidità insufficiente.';
 registra(c,'Macchinari · '+reparti[id].nome,[['impianti',costo],['cassa',-costo]],'investimento');x.valore+=costo;(x.reparti??={})[id]=(x.reparti?.[id]||1)+1;return '';}
 function formatoSede(x){return formati[x.formatoNegozio]||formati.bottega;}
-function prezzoFormato(x,id){return x.tipo==='negozio'&&formati[id]&&id!==(x.formatoNegozio||'bottega')&&x.livello>=formati[id].livello?Math.max(500,round(x.costoEdificio*(formati[id].cap-1+.12))):0;}
+function prezzoFormato(x,id){return x.tipo==='negozio'&&formati[id]&&id!==(x.formatoNegozio||'bottega')&&x.livello>=formati[id].livello?Math.max(500,round(Math.max(1,x.costoEdificio||x.valore-x.terreno||x.valore)*(formati[id].cap-1+.12))):0;}
 function cambiaFormato(c,x,id){const costo=prezzoFormato(x,id);if(!costo||cassa(c)<costo)return 'Formato non disponibile o liquidità insufficiente.';
 registra(c,'Allestimento · '+formati[id].nome,[['impianti',costo],['cassa',-costo]],'investimento');x.valore+=costo;x.formatoNegozio=id;return '';}
 function impostaDirigente(c,d){if(!Object.hasOwn(ruoli,d.ruolo)||typeof d.attivo!=='boolean'||!Number.isSafeInteger(d.budget)||d.budget<1000||d.budget>50000||!Number.isSafeInteger(d.riserva)||d.riserva<0||d.riserva>1e12)return 'Mandato non valido.';
@@ -46,7 +46,8 @@ const f=c.fatture[i];if(!Number.isSafeInteger(i)||!f||f.tipo!=='attiva'||f.mese<
 const commissione=Math.max(1,Math.ceil(f.importo*(.012+(f.mese-s.mese)*.008+s.macro.tasso/12)));
 return {lordo:f.importo,commissione,netto:f.importo-commissione,errore:commissione>=f.importo?'Credito troppo piccolo.':''};
 }
-function factoring(s,c,i){const q=preventivoFactoring(s,c,i);if(q.errore)return q.errore;
+function factoring(s,c,i,atteso){const q=preventivoFactoring(s,c,i);if(q.errore)return q.errore;
+if(atteso&&(atteso.nome!==c.fatture[i].nome||atteso.mese!==c.fatture[i].mese||atteso.importo!==q.lordo))return 'Il credito è cambiato. Riapri il preventivo.';
 registra(c,'Cessione pro soluto · '+c.fatture[i].nome,[['cassa',q.netto],['commissioni',q.commissione],['crediti',-q.lordo]],'operativo');c.fatture.splice(i,1);return '';}
 function listinoEstero(s,c,luogo,p){
 if(!D.citta[luogo]||!D.prodotti[p]||!D.portuale(s,luogo))return {errore:'Seleziona un comune portuale.'};
@@ -64,5 +65,14 @@ if(lato==='importa'){registra(c,'Importazione estera · '+D.prodotti[p].nome,[['
 else{const dati=D.datiLotti(D.preleva(c,luogo,p,q)),ricavo=q*v.vendita;registra(c,'Esportazione estera · '+D.prodotti[p].nome,[['cassa',ricavo],['ingrosso',-ricavo],['merci',dati.costo],['scorte',-dati.costo]],'operativo');D.registraAnalitica(c,p,q,ricavo,dati);arr[k].esportate+=q;}
 return '';
 }
-Object.assign(D,{reparti,formati,ruoli,repartiSede,fattoreReparti,risparmioReparti,prezzoReparto,potenziaReparto,formatoSede,prezzoFormato,cambiaFormato,impostaDirigente,eseguiDirigenti,preventivoFactoring,factoring,listinoEstero,scambioEstero});
+function sviluppoRivale(s,c){
+if(D.controllo(s,c.id)||s.mese<6||s.mese%6||c.insoluto||D.bilancio(c).scaduti||c.pianoIA?.tipo==='risanamento')return;
+const ultimi=c.storico.slice(-3);if(ultimi.length<3||sum(ultimi.map(v=>v.utile))<=0)return;
+const budget=Math.floor(Math.max(0,cassa(c)-D.riservaRivale(s,c))*.15);if(budget<1000)return;
+const negozio=c.sedi.find(x=>x.aperta&&x.tipo==='negozio'&&x.livello>=3&&D.risultatiNegozio(x).vendute>=D.capacita(c,x)*.8&&prezzoFormato(x,x.livello>=5?'ipermercato':'supermercato')>0);
+if(negozio){const id=negozio.livello>=5?'ipermercato':'supermercato',q=prezzoFormato(negozio,id);if(q<=budget&&!cambiaFormato(c,negozio,id)){D.notizia(s,c.nome+' investe nel formato '+formati[id].nome+'.',c.id);return;}}
+const linee=c.sedi.filter(x=>x.aperta&&x.tipo==='impianto'&&(x.ultimo.prodotte||0)>0).sort((a,b)=>(b.ultimo.prodotte||0)-(a.ultimo.prodotte||0));
+for(const x of linee){const v=repartiSede(x).sort((a,b)=>a.livello-b.livello||b.costo-a.costo)[0],q=prezzoReparto(x,v.id);if(q&&q<=budget&&!potenziaReparto(c,x,v.id)){D.notizia(s,c.nome+' investe in '+v.nome.toLowerCase()+'.',c.id);return;}}
+}
+Object.assign(D,{sviluppoRivale,reparti,formati,ruoli,repartiSede,fattoreReparti,risparmioReparti,prezzoReparto,potenziaReparto,formatoSede,prezzoFormato,cambiaFormato,impostaDirigente,eseguiDirigenti,preventivoFactoring,factoring,listinoEstero,scambioEstero});
 })();

@@ -1245,7 +1245,7 @@
             DI.maturazioni(s,c);
             DI.progressoRicerca(s,c);
             DI.revisioneCda(s,c);
-            if (!DI.controllo(s,c.id)) decisioniRivali(s,c);
+            if (!DI.controllo(s,c.id)) {decisioniRivali(s,c);DI.sviluppoRivale(s,c);}
             for (const x of c.sedi) {
                 x.ultimo={};
                 if (x.assortimento) x.assortimento=x.assortimento.filter(v=>!v.rimossa).map(v=>({...v,ultimo:{}}));
