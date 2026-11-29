@@ -590,7 +590,9 @@
                 <small>${E(D.citta[t.a].nome)} → ${E(D.citta[t.b].nome)}${sede?' · '+E(nombre(sede)):''}</small>
                 <progress max="1" value="${avanzamento}" aria-label="Avanzamento della spedizione"></progress>
                 <div class="row">${pill(giorni?'Arrivo fra '+N(giorni)+' g · '+U.dataGiorno(t.arriva):'Arrivo oggi','blue')}
-                    ${pill(D.serviziTrasporto[t.servizio||'standard'].nome)}${pill(M(t.costo))}</div></article>`;
+                    ${pill(D.serviziTrasporto[t.servizio||'standard'].nome)}${pill(M(t.costo))}</div>
+                <div class="row">${btn('Itinerario','atlante-spedizione',c.id+':'+t.id)}
+                    ${btn('Segui sulla mappa','atlante-segui',c.id+':'+t.id)}</div></article>`;
         }).join('') : no('Nessuna merce in transito.'));
     };
 

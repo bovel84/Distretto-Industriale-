@@ -1,4 +1,4 @@
-# Distretto Industriale 8.0
+# Distretto Industriale 8.1
 
 La home contiene Nuova partita, Continua, Scenari, guida, impostazioni e salvataggi. Da Continua si accede a Impresa con indicatori, azioni consigliate e collegamenti illustrati alle attività. Le immagini sono incluse nel gioco offline.
 
@@ -11,6 +11,8 @@ La dashboard riporta l’utile delle ultime 12 chiusure. Nello schema illustrato
 In **Territorio → Mappa regionale** trovi un atlante illustrato generato dal seed. La mappa usa comuni e strade della partita e disegna coste, rilievi, corsi d’acqua e coltivazioni. Il seed è visibile in alto. Puoi scegliere gli indicatori da consultare e mostrare o nascondere strade e flussi delle tue merci.
 
 Da **Apri distretto** passi alla pianta dei lotti del comune. I simboli mostrano lotti liberi, edifici occupati e sedi della società selezionata. Tocca un lotto per un preventivo, per vedere il proprietario o per gestire la tua sede. Le linee delle rotte interne appaiono per i collegamenti configurati tra sedi del distretto.
+
+Nella **Mappa regionale** puoi filtrare per società e mostrare separatamente collegamenti programmati, traffico osservato e mezzi delle spedizioni in corso. I mezzi seguono l’itinerario stradale mentre avanza la simulazione. Tocca un mezzo per vedere carico, nolo, arrivo e tappe. La scheda societaria ha un pannello **Logistica** che rimanda alla rete e alle spedizioni; **Localizza sede** apre il relativo distretto.
 
 In **Territorio → Abitanti** confronti popolazione e variazione mensile. Tocca un comune per vedere **Vita locale**, con copertura dei bisogni, occupazione e saldo migratorio. Le vendite locali a prezzi accessibili migliorano la copertura dei bisogni. La popolazione incide sulla domanda e sul bacino di lavoratori.
 

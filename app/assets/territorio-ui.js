@@ -92,6 +92,7 @@
     };
     const movimentiMappa = new Map();
     let gestiMappa = 0;
+    let mezziAtlante=new Map(),ultimoTraffico=null,fotogrammaTraffico=0;
     const uid = i => D.comune(U.s,i);
     const classeSede = (x,allarmi) => !x.aperta ? 'sospesa' : allarmi.has(x.id) ? 'ferma' : 'owned';
 
@@ -139,19 +140,72 @@
         </div>`;
     }
 
-    function territorioSvg(s,zona,strade,flussi,marcatori,indicatori) {
+    function territorioSvg(s,zona,strade,c,recenti,marcatori,indicatori) {
         const fondo=U.atlante.terreno(s,zona);
-        const traccia = ([a,b],css) => {
-            const x = uid(a),y = uid(b);
-            const dx=y.x-x.x,dy=y.y-x.y;
-            const xx=(x.x+y.x)/2+dy*.11,yy=(x.y+y.y)/2-dx*.11;
-            return `<path class="${css}" d="M${x.x},${x.y} Q${xx},${yy} ${y.x},${y.y}"/>`;
+        const traccia = ([a,b],css) => `<path class="${css}${D.citta[a].zona!==D.citta[b].zona?' atlas-confine':''}"
+            d="${U.atlante.segmento(s,zona,a,b)}"/>`;
+        const entro=v=>D.citta[v.a].zona===zona||D.citta[v.b].zona===zona;
+        const vicini=U.atlante.rete(s),luoghi=new Map();
+        const tratta=(a,b)=> {
+            const k=a+':'+b;
+            if(!luoghi.has(k))luoghi.set(k,U.atlante.percorso(s,vicini,a,b));
+            return luoghi.get(k);
         };
+        const configurate=(c.rotteFiliera||[]).flatMap(r=>{
+            const v=D.sediRotta(c,r.da,r.a,r.p);
+            return v?tratta(v.origine.luogo,v.destinazione.luogo):[];
+        });
+        const traffico=[...c.transito,...recenti].flatMap(t=>tratta(t.a,t.b));
+        const uniche=v=>[...new Map(v.filter(entro).map(r=>[Math.min(r.a,r.b)+':'+Math.max(r.a,r.b),[r.a,r.b]])).values()];
+        mezziAtlante=new Map();
+        const mezzi=F.mappaFlussi!==false&&F.mappaMezzi!==false?c.transito.map(t=>{
+            const tratte=tratta(t.a,t.b);
+            if(!tratte.some(entro))return '';
+            const frazione=U.atlante.progresso(s,t);
+            const m=U.atlante.proietta(s,zona,U.atlante.posizione(s,tratte,frazione));
+            const nome=D.prodotti[t.p].nome+' · '+N(D.quantitaLotti(t.lotti))+' u. · '+D.citta[t.a].nome+' → '+D.citta[t.b].nome;
+            mezziAtlante.set(t.id,{tratte,frazione,zona});
+            const segui=F.spedizioneAtlante===t.id;
+            return `<button type="button" class="atlas-mezzo${segui?' seguito':''}" data-mezzo="${E(t.id)}"
+                data-action="atlante-spedizione" data-id="${E(c.id+':'+t.id)}" aria-label="${E(nome)}" title="${E(nome)}"
+                style="--x:${m?.x??0}%;--y:${m?.y??0}%"${m?'':' hidden'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h12v10H2zm12 5h4l3 3v2h-7z"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>`;
+        }).join(''):'';
+        const t=c.transito.find(v=>v.id===F.spedizioneAtlante);
+        const inEvidenza=t?uniche(tratta(t.a,t.b)):[];
         const svg=fondo.svg+indicatori+
             (F.mappaStrade!==false?strade.map(x=>traccia(x,'map-link-bordo')+traccia(x,'map-link')).join(''):'')+
-            (F.mappaFlussi!==false?flussi.map(x=>traccia(x,'map-flow')).join(''):'');
-        return corniceMappa('regione:'+U.atlante.seme(s)+':'+zona,D.regioni[zona],svg,marcatori,
+            (F.mappaCollegamenti!==false?uniche(configurate).map(x=>traccia(x,'atlas-rotta')).join(''):'')+
+            (F.mappaFlussi!==false?uniche(traffico).map(x=>traccia(x,'map-flow')).join('')+
+                inEvidenza.map(x=>traccia(x,'atlas-seguito')).join(''):'');
+        return corniceMappa('regione:'+U.atlante.seme(s)+':'+zona,D.regioni[zona],svg,marcatori+mezzi,
             fondo.costa?'<span class="map-water" aria-hidden="true">Costa commerciale</span>':'');
+    }
+
+    function animaTraffico(frame) {
+        cancelAnimationFrame(fotogrammaTraffico);
+        const nodi=[...frame.querySelectorAll('[data-mezzo]')];
+        const precedente=ultimoTraffico;
+        ultimoTraffico={mappa:frame.dataset.map,azienda:societaAtlante(U.s).id,mezzi:mezziAtlante};
+        if(!nodi.length||precedente?.mappa!==frame.dataset.map||precedente.azienda!==ultimoTraffico.azienda||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+        const passi=nodi.flatMap(el=>{
+            const id=el.dataset.mezzo,v=mezziAtlante.get(id),prima=precedente.mezzi.get(id);
+            return prima&&prima.frazione<v.frazione?[{el,v,inizio:prima.frazione}]:[];
+        });
+        if(!passi.length)return;
+        const tempo=performance.now(),s=U.s;
+        const aggiorna=ora=>{
+            if(!frame.isConnected)return;
+            const avanzamento=Math.min(1,(ora-tempo)/480);
+            for(const {el,v,inizio} of passi){
+                const p=U.atlante.proietta(s,v.zona,U.atlante.posizione(s,v.tratte,inizio+(v.frazione-inizio)*avanzamento));
+                el.hidden=!p;
+                if(p){el.style.setProperty('--x',p.x+'%');el.style.setProperty('--y',p.y+'%');}
+            }
+            if(avanzamento<1)fotogrammaTraffico=requestAnimationFrame(aggiorna);
+        };
+        aggiorna(tempo);
     }
 
     function posizioneMappa(frame) {
@@ -181,7 +235,8 @@
     function interazioneMappa() {
         const frame = U.main.querySelector('[data-map]');
         gestiMappa = 0;
-        if (!frame) return;
+        if (!frame) {cancelAnimationFrame(fotogrammaTraffico);ultimoTraffico=null;return;}
+        animaTraffico(frame);
         const posizione = posizioneMappa(frame);
         const puntatori = new Map();
         let mosso = false;
@@ -371,11 +426,19 @@
                     ${q.errore ? `<small class="down">${E(q.errore)}</small>` : ''}`}
             ${mercatoDistretto(s,luogo,p)}
             <div class="row line">${btn('Torna al distretto','luogo-mappa',luogo)}
+            ${proprietario?btn('Scheda del proprietario','atlante-proprietario',proprietario.societa+':'+proprietario.sede):''}
             ${!proprietario ? btn('Costruisci qui','build-lotto',id,'primary') : proprietario.societa===c.id ? btn('Gestisci sede','sede',proprietario.sede,'primary') : ''}</div></div>`,'cassetto');
     }
 
     function toggleMappa(nome,id,attivo) {
         return `<button type="button" data-action="toggle-atlante" data-id="${E(id)}" aria-pressed="${attivo}">${E(nome)}</button>`;
+    }
+
+    const societaAtlante=s=>s.societa[F.atlanteSocieta]||U.own();
+    function selettoreAtlante(s,c) {
+        return label('Società sulla mappa',`<select data-change="atlante-societa">
+            ${Object.values(s.societa).slice().sort((a,b)=>a.nome.localeCompare(b.nome,'it')).map(v=>option(v.id,v.nome,c.id)).join('')}
+            </select>`);
     }
 
     function riepilogoDistretto(s,c,luogo,occupati,inRegione=true) {
@@ -392,12 +455,14 @@
                 ${stat('Sedi operative',N(attive.length))}${stat('Lotti liberi',N(edificabili.length))}
                 ${stat('Unità in arrivo',N(D.sum(inViaggio.map(t=>D.quantitaLotti(t.lotti)))))}</div>
             <div class="row">${inRegione?btn('Apri distretto','mappa-distretto',luogo,'primary'):''}
-                ${btn('Dati del comune','luogo-mappa',luogo)}${btn('Mercato locale','mercato-luogo',luogo)}</div>`,'atlante-riepilogo');
+                ${btn('Dati del comune','luogo-mappa',luogo)}${btn('Mercato locale','mercato-luogo',luogo)}
+                ${btn('Scheda di '+c.nome,'societa-dettaglio',c.id)}</div>`,'atlante-riepilogo');
     }
 
     function vistaDistretto(s,c,occupati) {
         const luogo=F.luogo,comune=D.comune(s,luogo),lotti=s.mondo?.lotti[luogo]||[];
-        const controlli=label('Comune',`<select data-change="comune-distretto">${U.luoghi(luogo)}</select>`);
+        const controlli=`<div class="row controls atlante-selettori">${label('Comune',`<select data-change="comune-distretto">${U.luoghi(luogo)}</select>`)}
+            ${selettoreAtlante(s,c)}</div>`;
         if(!lotti.length)return card('Distretto di '+comune.nome,controlli+no('Questo salvataggio non contiene lotti catastali.')+
             `<div class="row">${c.sedi.filter(x=>x.luogo===luogo).map(x=>
                 btn(x.tipo==='deposito'?'Magazzino':D.prodotti[x.p].nome,'sede',x.id)).join('')}</div>`);
@@ -425,7 +490,7 @@
             const nome='Lotto '+lotto.id.split('-')[1]+' · '+D.zoneLotti[lotto.zona].nome+
                 (o?' · '+s.societa[o.societa].nome:' · libero');
             const arte=lotto.zona==='estrattiva'?'grano':o?.tipo==='deposito'?'deposito':o?.tipo==='negozio'?'negozio':'pane';
-            return `<button type="button" class="atlas-lotto ${o?'occupato':'libero'} ${o?.societa===c.id?'proprio':''}" style="--x:${x}%;--y:${y}%"
+            return `<button type="button" class="atlas-lotto ${o?'occupato':'libero'} ${o?.societa===c.id?'proprio':''} ${F.lottoAtlante===lotto.id?'seguito':''}" style="--x:${x}%;--y:${y}%"
                 data-action="lotto-mappa" data-id="${E(lotto.id)}" aria-label="${E(nome)}" title="${E(nome)}">
                 ${o?`<span class="arte-distretto arte-${arte}" aria-hidden="true"></span>`:'<span aria-hidden="true">+</span>'}</button>`;
         }).join('');
@@ -444,15 +509,20 @@
     }
 
     U.views.mappa = () => {
-        const s = U.s,c = U.own(),zona = F.zona,p = F.prodotto;
+        const s = U.s,c = societaAtlante(s),p = F.prodotto;
+        const t=c.transito.find(x=>x.id===F.spedizioneAtlante);
+        if(t&&(!U.pannelloSelezionato()||U.pannelloSelezionato()==='mappa')){
+            const v=posizioneSpedizione(s,t);
+            const luogo=v?(v.quota<.5?v.a:v.b):t.a;
+            if(D.citta[luogo].zona!==F.zona)selezionaLuogo(luogo);
+        }
+        const zona=F.zona;
         const vista = F.mappaLayer || 'base';
         const layer = visteMappa[vista];
         const comune=punti => punti.includes(F.luogo)?F.luogo:punti[0];
         const punti = D.citta.flatMap((x,i) => x.zona === zona ? [i] : []);
-        const strade = D.reteStradale(s).filter(([a,b]) => punti.includes(a) && punti.includes(b));
+        const strade = D.reteStradale(s).filter(([a,b]) => punti.includes(a) || punti.includes(b));
         const recenti = [...Object.values(s.flussi),...s.ultimiFlussi].filter(f => f.id === c.id);
-        const attivi = [...c.transito,...recenti].filter(f => punti.includes(f.a) && punti.includes(f.b));
-        const flussi = [...new Map(attivi.map(f => [f.a+':'+f.b,[f.a,f.b]])).values()];
         const allarmi = new Set(D.allarmi(s,c).filter(x=>x.sede).map(x=>x.sede));
         const occupati = D.terreniOccupati(s);
         const indicatori = [], righe = [];
@@ -476,16 +546,21 @@
             ['mappa','Mappa regionale',()=>`<div class="atlante-layout"><section class="card map-shell">
                 <div class="atlante-titolo"><div><h2>${E(D.regioni[zona])}</h2><small>Seed ${U.atlante.seme(s)}</small></div>
                     <div class="segment" aria-label="Livelli di rete">${toggleMappa('Strade','strade',F.mappaStrade!==false)}
-                        ${toggleMappa('Flussi merci','flussi',F.mappaFlussi!==false)}</div></div>
+                        ${toggleMappa('Collegamenti','collegamenti',F.mappaCollegamenti!==false)}
+                        ${toggleMappa('Flussi merci','flussi',F.mappaFlussi!==false)}
+                        ${toggleMappa('Mezzi','mezzi',F.mappaMezzi!==false)}</div></div>
                 <div class="segment" aria-label="Regione">${D.regioni.map((r,i) => btn(r,'zona',i,i === zona ? 'active' : '')).join('')}</div>
                 <div class="map-controls controls"><div class="segment" aria-label="Livello informativo">${Object.entries(visteMappa).map(([id,l]) =>
                     btn(l.nome,'layer-mappa',id,vista === id ? 'active' : '')).join('')}</div>
                     ${label('Prodotto di riferimento',`<select data-change="prodotto-mappa">${U.prodotti(p)}</select>`)}</div>
-                ${territorioSvg(s,zona,strade,flussi,marcatori,indicatori.join(''))}</section>
+                <div class="row controls atlante-selettori">${selettoreAtlante(s,c)}</div>
+                ${territorioSvg(s,zona,strade,c,recenti,marcatori,indicatori.join(''))}</section>
                 ${riepilogoDistretto(s,c,locale,occupati)}</div>`],
             ['distretto','Mappa del distretto',()=>vistaDistretto(s,c,occupati)],
             ['legenda','Legenda e località',()=>card('Località · '+D.regioni[zona],`<div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
-                    ${pill('● Sede attiva','blue')}${pill('● Sospesa','warm')}${pill('● Criticità','red')}${pill('┄ Trasporto merci')}</div>
+                    ${pill('● Sede attiva','blue')}${pill('● Sospesa','warm')}${pill('● Criticità','red')}
+                    ${pill('Viola · Collegamento configurato')}${pill('Azzurro · Traffico osservato','blue')}${pill('Mezzo · Spedizione in corso')}
+                    ${pill('Strada tratteggiata al bordo · Altra regione')}</div>
                 ${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}`)],
             ['movimenti','Movimenti merci',()=>card('Ultimi movimenti',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
                 [E(D.prodotti[f.p].nome),E(D.citta[f.a].nome),E(D.citta[f.b].nome),N(f.q),M(f.costo)])) : no('Le rotte compaiono quando spedisci o attivi rifornimenti automatici.'))+
@@ -731,9 +806,31 @@
         F.luogo = Number(i);
         F.zona = D.citta[F.luogo].zona;
     };
+    function apriSpedizione(valore) {
+        const [id,spedizione]=valore.split(':');
+        const s=U.s,c=s.societa[id],t=c?.transito.find(v=>v.id===spedizione);
+        if(!t)return U.toast('La spedizione non è più in viaggio.');
+        const percorso=U.atlante.percorso(s,U.atlante.rete(s),t.a,t.b);
+        const stato=U.atlante.progresso(s,t);
+        U.apri('Spedizione · '+D.prodotti[t.p].nome,`
+            <p><b>${E(c.nome)}</b> · ${E(D.citta[t.a].nome)} → ${E(D.citta[t.b].nome)}</p>
+            <div class="stats">${stat('Carico',N(D.quantitaLotti(t.lotti))+' u.')}
+                ${stat('Servizio',D.serviziTrasporto[t.servizio||'standard'].nome)}
+                ${stat('Nolo',M(t.costo))}${stat('Arrivo',U.dataGiorno(t.arriva))}</div>
+            <progress max="1" value="${stato}" aria-label="Avanzamento della spedizione"></progress>
+            ${card('Itinerario stradale',`<ol><li>${E(D.citta[t.a].nome)}</li>
+                ${percorso.map(r=>`<li>${E(D.citta[r.b].nome)} · ${N(r.km)} km</li>`).join('')}</ol>`)}
+            <div class="row">${btn('Segui sulla mappa','atlante-segui',valore,'primary')}
+                ${btn('Trasporti della società','societa-scheda-tab',id+':logistica')}</div>`,'cassetto');
+    }
+    function posizioneSpedizione(s,t) {
+        const percorso=U.atlante.percorso(s,U.atlante.rete(s),t.a,t.b);
+        return U.atlante.posizione(s,percorso,U.atlante.progresso(s,t));
+    }
     Object.assign(U.actions,{
         zona:i => {
             const z = Number(i);
+            F.spedizioneAtlante=undefined;
             selezionaLuogo(D.citta.findIndex(l => l.zona === z));
             U.render();
         },
@@ -745,9 +842,39 @@
             apriDistretto(F.luogo);
         },
         'lotto-mappa':apriLotto,
+        'atlante-proprietario':valore=>{
+            const [societa,sede]=valore.split(':');
+            (F.sedeScheda||={})[societa]=sede;
+            U.actions['societa-scheda-tab'](societa+':sedi');
+        },
+        'atlante-rete':valore=>{
+            const [id,sede]=valore.split(':');
+            const c=U.s.societa[id];
+            if(!c)return;
+            F.atlanteSocieta=id;
+            F.spedizioneAtlante=undefined;
+            const x=c.sedi.find(v=>v.id===sede);
+            F.lottoAtlante=x?.lotto;
+            selezionaLuogo(x?.luogo??c.hq);
+            U.apriPannello('mappa',x?'distretto':'mappa');
+        },
+        'atlante-spedizione':apriSpedizione,
+        'atlante-segui':valore=>{
+            const [id,spedizione]=valore.split(':');
+            const s=U.s,t=s.societa[id]?.transito.find(v=>v.id===spedizione);
+            if(!t)return U.toast('La spedizione non è più in viaggio.');
+            const v=posizioneSpedizione(s,t);
+            F.atlanteSocieta=id;
+            F.spedizioneAtlante=spedizione;
+            F.mappaFlussi=true;
+            F.mappaMezzi=true;
+            selezionaLuogo(v?(v.quota<.5?v.a:v.b):t.a);
+            movimentiMappa.delete('regione:'+U.atlante.seme(s)+':'+F.zona);
+            U.apriPannello('mappa','mappa');
+        },
         'mappa-distretto':i=>{selezionaLuogo(i);U.apriPannello('mappa','distretto');},
         'toggle-atlante':id=>{
-            const chiave={strade:'mappaStrade',flussi:'mappaFlussi',zone:'distrettoZone',rotte:'distrettoRotte'}[id];
+            const chiave={strade:'mappaStrade',flussi:'mappaFlussi',collegamenti:'mappaCollegamenti',mezzi:'mappaMezzi',zone:'distrettoZone',rotte:'distrettoRotte'}[id];
             if(chiave){F[chiave]=F[chiave]===false;U.render();}
         },
         'distretto-tab':id=>{const [luogo,tab]=id.split(':');apriDistretto(Number(luogo),tab);},
@@ -778,6 +905,7 @@
         'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo),'mercato');},
         'prodotto-mappa':v => { F.prodotto = Number(v); U.render(); },
         'comune-distretto':v=>{selezionaLuogo(v);U.render();},
+        'atlante-societa':id=>{if(U.s.societa[id]){F.atlanteSocieta=id;F.spedizioneAtlante=undefined;F.lottoAtlante=undefined;U.render();}},
         'prodotto-filiera':v => { selezioneFiliera(U.own()).prodotto=Number(v); U.apriPannello('filiere','schema'); },
         'quantita-filiera':v => { impostazioniFiliera(U.own()).quantita=Number(v); U.render(); },
         'luogo-filiera':v => { impostazioniFiliera(U.own()).luogo=Number(v); U.render(); },

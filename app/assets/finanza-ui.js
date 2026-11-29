@@ -242,8 +242,24 @@
                     [E(D.prodotti[i].nome),N(D.scortaSede(c,x,i)),N(D.arriviSede(c,x,i))])):''}
                 ${x.tipo!=='deposito'&&volume[x.p]?`<small>${N(volume[x.p].prodotte)} u. prodotte e ${N(volume[x.p].vendute)}
                     u. vendute nell’ultimo mese, in tutta la società.</small>`:''}
-                ${gestibile?`<div class="row">${btn('Gestisci sede','scheda-gestisci-sede',c.id+':'+x.id)}
-                    ${x.tipo==='deposito'?'':btn('Apri filiera','scheda-apri-filiera',c.id+':'+x.p+':'+x.luogo)}</div>`:''}`);
+                <div class="row">${btn('Localizza sede','atlante-rete',c.id+':'+x.id)}
+                ${gestibile?btn('Gestisci sede','scheda-gestisci-sede',c.id+':'+x.id)+
+                    (x.tipo==='deposito'?'':btn('Apri filiera','scheda-apri-filiera',c.id+':'+x.p+':'+x.luogo)):''}</div>`);
+    }
+
+    function logisticaSocieta(s,c) {
+        const arrivi=c.transito.slice().sort((a,b)=>a.arriva-b.arriva);
+        const rotte=c.rotteFiliera||[];
+        const comunita=new Set(c.sedi.map(x=>x.luogo));
+        const consegne=c.consegne||[];
+        const statistiche=card('Rete logistica',`<div class="stats">${stat('Comuni serviti',N(comunita.size))}
+            ${stat('Collegamenti configurati',N(rotte.length))}${stat('Unità in viaggio',N(D.sum(arrivi.map(t=>D.quantitaLotti(t.lotti)))))}
+            ${stat('Prossimo arrivo',arrivi[0]?U.dataGiorno(arrivi[0].arriva):'—')}</div>
+            <div>${btn('Mostra rete sulla mappa','atlante-rete',c.id,'primary')}</div>`);
+        return statistiche+U.vistaSpedizioni(c)+card('Ultime consegne',consegne.length?
+            table(['Merce','Arrivo','Unità ricevute','Nolo'],consegne.slice(0,6).map(t=>[
+                E(D.prodotti[t.p].nome),E(D.citta[t.b].nome)+' · '+U.dataGiorno(t.giorno),N(t.ricevute)+' / '+N(t.unita),M(t.costo)])):
+            no('Nessuna consegna registrata.'));
     }
 
     function mercatiSocieta(s,c) {
@@ -322,6 +338,7 @@
         const schede=[
             ['conti','Risultati',()=>risultatiSocieta(c)],
             ['sedi','Sedi e filiere',()=>operazioniSocieta(s,c,gestibile)],
+            ['logistica','Logistica',()=>logisticaSocieta(s,c)],
             ['mercati','Mercati',()=>mercatiSocieta(s,c)],
             ['controllo','Proprietà',()=>assettoSocieta(s,c,gestibile)],
             ['governo','Direzione',()=>governoSocieta(s,c,gestibile)]

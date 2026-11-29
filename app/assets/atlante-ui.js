@@ -103,5 +103,71 @@
         });
     }
 
-    U.atlante = {terreno,grigliaDistretto,seme:s=>E(D.scenario(s)?.seme||'Territori storici')};
+    function rete(s) {
+        const vicini=D.citta.map(()=>[]);
+        for(const [a,b,km] of D.reteStradale(s)) {
+            vicini[a].push({a,b,km});
+            vicini[b].push({a:b,b:a,km});
+        }
+        vicini.forEach(v=>v.sort((a,b)=>a.b-b.b));
+        return vicini;
+    }
+
+    function percorso(s,vicini,da,a) {
+        const tratte=[];
+        let qui=da;
+        while(qui!==a){
+            const distanza=D.distanza(s,qui,a);
+            const prossimo=vicini[qui].find(e=>e.km>0&&e.km+D.distanza(s,e.b,a)===distanza&&D.distanza(s,e.b,a)<distanza);
+            if(!prossimo)return [];
+            tratte.push(prossimo);
+            qui=prossimo.b;
+        }
+        return tratte;
+    }
+
+    function curva(s,a,b) {
+        const x=D.comune(s,a),y=D.comune(s,b),verso=a<b?1:-1;
+        const mx=(x.x+y.x)/2+(y.y-x.y)*.11*verso,my=(x.y+y.y)/2-(y.x-x.x)*.11*verso;
+        return {d:`M${x.x},${x.y} Q${mx},${my} ${y.x},${y.y}`,punto:t=>({
+            x:(1-t)**2*x.x+2*t*(1-t)*mx+t*t*y.x,y:(1-t)**2*x.y+2*t*(1-t)*my+t*t*y.y
+        })};
+    }
+
+    function posizione(s,tratte,frazione) {
+        if(!tratte.length)return null;
+        const km=D.sum(tratte.map(v=>v.km));
+        let residuo=D.clamp(frazione,0,1)*km;
+        for(const t of tratte){
+            if(residuo<=t.km) return {...curva(s,t.a,t.b).punto(residuo/t.km),a:t.a,b:t.b,quota:residuo/t.km};
+            residuo-=t.km;
+        }
+        return null;
+    }
+
+    function confine(s,qui,altro) {
+        const c=D.comune(s,qui),z=D.citta[altro].zona;
+        return {x:z>c.zona?98:2,y:D.clamp(c.y+(z-c.zona)*5,10,90)};
+    }
+    function segmento(s,zona,a,b) {
+        const za=D.citta[a].zona,zb=D.citta[b].zona;
+        if(za===zona&&zb===zona)return curva(s,a,b).d;
+        if(za!==zona&&zb!==zona)return '';
+        const qui=za===zona?a:b,altro=za===zona?b:a;
+        const c=D.comune(s,qui),v=confine(s,qui,altro);
+        return `M${c.x},${c.y} L${v.x},${v.y}`;
+    }
+    function proietta(s,zona,p) {
+        if(!p)return null;
+        const za=D.citta[p.a].zona,zb=D.citta[p.b].zona;
+        if(za===zb)return za===zona?p:null;
+        const partenza=p.quota<.5;
+        if((partenza?za:zb)!==zona)return null;
+        const qui=partenza?p.a:p.b,altro=partenza?p.b:p.a;
+        const c=D.comune(s,qui),v=confine(s,qui,altro),t=partenza?p.quota*2:(1-p.quota)*2;
+        return {x:c.x+(v.x-c.x)*t,y:c.y+(v.y-c.y)*t};
+    }
+
+    const progresso=(s,t,giorno=D.oggi(s))=>D.clamp((giorno-t.parte)/Math.max(1,t.arriva-t.parte),0,1);
+    U.atlante = {terreno,grigliaDistretto,rete,percorso,posizione,segmento,proietta,progresso,seme:s=>E(D.scenario(s)?.seme||'Territori storici')};
 })();

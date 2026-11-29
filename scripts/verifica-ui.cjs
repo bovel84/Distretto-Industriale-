@@ -46,3 +46,18 @@ assert.deepEqual(UI.atlante.terreno(D.validaSalvataggio(D.copia(s)),0),terreno);
 assert.deepEqual(UI.atlante.grigliaDistretto(s,0,s.mondo.lotti[0]),griglia);
 assert.deepEqual(griglia.flatMap(z=>z.punti.map(p=>p.lotto.id)).sort(),s.mondo.lotti[0].map(l=>l.id).sort());
 console.log('Atlante: rilievi riproducibili dal seed, variazioni tra seed e rappresentazione dei lotti reali OK');
+
+const rete=UI.atlante.rete(s);
+const partenza=0,arrivo=D.citta.length-1;
+const viaggio=UI.atlante.percorso(s,rete,partenza,arrivo);
+assert.equal(viaggio[0].a,partenza);
+assert.equal(viaggio.at(-1).b,arrivo);
+assert.equal(D.sum(viaggio.map(v=>v.km)),D.distanza(s,partenza,arrivo));
+const varia=viaggio.find(v=>D.citta[v.a].zona!==D.citta[v.b].zona);
+assert.ok(varia);
+const za=D.citta[varia.a].zona,zb=D.citta[varia.b].zona;
+assert.ok(UI.atlante.proietta(s,za,UI.atlante.posizione(s,[varia],.25)));
+assert.equal(UI.atlante.proietta(s,zb,UI.atlante.posizione(s,[varia],.25)),null);
+assert.ok(UI.atlante.proietta(s,zb,UI.atlante.posizione(s,[varia],.75)));
+assert.equal(UI.atlante.progresso(s,{parte:2,arriva:6},4),.5);
+console.log('Traffico sulla mappa: percorso minimo, transito interregionale e avanzamento coerenti.');

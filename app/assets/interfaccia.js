@@ -629,5 +629,6 @@ globalThis.UI = (() => {
 
     return {D,views,actions,forms,changes,filters,nav,main,choices,toast,money,num,pct,decimi,date,dataGiorno,plural,escape,status,valore,btn,pill,heading,
         stat,card,no,option,luoghi,prodotti,settori,table,inputNum,selectName,label,send,account,own,parent,last,apri,chiudi,conferma,comando,
-        render,dopoRender,registraGesto,go,pannelli,apriPannello,societa,spark,avvia,get s() { return datiVista; },get pagina() { return pagina; }};
+        render,dopoRender,registraGesto,go,pannelli,apriPannello,societa,spark,avvia,
+        pannelloSelezionato:()=>pannelloAttivo.get(pagina),get s() { return datiVista; },get pagina() { return pagina; }};
 })();
