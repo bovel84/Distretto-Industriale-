@@ -65,7 +65,7 @@
         const stato = x.stato/100;
         const turni = (x.turni || 1)-1;
         const qualità = .62 + x.morale*.0048 + x.formazione*.055;
-        return round(base*(1+.58*(x.livello-1))*squadra(x)*qualità*(1+livelloRicerca(c,x.p)*.062)*x.ritmo/100*(.55+.45*stato)*(1+turni*.72)*(x.fattoreLotto || 1));
+        return round(base*(1+.58*(x.livello-1))*squadra(x)*qualità*(1+livelloRicerca(c,x.p)*.062)*x.ritmo/100*(.55+.45*stato)*(1+turni*.72)*(x.fattoreLotto || 1)*(x.tipo==='impianto'?DI.fattoreReparti(x):DI.formatoSede(x).cap));
     }
 
     const postiNegozio = livello => [1,3,5,8,12][livello-1] || 1;
@@ -102,7 +102,7 @@
         const coefficiente = x.aperta ? 1 : .22;
         const base = x.tipo === 'negozio' ? 78 : x.tipo === 'deposito' ? 90 : 65+prodotti[x.p].cantiere/280;
         return {
-            fissi:base*comune.costo*(.63+x.livello*.37)*coefficiente*s.macro.prezzi*(x.costiLotto || 1),
+            fissi:base*comune.costo*(.63+x.livello*.37)*coefficiente*s.macro.prezzi*(x.costiLotto || 1)*(x.tipo==='negozio'?DI.formatoSede(x).fissi:1),
             stipendi:stipendio(x,s)*x.personale*coefficiente*DI.costoLocale(s,x.luogo),
             tasseLocali:x.valore*DI.profilo(s,x.luogo).tassa/12,
             ammortamenti:Math.max(0,x.valore-(x.terreno || 0))/(x.tipo === 'impianto' ? 84 : 120)
@@ -135,11 +135,17 @@
         return preventivoSede(s,c,tipo,p,luogo,lotto).errore || '';
     }
 
-    function apriSede(s,c,tipo,p,luogo,ritmo = 75,lotto) {
+    function apriSede(s,c,tipo,p,luogo,ritmo = 75,lotto,piano = 'interno',riserva = 0) {
+        if (!['interno','misto','ingrosso'].includes(piano) || (tipo === 'deposito' && piano !== 'interno') ||
+            (piano === 'ingrosso' && tipo !== 'impianto')) return 'Piano di avvio non compatibile.';
+        if (!Number.isSafeInteger(riserva) || riserva < 0 || riserva > 5000 || (riserva && piano !== 'ingrosso')) return 'Scorta minima non valida.';
         const q = preventivoSede(s,c,tipo,p,luogo,lotto);
         if (q.errore) return q.errore;
         const x = struttura(s,tipo,p,luogo);
         x.ritmo = ritmo;
+        x.approvv = piano === 'interno' ? 'interno' : 'misto';
+        x.exportAuto = piano === 'ingrosso' ? 100 : 0;
+        x.riservaScorta = riserva;
         x.valore = q.totale;
         x.terreno = q.terreno;
         x.costoEdificio = q.costruzione;
@@ -150,6 +156,10 @@
         }
         registra(c,'Apertura sede · '+citta[luogo].nome,[['impianti',x.valore],['cassa',-x.valore]],'investimento');
         c.sedi.push(x);
+        if(tipo==='impianto' && c.previsioniFiliera){
+            c.previsioniFiliera=c.previsioniFiliera.map(v=>!v.sede && v.p===p && v.origine===luogo && s.mese<=v.mese+3 ?
+                {...v,sede:x.id}:v);
+        }
         return x;
     }
 
@@ -184,6 +194,7 @@
     }
 
     function cedi(c,x) {
+        DI.liberaInventario(c,x);
         if (rilevaCosti(c,x)) c.sediCedute.push(x);
         const ricavo = ricavoCessione(x);
         const valore = x.valore-x.fondo;
@@ -264,7 +275,7 @@
     }
 
 
-    function importa(s,c,luogo,p,q,pagamento = 'cassa',grado = 'standard') {
+    function importa(s,c,luogo,p,q,pagamento = 'cassa',grado = 'standard',sede) {
         const listino = quotazione(s,luogo,p);
         const differita = pagamento === 'credito';
         const prezzo = prezzoGrado(listino,grado);
@@ -274,15 +285,15 @@
         if (!differita && costo > cassa(c)) return 'Cassa insufficiente.';
         if (differita) passiva(c,'scorte',costo,s.mese+2,'Fornitura ' + prodotti[p].nome);
         else registra(c,'Acquisto spot · ' + prodotti[p].nome,[['scorte',costo],['cassa',-costo]],'operativo');
-        aggiungi(c,luogo,p,[creaLotto(s,c,luogo,p,q,costo,DI.qualitàImportata(s,luogo,p,grado))]);
+        aggiungi(c,luogo,p,[creaLotto(s,c,luogo,p,q,costo,DI.qualitàImportata(s,luogo,p,grado))],sede);
         const m = scriviMercato(s,luogo,p);
         m.acquisti += q;
         m.spot = clamp((m.spot || 1)+Math.min(.027,q*.00027),.93,1.13);
         return '';
     }
 
-    function registraVendita(c,p,luogo,q,prezzo,conto,cliente,mese,riferimento = 0) {
-        const dati = datiLotti(preleva(c,luogo,p,q));
+    function registraVendita(c,p,luogo,q,prezzo,conto,cliente,mese,riferimento = 0,sede) {
+        const dati = datiLotti(preleva(c,luogo,p,q,sede));
         const ricavo = prezzo*q;
         if (mese) fattura(c,conto,ricavo,mese,cliente);
         else registra(c,cliente,[['cassa',ricavo],[conto,-ricavo]],'operativo');
@@ -291,10 +302,10 @@
         return {ricavo,...dati};
     }
 
-    function esporta(s,c,luogo,p,q) {
+    function esporta(s,c,luogo,p,q,sede) {
         const listino = quotazione(s,luogo,p);
-        if (!Number.isSafeInteger(q) || q < 1 || q > Math.min(listino.ritiro,scorta(c,luogo,p))) return 'Quantità oltre le scorte locali o il ritiro disponibile.';
-        registraVendita(c,p,luogo,q,listino.offerta,'ingrosso','Vendita al grossista');
+        if (!Number.isSafeInteger(q) || q < 1 || q > Math.min(listino.ritiro,scorta(c,luogo,p,sede))) return 'Quantità oltre le scorte locali o il ritiro disponibile.';
+        registraVendita(c,p,luogo,q,listino.offerta,'ingrosso','Vendita al grossista',0,0,sede);
         const m = scriviMercato(s,luogo,p);
         m.ritiri += q;
         m.spot = clamp((m.spot || 1)-Math.min(.025,q*.00024),.93,1.13);
@@ -338,12 +349,210 @@
         });
         DI.spedizione(s,c,p,offerta.da,luogo,nuovaMerce,costoTrasporto);
         if (infragruppo) DI.traSocieta(s,venditore.id,c.id,prezzo,prezzo-dati.costo);
+        DI.registraAlleanza(s,c,p,id,q,totale);
         return '';
+    }
+
+    // Licenze di marchio: solo negozi di società indipendenti e royalties sulle vendite reali.
+    function registraMarchio(c,p,nome){
+        if(!Number.isSafeInteger(p)||!prodotti[p]||typeof nome!=='string')return 'Prodotto o marchio non valido.';
+        nome=nome.trim();
+        if(nome.length<2||nome.length>48||/[\x00-\x1f\x7f]/.test(nome))return 'Il nome deve contenere da 2 a 48 caratteri.';
+        const costo=c.marchiNomi?.[p]?250:500;
+        if(c.marchiNomi?.[p]===nome)return '';
+        if(cassa(c)<costo)return 'Liquidità insufficiente.';
+        spesa(c,'campagne',costo,'Registrazione marchio · '+nome);
+        (c.marchiNomi||={})[p]=nome;return '';
+    }
+    function licenzaSede(s,partner,x,p){
+        for(const titolare of Object.values(s.societa)){
+            if(titolare===partner||DI.controllo(s,titolare.id)===DI.controllo(s,partner.id)&&DI.controllo(s,partner.id))continue;
+            const licenza=titolare.licenzeMarchio?.find(l=>l.partner===partner.id&&l.sede===x.id&&l.p===p&&s.mese>=l.inizio&&s.mese<=l.fine);
+            if(licenza)return {titolare,licenza};
+        }
+        return null;
+    }
+    function licenzePossibili(s,c,p,aliquota=5){
+        const notorieta=c.marchio[p]||.03;
+        if(!c.marchiNomi?.[p]||notorieta<.25||!c.sedi.some(x=>x.aperta&&articoliNegozio(x).some(v=>v.p===p)))return [];
+        return Object.values(s.societa).filter(v=>v!==c&&!DI.controllo(s,v.id)&&notorieta-(v.marchio[p]||.03)>=.15+aliquota/100)
+            .flatMap(v=>v.sedi.filter(x=>x.aperta&&x.personale&&articoliNegozio(x).some(z=>z.p===p)&&
+            !Object.values(s.societa).some(t=>t.licenzeMarchio?.some(l=>l.partner===v.id&&l.sede===x.id&&l.p===p&&l.fine>=s.mese)))
+            .map(x=>({partner:v.id,sede:x.id,luogo:x.luogo})));
+    }
+    function configuraLicenza(s,c,d){
+        const lista=c.licenzeMarchio||[];
+        if(d.azione==='revoca'){
+            if(!lista.some(l=>l.id===d.id))return 'Licenza assente.';
+            c.licenzeMarchio=lista.filter(l=>l.id!==d.id);return '';
+        }
+        if(!Number.isSafeInteger(d.p)||!prodotti[d.p]||![3,5,7].includes(d.aliquota))return 'Parametri non validi.';
+        if(lista.length>=30||!licenzePossibili(s,c,d.p,d.aliquota).some(v=>v.partner===d.partner&&v.sede===d.sede))return 'Nessun accordo: controlla notorietà, partner e royalty.';
+        if(cassa(c)<2500)return 'Servono 2.500 € per attivare la licenza.';
+        spesa(c,'campagne',2500,'Avvio franchising · '+c.marchiNomi[d.p]);
+        c.licenzeMarchio=[...lista,{id:DI.nuovaVoce(s,'licenza'),p:d.p,partner:d.partner,sede:d.sede,aliquota:d.aliquota,inizio:s.mese+1,fine:s.mese+12,ricavi:0,royalties:0}];
+        return '';
+    }
+    function pagaRoyalty(c,accordo,ricavo){
+        if(!accordo)return;
+        const {titolare,licenza}=accordo;
+        licenza.ricavi+=ricavo;
+        const dovuta=Math.floor(licenza.ricavi*licenza.aliquota/100)-licenza.royalties;
+        if(dovuta>0){
+            registra(c,'Royalty marchio · '+titolare.nome,[['royaltiesCosti',dovuta],['cassa',-dovuta]],'operativo');
+            registra(titolare,'Royalty da '+c.nome,[['cassa',dovuta],['royalties',-dovuta]],'operativo');
+            licenza.royalties+=dovuta;
+        }
+    }
+    // Contratto esterno: prezzo bloccato, quantità mensile impegnativa, consegne frazionate.
+    function preventivoContrattoAcquisto(s,p,luogo,q,mesi){
+        if(!Number.isSafeInteger(p)||!prodotti[p]||!Number.isSafeInteger(luogo)||!citta[luogo]||
+            !Number.isSafeInteger(q)||q<1||q>500||![3,6,12].includes(mesi))return null;
+        const prezzo=Math.max(1,Math.ceil(prezzoGrado(quotazione(s,luogo,p),'standard')*(1+(mesi===12?.08:mesi===6?.05:.03))));
+        return {prezzo,q,mesi,mensile:prezzo*q,totale:prezzo*q*mesi};
+    }
+    function contrattoAcquisto(s,c,d){
+        const lista=c.contrattiAcquisto||[];
+        if(d.azione==='recedi'){
+            const x=lista.find(o=>o.id===d.id);
+            if(!x)return 'Contratto assente.';
+            const residuo=Math.max(0,x.fine-Math.max(s.mese+1,x.inizio)+1)*x.q+(s.mese>=x.inizio&&s.mese<=x.fine?Math.max(0,x.q-(x.mese===s.mese?x.consegnate:0)):0);
+            const penale=Math.ceil(residuo*x.prezzo*.15);
+            if(penale>cassa(c))return 'Liquidità insufficiente per il recesso.';
+            spesa(c,'penali',penale,'Recesso fornitura · '+prodotti[x.p].nome);
+            c.contrattiAcquisto=lista.filter(o=>o!==x);return '';
+        }
+        const v=preventivoContrattoAcquisto(s,d.p,d.luogo,d.q,d.mesi);
+        if(!v||d.prezzo!==v.prezzo)return 'Preventivo cambiato o parametri non validi.';
+        if(lista.length>=30||lista.some(o=>o.p===d.p&&o.luogo===d.luogo))return 'Contratto già presente o limite raggiunto.';
+        if(cassa(c)<v.mensile)return 'Liquidità inferiore al primo impegno mensile.';
+        // Avvio dal prossimo mese: nessun impegno retroattivo.
+        c.contrattiAcquisto=[...lista,{id:DI.nuovaVoce(s,'forn'),p:d.p,luogo:d.luogo,q:v.q,prezzo:v.prezzo,
+            inizio:s.mese+1,fine:s.mese+v.mesi,mese:0,consegnate:0}];
+        return '';
+    }
+    function eseguiContrattiAcquisto(s,c){
+        for(const x of c.contrattiAcquisto||[]){
+            if(s.mese<x.inizio||s.mese>x.fine)continue;
+            if(x.mese!==s.mese){x.mese=s.mese;x.consegnate=0;}
+            const dovute=Math.floor(x.q*s.giorno/30)-x.consegnate;
+            const q=Math.min(dovute,spazio(c,x.luogo),Math.floor(cassa(c)/x.prezzo));
+            if(q<=0)continue;
+            const costo=q*x.prezzo;
+            registra(c,'Fornitura a prezzo fisso · '+prodotti[x.p].nome,[['scorte',costo],['cassa',-costo]],'operativo');
+            aggiungi(c,x.luogo,x.p,[creaLotto(s,c,x.luogo,x.p,q,costo,DI.qualitàImportata(s,x.luogo,x.p,'standard'))]);
+            x.consegnate+=q;
+        }
+    }
+    function chiudiContrattiAcquisto(s,c){
+        if(!c.contrattiAcquisto?.length)return;
+        for(const x of c.contrattiAcquisto){
+            if(s.mese<x.inizio||s.mese>x.fine)continue;
+            const mancanti=x.q-(x.mese===s.mese?x.consegnate:0);
+            addebitoObbligatorio(c,'penali',Math.ceil(mancanti*x.prezzo*.15),'Impegno fornitura non ritirato · '+prodotti[x.p].nome);
+        }
+        c.contrattiAcquisto=c.contrattiAcquisto.filter(x=>x.fine>s.mese);
+    }
+
+    // Direttore operativo: mandato mensile esplicito, costi e limite di liquidità.
+    function configuraDirettore(c,d){
+        if(d.attivo===false){if(c.direttore)c.direttore.inattivo=true;return '';}
+        if(d.attivo!==true||!Number.isSafeInteger(d.riserva)||d.riserva<0||d.riserva>1e12||
+            !Number.isSafeInteger(d.budget)||d.budget<1000||d.budget>100000||
+            !['manutenzione','produzione','commerciale'].includes(d.ruolo))return 'Mandato del direttore non valido.';
+        const vecchio=c.direttore;
+        c.direttore={ruolo:d.ruolo,riserva:d.riserva,budget:d.budget,mese:vecchio?.mese||0,speso:vecchio?.speso||0,interventi:vecchio?.interventi||0};
+        return '';
+    }
+    function eseguiDirettore(s,c){
+        const d=c.direttore;
+        if(!d||d.inattivo||d.mese===s.mese||!DI.controllo(s,c.id))return;
+        d.mese=s.mese;d.speso=0;d.interventi=0;
+        const stipendio=900;
+        const riserva=DI.riservaDirezione(c);
+        if(Math.min(d.budget,cassa(c)-riserva)<stipendio)return;
+        spesa(c,'stipendi',stipendio,'Compenso direttore aziendale');d.speso=stipendio;
+        const margine=()=>Math.max(0,Math.min(d.budget-d.speso,cassa(c)-riserva));
+        for(const x of c.sedi.filter(x=>x.aperta)){
+            if(d.ruolo==='manutenzione'&&x.stato<80){
+                const costo=prezzoRevisione(x);
+                if(costo>0&&costo<=margine()&&!revisione(c,x)){d.speso+=costo;d.interventi++;}
+            }else if(d.ruolo==='produzione'&&x.tipo==='impianto'){
+                // Non assume né cambia turni: evita impegni fissi non autorizzati.
+                const obiettivo=capacita(c,x);
+                if(!x.obiettivo||x.obiettivo>obiettivo){if(x.obiettivo!==obiettivo){x.obiettivo=obiettivo;d.interventi++;}}
+                if(x.giorniScorta!==6){x.giorniScorta=6;d.interventi++;}
+            }
+        }
+        if(d.ruolo==='commerciale'){
+            const beni=[...new Set(c.sedi.filter(x=>x.aperta&&x.tipo==='negozio').flatMap(x=>articoliNegozio(x).map(v=>v.p)))];
+            for(const p of beni){
+                const budget=Math.min(1500,Math.floor(margine()));
+                if(budget<300)break;
+                if((c.marchio[p]||.03)<.65&&!pubblicita(c,p,budget)){d.speso+=budget;d.interventi++;}
+            }
+        }
+    }
+
+    // Mandato di acquisto: non è una consegna garantita, il prezzo è un tetto.
+    function configuraFornitura(s,c,d) {
+        const {p,luogo,target,prezzoMax,riserva,mesi,fornitore}=d;
+        const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
+        if(!int(p,0,prodotti.length-1)||!int(luogo,0,citta.length-1)||!int(target,0,5000))return 'Prodotto, comune o scorta obiettivo non validi.';
+        const ordini=c.ordiniFornitura||[], attuale=ordini.find(x=>x.p===p&&x.luogo===luogo);
+        if(!target){
+            if(!attuale)return 'Mandato assente.';
+            c.ordiniFornitura=ordini.filter(x=>x!==attuale);return '';
+        }
+        if(!int(prezzoMax,1,1e7)||!int(riserva,0,1e12)||!int(mesi,1,24)||
+            typeof fornitore!=='string'||(fornitore!==''&&(!Object.hasOwn(s.societa,fornitore)||fornitore===c.id)))return 'Controlla prezzo massimo, durata, riserva e fornitore.';
+        const ordine={p,luogo,target,prezzoMax,riserva,fornitore,scadenza:s.mese+mesi-1};
+        if(attuale)Object.assign(attuale,ordine);
+        else if(ordini.length>=100)return 'Numero massimo di mandati raggiunto.';
+        else c.ordiniFornitura=[...ordini,ordine];
+        return '';
+    }
+
+    function eseguiForniture(s,c) {
+        if(!c.ordiniFornitura?.length)return;
+        for(const o of c.ordiniFornitura){
+            if(s.mese>o.scadenza)continue;
+            const {p,luogo,target,prezzoMax,riserva,fornitore}=o;
+            const mancano=Math.max(0,target-scorta(c,luogo,p)-DI.inArrivo(c,luogo,p));
+            const budget=Math.max(0,cassa(c)-Math.max(riserva,c.mandatoCda?.riserva||0));
+            if(!mancano||!budget)continue;
+            let q=Math.min(mancano,spazio(c,luogo));
+            if(!fornitore){
+                const m=quotazione(s,luogo,p),prezzo=prezzoGrado(m,'standard');
+                if(prezzo>prezzoMax)continue;
+                q=Math.min(q,m.disponibili,Math.floor(budget/prezzo));
+                if(q>0)importa(s,c,luogo,p,q,'cassa','standard');
+            }else{
+                const offerta=offerteDomestiche(s,c,luogo,p).find(x=>x.id===fornitore);
+                if(!offerta||offerta.prezzo>prezzoMax)continue;
+                q=Math.min(q,offerta.q,Math.floor(budget/offerta.prezzo));
+                // Il nolo effettivo può essere arrotondato: controlla il totale reale.
+                while(q>0){
+                    const totale=q*offerta.prezzo+nolo(s,offerta.da,luogo,q,c);
+                    if(totale<=budget&&totale<=q*prezzoMax)break;
+                    q--;
+                }
+                if(q>0)compraDomestico(s,c,luogo,p,fornitore,q);
+            }
+        }
     }
 
     function rifornisci(s,c,x,p,target,limiti) {
         const luogo = x.luogo;
         const grado = x.qualitaAcquisti || 'standard';
+        if(x.inventarioDedicato){
+            // Inventario isolato: i trasferimenti interni sono espliciti, acquisto spot solo in modalità mista.
+            if(x.approvv!=='misto')return;
+            const d=quotazione(s,luogo,p),prezzo=prezzoGrado(d,grado),mancanti=Math.max(0,target-DI.scortaSede(c,x,p)-DI.arriviSede(c,x,p));
+            const q=Math.min(mancanti,d.disponibili,spazio(c,luogo),Math.floor(Math.max(0,cassa(c)-Math.min(2000,cassa(c)*.15))/prezzo));
+            if(q>0)importa(s,c,luogo,p,q,'cassa',grado,x.id);
+            return;
+        }
         const disponibili=scorta(c,luogo,p)+DI.inArrivo(c,luogo,p);
         let mancanti=Math.max(0,target-disponibili);
         if (mancanti && x.consegna==='rete') {
@@ -357,7 +566,8 @@
         const prezzo = prezzoGrado(d,grado);
         const soglia = grado === 'scelta' ? 73 : 0;
         const budget = Math.max(0,cassa(c)-Math.min(2000,cassa(c)*.15));
-        const offerte = offerteDomestiche(s,c,luogo,p).filter(o => o.stima < prezzo && o.qualita >= soglia && o.giorni <= 1);
+        const offerte = offerteDomestiche(s,c,luogo,p).filter(o => o.stima < prezzo && o.qualita >= soglia && o.giorni <= 1)
+            .sort((a,b)=>(a.stima*(DI.alleanzaAttiva(s,c,p,a.id)?.98:1))-(b.stima*(DI.alleanzaAttiva(s,c,p,b.id)?.98:1)));
         for (const o of offerte) {
             if (!mancanti) return;
             const n = Math.min(mancanti,o.q,spazio(c,luogo),Math.floor(Math.min(budget,cassa(c))/Math.ceil(o.stima)));
@@ -426,6 +636,18 @@
         motivi[causa] = (motivi[causa] || 0)+1;
     }
 
+    // Risparmio di lavorazione, non sulle materie prime: scala e utilizzo della capacità.
+    function economiaScala(c,x){
+        if(x.tipo!=='impianto')return {fattore:1,risparmio:0,utilizzo:0};
+        const capacitaPiena=capacita(c,{...x,ritmo:100});
+        const utilizzo=capacitaPiena?clamp(obiettivoProduzione(c,x)/capacitaPiena,0,1):0;
+        const scala=Math.min(.16,.035*Math.max(0,x.livello-1)+.015*Math.max(0,(x.turni||1)-1));
+        const risparmio=scala*utilizzo;
+        return {fattore:1-risparmio,risparmio,utilizzo};
+    }
+    function costoLavorazione(s,c,x){
+        return prodotti[x.p].costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045)*economiaScala(c,x).fattore*DI.congiunturaSettore(s,prodotti[x.p].settoreId).costi*DI.risparmioReparti(x);
+    }
     function obiettivoProduzione(c,x) {
         const capienza = capacita(c,x);
         return x.obiettivo > 0 ? Math.min(capienza,x.obiettivo) : capienza;
@@ -445,8 +667,8 @@
             const {orizzonte}=fabbisognoLinea(s,c,x);
             if (orizzonte < 1) continue;
             for (const [p,dose] of prodotti[x.p].input) {
-                const k = c.id+':'+x.luogo+':'+p;
-                const bisogno = richieste.get(k) || {c,x:{luogo:x.luogo,consegna:'locale',approvv:'interno',qualitaAcquisti:'economica'},p,q:0,limiti:{rete:0,mercato:0}};
+                const k = c.id+':'+x.luogo+':'+p+(x.inventarioDedicato?':'+x.id:'');
+                const bisogno = richieste.get(k) || {c,x:{luogo:x.luogo,id:x.id,inventarioDedicato:x.inventarioDedicato,consegna:'locale',approvv:'interno',qualitaAcquisti:'economica'},p,q:0,limiti:{rete:0,mercato:0}};
                 const unita=orizzonte*dose;
                 bisogno.q += unita;
                 if (x.consegna === 'rete') {
@@ -479,17 +701,17 @@
             return;
         }
         const riserva = p.risorsa ? s.riserve[x.luogo][x.p] || 0 : Infinity;
-        const limite = Math.max(0,p.cap*3*x.livello-scortaTotale(c,x.p)-DI.inArrivo(c,x.luogo,x.p));
+        const limite = Math.max(0,p.cap*3*x.livello-(x.inventarioDedicato?DI.scortaSede(c,x,x.p):scortaTotale(c,x.p))-DI.arriviSede(c,x,x.p));
         let q = Math.min(giornaliera,riserva,limite);
         let causa = q < giornaliera ? (!riserva ? 'Riserva locale esaurita' : 'Scorta massima o resa estrattiva raggiunta') : '';
         if (p.risorsa && rinnovabili[x.p] && s.macro.evento === 5 && p.settoreId === 'agro') q = Math.min(q,Math.ceil(giornaliera*.70));
-        const costoUnita = p.costo*s.macro.energia*s.macro.prezzi*(1-livelloRicerca(c,x.p)*.045);
+        const costoUnita = costoLavorazione(s,c,x);
         const cassaCap = Math.floor((cassa(c)+.49)/costoUnita);
         if (cassaCap < q) causa = 'Cassa insufficiente per la lavorazione';
         q = Math.min(q,cassaCap);
         for (const [i,dose] of p.input) {
-            const cap = Math.floor(scorta(c,x.luogo,i)/dose);
-            if (q > cap) causa = (DI.inArrivo(c,x.luogo,i) ? 'In viaggio: ' : 'Manca: ')+prodotti[i].nome;
+            const cap = Math.floor(DI.scortaSede(c,x,i)/dose);
+            if (q > cap) causa = (DI.arriviSede(c,x,i) ? 'In viaggio: ' : 'Manca: ')+prodotti[i].nome;
             q = Math.min(q,cap);
         }
         if (!p.input.length && q > spazio(c,x.luogo)) {
@@ -499,7 +721,7 @@
         if (causa) segnaOstacolo(x,causa);
         else if (q) r.causa = '';
         if (!q) return;
-        const materiali = p.input.flatMap(([i,dose]) => preleva(c,x.luogo,i,q*dose));
+        const materiali = p.input.flatMap(([i,dose]) => preleva(c,x.luogo,i,q*dose,DI.idInventario(x)));
         const dati = datiLotti(materiali);
         const variabili = round(q*costoUnita);
         const materia = p.risorsa ? DI.qualitàEstrazione(s,x.luogo,x.p,riserva,DI.comune(s,x.luogo).risorse[x.p]) : 0;
@@ -510,7 +732,7 @@
         const lotto = creaLotto(s,c,x.luogo,x.p,q,dati.costo+variabili,qualita,
             {materie,lavorazione:variabili,nolo:dati.componenti.nolo});
         lotto.rettifica = dati.rettifica || 0;
-        aggiungi(c,x.luogo,x.p,[lotto]);
+        aggiungi(c,x.luogo,x.p,[lotto],DI.idInventario(x));
         x.stato = Math.max(44,x.stato-(q/Math.max(1,capacità))*1.18);
         r.prodotte = prodotte+q;
         r.costo = (r.costo || 0)+lotto.costo;
@@ -560,6 +782,14 @@
             const m = scriviMercato(s,luogo,p);
             if (gruppo.length) m.ultimoAttivo = s.mese;
             const corrente = m.corrente ||= {domanda:0,esterno:0,societa:{},riferimento:0,giorni:0};
+            const consumo=prodotti[p].consumo;
+            if(consumo && corrente.budget===undefined){
+                // Una partita storica può entrare a mese iniziato. Recuperiamo la spesa già osservata.
+                corrente.speso=sum(Object.values(corrente.societa).map(v=>v.totale))+
+                    round(corrente.esterno*(corrente.giorni?corrente.riferimento/corrente.giorni:d.prezzo));
+                corrente.budget=Math.max(corrente.speso,DI.budgetConsumo(s,luogo,d));
+            }
+            let portafoglio=consumo?corrente.budget-corrente.speso:Infinity;
             corrente.domanda += domanda;
             corrente.riferimento += d.prezzo;
             corrente.giorni++;
@@ -568,35 +798,49 @@
                 const xDom = Math.min(mensile,round(d.domanda*.64));
                 const prezzo = prezzoGrado(d,x.qualitaAcquisti);
                 if (x.prezzo >= prezzo*1.03 || x.approvv === 'interno') rifornisci(s,c,x,p,Math.ceil(xDom/30*5));
-                const qualita = DI.qualitàLocale(c,luogo,p) || 60;
-                const w = DI.attrattiva(s,x,d.prezzo,qualita,clamp((c.marchio[p] || .03)+Math.min(.30,(c.campagne[p] || 0)/18000),0,1.1));
+                const qualita = DI.qualitàLocale(c,luogo,p,DI.idInventario(x)) || 60;
+                const accordo=licenzaSede(s,c,x,p);
+                const marchio=Math.max(c.marchio[p]||.03,accordo?(accordo.titolare.marchio[p]||.03)*.90:0);
+                const pesi = DI.attrattivaFasce(s,x,d.prezzo,qualita,clamp(marchio+Math.min(.30,(c.campagne[p] || 0)/18000),0,1.1));
                 x.ultimo.cap = (x.ultimo.cap || 0)+cap;
                 x.ultimo.domanda = (x.ultimo.domanda || 0)+domanda;
-                return {c,x,cap,w};
+                return {c,x,cap,pesi,accordo};
             });
             if (!domanda) continue;
-            candidati.sort((a,b) => b.w-a.w || a.x.id.localeCompare(b.x.id));
-            const offerte = candidati.filter(x => scorta(x.c,luogo,p) > 0);
-            const forza = sum(offerte.map(z => z.w));
-            const esterno = Math.min(modelloEsterno,round(domanda*.65/(1+forza)));
-            const migliore = offerte[0]?.w || .05;
-            const propensione = clamp(.78+Math.log(migliore)*.55+Math.min(.12,(offerte.length-1)*.06),.23,1);
-            const potenziale = (domanda-esterno)*propensione+(corrente.frazione || 0);
-            const locali = Math.min(domanda-esterno,Math.floor(potenziale));
-            corrente.frazione = potenziale-Math.floor(potenziale);
-            let restano = locali;
-            for (const turno of [1,2]) {
-                const blocco = restano;
-                for (const z of candidati) {
-                    if (!restano || !z.cap) continue;
-                    const {c,x} = z;
-                    const potere = DI.profilo(s,luogo).potere;
-                    const ratio = d.prezzo/x.prezzo;
-                    const fascia = clamp(ratio**(potere > 1.10 ? 1.03 : 1.55),.05,1.09);
-                    const massimo = Math.max(0,Math.round(domanda*fascia)-(z.venduto || 0));
-                    const q = Math.min(z.cap,restano,turno === 1 && forza ? Math.ceil(blocco*z.w/forza) : restano,massimo,scorta(c,luogo,p));
+            const offerte=candidati.filter(z=>z.cap>0 && DI.scortaSede(z.c,z.x,p)>0);
+            const fasce=DI.profilo(s,luogo).fasce;
+            const scelte=DI.sceltaClientela(fasce,offerte.map(z=>z.pesi));
+            const forza=sum(offerte.map(z=>sum(z.pesi.map((v,i)=>v*fasce[i]))));
+            const esterno=Math.min(modelloEsterno,round(domanda*.65/(1+forza)),Math.floor(portafoglio/d.prezzo));
+            portafoglio-=esterno*d.prezzo;
+            const potenziale=(domanda-esterno)*sum(scelte.map(z=>z.quota))+(corrente.frazione || 0);
+            const locali=Math.min(domanda-esterno,Math.floor(potenziale));
+            corrente.frazione=potenziale-Math.floor(potenziale);
+            let restano=locali;
+            offerte.forEach((z,i)=>{
+                z.quota=scelte[i].quota;
+                z.ordine=(i+s.giorno)%offerte.length;
+            });
+            // Metodo dei più alti resti, con un secondo passaggio se un negozio esaurisce la merce.
+            for(let turno=0;turno<2 && restano;turno++) {
+                const attive=offerte.filter(z=>z.cap>0 && DI.scortaSede(z.c,z.x,p)>0);
+                const sommaQuote=sum(attive.map(z=>z.quota));
+                if(!sommaQuote)break;
+                let extra=restano;
+                for(const z of attive){
+                    const attese=restano*z.quota/sommaQuote;
+                    z.assegnate=Math.floor(attese);
+                    z.resto=attese-z.assegnate;
+                    extra-=z.assegnate;
+                }
+                attive.sort((a,b)=>b.resto-a.resto || a.ordine-b.ordine);
+                for(const [i,z] of attive.entries()) {
+                    const {c,x}=z;
+                    const q=Math.min(z.cap,restano,z.assegnate+Number(i<extra),Math.floor(portafoglio/x.prezzo),DI.scortaSede(c,x,p));
                     if (!q) continue;
-                    const a = registraVendita(c,p,luogo,q,x.prezzo,'vendite','Vendita · '+prodotti[p].nome,0,d.prezzo);
+                    const a = registraVendita(c,p,luogo,q,x.prezzo,'vendite','Vendita · '+prodotti[p].nome,0,d.prezzo,DI.idInventario(x));
+                    pagaRoyalty(c,z.accordo,a.ricavo);
+                    portafoglio-=a.ricavo;
                     const r = x.ultimo;
                     r.vendute = (r.vendute || 0)+q;
                     r.ricavi = (r.ricavi || 0)+a.ricavo;
@@ -617,12 +861,14 @@
                 }
             }
             for (const z of candidati) {
-                if (!z.cap || z.venduto || restano < 1) continue;
-                if (!scorta(z.c,luogo,p)) segnaOstacolo(z.x,DI.inArrivo(z.c,luogo,p) ? 'Scorte in viaggio' : 'Scorte locali esaurite');
+                if (!z.cap || z.venduto || domanda<=esterno) continue;
+                if (!DI.scortaSede(z.c,z.x,p)) segnaOstacolo(z.x,DI.arriviSede(z.c,z.x,p) ? 'Scorte in viaggio' : 'Scorte locali esaurite');
                 else if (z.x.prezzo > d.prezzo*1.12) segnaOstacolo(z.x,'Prezzo oltre il riferimento del comune');
             }
             const vendite = locali-restano;
-            const provenienzaEsterna = esterno+Math.min(domanda-esterno-vendite,modelloEsterno-esterno);
+            const ulteriori=Math.min(domanda-esterno-vendite,modelloEsterno-esterno,Math.floor(portafoglio/d.prezzo));
+            const provenienzaEsterna=esterno+ulteriori;
+            if(consumo)corrente.speso=corrente.budget-(portafoglio-ulteriori*d.prezzo);
             corrente.esterno += provenienzaEsterna;
             const soddisfatta = (vendite+provenienzaEsterna)/domanda;
             m.spot = clamp((m.spot || 1)*.95+.05+(.73-soddisfatta)*.005,.93,1.13);
@@ -639,6 +885,7 @@
                 m.mese = s.mese;
                 m.esterno = r.esterno;
                 m.societa = r.societa;
+                if(r.budget!==undefined){m.budget=r.budget;m.speso=r.speso;}
                 m.quotato = round(r.riferimento/r.giorni);
                 const servita = r.esterno+sum(Object.values(r.societa).map(o => o.q));
                 const pressione = (.71-servita/Math.max(1,r.domanda))*.074;
@@ -788,25 +1035,81 @@
         }
     }
 
+    function riservaRivale(s,c){
+        const costi=sum(c.sedi.map(x=>{const a=costiMensiliSede(s,x);return a.stipendi+a.fissi+a.tasseLocali;}));
+        const rata=sum(c.mutui.map(x=>x.rata||0));
+        return Math.ceil(Math.max(18000,(costi+rata)*DI.profiloIA(s,c).riserva+bilancio(c).scaduti)*(DI.fase(s).consumi<0?1.25:1));
+    }
+    function valutaEspansioneRivale(s,c,x){
+        if(!x.aperta||!x.personale||x.livello>=5)return null;
+        const cap=x.ultimo.cap||0;
+        const unita=x.tipo==='negozio'?risultatiNegozio(x).vendute||0:x.ultimo.prodotte||0;
+        const ia=DI.profiloIA(s,c);
+        if(!cap||unita/cap<clamp(.84-(ia.pressione-0.5)*.08,.68,.86))return null;
+        const q=quotazione(s,x.luogo,x.p);
+        const preventivo=prezzoUpgrade(x);
+        const futuro={...x,livello:x.livello+1,personale:x.personale+1,valore:x.valore+preventivo};
+        if(!preventivo||posti(s,x.luogo)<1||cassa(c)-preventivo<riservaRivale(s,c))return null;
+        const stima=x.tipo==='negozio'?DI.stimaNegozio(s,c,x):DI.stimaImpianto(s,c,x);
+        const dopo=x.tipo==='negozio'?DI.stimaNegozio(s,c,futuro):DI.stimaImpianto(s,c,futuro);
+        const beneficio=dopo.margine-stima.margine;
+        if(beneficio<=0||preventivo/beneficio>ia.ritorno||q.domanda<=unita*1.1)return null;
+        return {x,preventivo,beneficio,rientro:preventivo/beneficio};
+    }
+    function pressioneMercato(s,c,x){
+        const q=quotazione(s,x.luogo,x.p),m=q.ultimo;
+        const dati=Object.entries(m.societa||{}),tot=sum(dati.map(([,v])=>v.q||0));
+        const nostra=m.societa?.[c.id]?.q||0;
+        const concorrenti=dati.filter(([id,v])=>id!==c.id&&v.q>0);
+        const leader=concorrenti.sort((a,b)=>b[1].q-a[1].q)[0];
+        const quota=tot?nostra/tot:0,quotaLeader=tot&&leader?leader[1].q/tot:0;
+        const prezzoLeader=leader?leader[1].totale/leader[1].q:0;
+        return {quota,quotaLeader,leader:leader?.[0]||'',prezzoLeader,
+            pressione:tot&&concorrenti.length?clamp((quotaLeader-quota)*1.4+.15,0,1):0};
+    }
+    function prezzoRivale(s,c,x,politica,premio=1,scarto=1){
+        const ia=DI.profiloIA(s,c),d=quotazione(s,x.luogo,x.p),v=pressioneMercato(s,c,x);
+        const vendute=x.ultimo.vendute||0;
+        const costo=vendute&&x.ultimo.costoVenduto>0?x.ultimo.costoVenduto/vendute:prezzoGrado(d,politica.grado);
+        const difesa=ia.strategia==='premium'?.35:ia.strategia==='costi'?1.1:.75;
+        const riduzione=Math.min(.16,v.pressione*ia.pressione*difesa*.07);
+        const riferimento=v.prezzoLeader>0?Math.min(d.prezzo,v.prezzoLeader*1.04):d.prezzo;
+        const target=d.prezzo*scarto*politica.prezzo*premio*(1-riduzione);
+        const competitivo=v.pressione>0?Math.min(target,riferimento*(ia.strategia==='premium'?1.17:1.02)):target;
+        const inerzia=clamp(.66-ia.pressione*.20,.25,.60);
+        const minimo=Math.max(1,Math.ceil(costo*(ia.strategia==='premium'?1.10:1.04)));
+        // Non costringere il rivale a vendere sotto costo quando il mercato crolla.
+        return clamp(round(x.prezzo*inerzia+competitivo*(1-inerzia)),minimo,Math.max(minimo,round(d.prezzo*1.38)));
+    }
     function decisioniRivali(s,c) {
-        const i = imprese.findIndex(x => x.id === c.id);
-        if (i < 0) return;
-        const imp = imprese[i];
-        const strategia = c.strategia || DI.classi[c.id];
+        const originario = imprese.findIndex(x => x.id === c.id);
+        if (originario < 0 && !c.ingressoMercato && c.id===DI.CAPOGRUPPO) return;
+        const i = originario<0 ? Number(c.id.slice(1)) : originario;
+        const base=c.ingressoMercato?.p??c.sedi.find(x=>x.tipo==='negozio')?.p??prodotti.findIndex(p=>p.settoreId===c.settore&&p.consumo);
+        const preferiti = originario<0 ? [base,...prodotti.flatMap((p,id)=>
+            p.settoreId===c.settore && p.consumo && p.livello<=4 && id!==base?[id]:[]).slice(0,4)].filter(p=>prodotti[p]) :
+            imprese[originario].priorita.map(id=>indice[id]);
+        const piano=DI.pianoCda(s,c);
+        DI.valutaAlleanza(s,c);
+        DI.assistenzaHolding(s,c);
+        if(s.mese%3===i%3)DI.cercaOPA(s,c);
+        const strategia = ({efficienza:'costi',innovazione:'premium',filiera:'verticale',holding:'opportunita'})[piano?.tipo]||c.strategia||DI.classi[c.id];
         const aggressivita = DI.scenario(s)?.aggressivita || 1;
+        const ia=DI.profiloIA(s,c);
         const patrimonio = bilancio(c).patrimonio;
-        const debole = cassa(c) < 11500 || c.insoluto > 0;
+        const debole = cassa(c) < 11500 || c.insoluto > 0 || bilancio(c).scaduti>0;
         const rivalita = !DI.termina(c);
         const politica = strategia === 'costi' ? {grado:'economica',prezzo:.94,ritmo:93,mesi:5}
             : strategia === 'premium' ? {grado:'scelta',prezzo:1.10,ritmo:75,mesi:7}
             : strategia === 'verticale' ? {grado:'standard',prezzo:1.00,ritmo:86,mesi:4}
             : {grado:'standard',prezzo:1.02,ritmo:82,mesi:4};
+        DI.adattaSedeLocale(s,c,debole);
         for (const x of [...c.sedi]) {
             if (x.tipo === 'deposito') continue;
             const bene = prodotti[x.p];
             const d = quotazione(s,x.luogo,x.p);
             if (x.tipo === 'impianto') {
-                x.ritmo = debole ? 32 : clamp(round(politica.ritmo-scortaTotale(c,x.p)/bene.cap*22),25,97);
+                x.ritmo = debole ? 32 : clamp(round(politica.ritmo+((s.settoriLocali?.[x.luogo+':'+bene.settoreId]?.indice??100)-100)*.45-scortaTotale(c,x.p)/bene.cap*22),25,97);
                 if (bene.risorsa && !s.riserve[x.luogo][x.p]) x.aperta = false;
             } else {
                 const vendute = x.ultimo.vendute || 0;
@@ -814,25 +1117,40 @@
                 const elasticita = DI.profilo(s,x.luogo).elasticita;
                 const premio = strategia === 'premium' ? clamp(1+(qualità-65)*.004-(elasticita-2.20)*.035,.91,1.17) : 1;
                 const scarto = vendute > d.domanda*.36 ? 1.035 : (s.mese > 1 && vendute < d.domanda*.12 ? .92 : .995);
-                x.prezzo = clamp(round(x.prezzo*.44+d.prezzo*scarto*politica.prezzo*premio*.56),1,round(d.prezzo*1.38));
+                x.prezzo=prezzoRivale(s,c,x,politica,premio,scarto);
             }
             x.qualitaAcquisti = politica.grado;
             if (strategia === 'verticale' && x.tipo === 'impianto' && bene.input.length &&
                 bene.input.every(([p]) => c.sedi.some(r => r.aperta && r.tipo === 'impianto' && r.p === p))) x.approvv = 'interno';
             if (x.tipo === 'impianto' && debole && !x.ultimo.prodotte && s.mese > 3) x.aperta = false;
-            if (!debole && x.stato < 69 && cassa(c) > 29500) revisione(c,x);
+            if (!debole && x.stato < 69 && cassa(c)-prezzoRevisione(x)>riservaRivale(s,c)) revisione(c,x);
+            // Ristrutturazione solo con perdite persistenti e liquidità sotto pressione.
+            if(x.aperta&&s.mese>6&&debole&&c.storico.slice(-3).length===3&&c.storico.slice(-3).every(r=>r.utile<0)){
+                const r=x.tipo==='negozio'?risultatiNegozio(x):x.ultimo;
+                if(!(r.vendute||r.prodotte)&&x.eta>3){
+                    x.aperta=false;notizia(s,c.nome+' sospende '+prodotti[x.p].nome.toLowerCase()+' per contenere le perdite.',c.id);
+                }
+            }
             if (!rivalita && cassa(c) < 4500 && s.mese%3 === i%3 && x.eta > 7 && !x.aperta) cedi(c,x);
         }
         const punti = c.sedi.filter(x => x.aperta && x.tipo === 'negozio');
         const focus = punti.slice().sort((a,b) => (b.ultimo.ricavi || 0)-(a.ultimo.ricavi || 0))[0];
-        if (strategia === 'premium' && cassa(c) > 35500 && focus && s.mese%4 === i%4) {
+        if(!debole&&focus&&s.mese>1&&s.mese%Math.max(1,Math.round(3/aggressivita))===i%Math.max(1,Math.round(3/aggressivita))){
+            const pressione=pressioneMercato(s,c,focus);
+            const budget=Math.floor(Math.min(3500*ia.marketing,Math.max(0,cassa(c)-riservaRivale(s,c))*.07));
+            if(budget>=300&&pressione.pressione>.25&&(strategia==='premium'||aggressivita>=1.4)&&
+                (focus.ultimo.vendute||0)>5&&!pubblicita(c,focus.p,budget))
+                notizia(s,c.nome+' lancia una campagna su '+prodotti[focus.p].nome.toLowerCase()+' per difendere la quota di mercato.',c.id);
+        }
+        if (strategia === 'premium' && cassa(c) > 35500 && focus && !debole && s.mese%4 === i%4 && cassa(c)-riservaRivale(s,c)>=5000) {
             const r = ricerca(s,c,focus.p);
             if (!r) notizia(s,c.nome+' avvia R&D su '+prodotti[focus.p].nome.toLowerCase()+'.',c.id);
-            if (cassa(c) > 33500 && (focus.ultimo.vendute || 0) > 20) pubblicita(c,focus.p,725);
+            if (cassa(c) > 33500 && cassa(c)-725>=riservaRivale(s,c) && (focus.ultimo.vendute || 0) > 20) pubblicita(c,focus.p,725);
         }
-        if (strategia === 'opportunita' && s.mese%4 === i%4) {
+        const inScalata=!debole&&piano?.tipo!=='risanamento'&&s.mese%Math.max(1,Math.round(3/aggressivita))===i%Math.max(1,Math.round(3/aggressivita))&&DI.cercaScalata(s,c)>0;
+        if (!inScalata&&strategia === 'opportunita' && s.mese%4 === i%4) {
             const uscita = Object.entries(c.investimenti).find(([id,v]) => id !== c.id && v.q > 0 &&
-                (debole || (s.borsa[id]?.prezzo || 0)*v.q > v.costo*1.21));
+                (debole || DI.azionistaControllante(s,id)!==c.id && (s.borsa[id]?.prezzo || 0)*v.q > v.costo*1.21));
             if (uscita) DI.investiRivale(s,c,uscita[0],false);
             else if (cassa(c) > 52700) {
                 const candidata = Object.values(s.borsa).filter(t => t.id !== c.id && !DI.controllo(s,t.id)).map(t => ({
@@ -849,14 +1167,24 @@
             if (importo >= 2900) DI.contraiMutuo(s,c,'valle',importo,24,true);
         }
         const intervallo = Math.max(2,round(politica.mesi/aggressivita));
-        if (s.mese < 4 || debole || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= round(12*aggressivita)) return;
-        if ((strategia === 'verticale' || strategia === 'costi' && !s.scenario) && cassa(c) > 57000 && focus) {
+        if (s.mese < 4 || debole || piano?.tipo==='risanamento' || inScalata || s.mese%intervallo !== i%intervallo || cassa(c) < 38500/aggressivita || c.sedi.length >= ia.sedi) return;
+        const quadro=DI.prospettivaIA(s,c);
+        const riserva=cassa(c)-quadro.capitale;
+        if(!quadro.capitale)return;
+        const ampliamento=c.sedi.filter(x=>x.tipo!=='deposito').map(x=>valutaEspansioneRivale(s,c,x))
+            .filter(x=>x&&x.preventivo<=quadro.capitale&&x.rientro<=quadro.orizzonte).sort((a,b)=>a.rientro-b.rientro)[0];
+        if(ampliamento && !amplia(c,ampliamento.x)){
+            cambiaPersonale(s,c,ampliamento.x,ampliamento.x.personale+1,ampliamento.x.salario);
+            notizia(s,c.nome+' amplia '+prodotti[ampliamento.x.p].nome.toLowerCase()+' dopo aver valutato il ritorno dell’investimento.',c.id);return;
+        }
+        if((strategia==='opportunita'||aggressivita>=1.85&&strategia==='verticale') && DI.acquisisciSedeRivale(s,c,riserva))return;
+        if ((strategia === 'verticale' || strategia === 'costi' && (!s.scenario||aggressivita>=1.4)) && cassa(c) > 57000 && focus) {
             const produzioni = c.sedi.filter(x => x.aperta && x.tipo === 'impianto');
             const bersagli = [focus.p,...produzioni.map(x => x.p)];
             const p = bersagli.flatMap(id => prodotti[id].input.map(([ing]) => ing)).find(ing => !produzioni.some(x => x.p === ing));
             if (p !== undefined) {
                 const luogo = prodotti[p].risorsa ? scegliRisorsa(s,p,focus.luogo) : focus.luogo;
-                if (luogo !== undefined && cassa(c) > costoSede('impianto',p,luogo,s)+29000) {
+                if (luogo !== undefined && !preventivoSede(s,c,'impianto',p,luogo).errore && cassa(c)-preventivoSede(s,c,'impianto',p,luogo).totale>=riserva) {
                     const x = apriSede(s,c,'impianto',p,luogo,88);
                     if (typeof x !== 'string') {
                         x.approvv = 'misto';
@@ -867,16 +1195,25 @@
             }
         }
         const candidati = [];
-        for (const p of imp.priorita.map(id => indice[id])) for (const luogo of DI.connessi(s,c.hq).slice(0,10)) {
+        for (const p of preferiti) for (const luogo of DI.connessi(s,c.hq).slice(0,10)) {
             if (punti.some(x => x.luogo === luogo && x.p === p)) continue;
+            const preventivo=preventivoSede(s,c,'negozio',p,luogo);
+            if(preventivo.errore||cassa(c)-preventivo.totale<riserva)continue;
             const q = quotazione(s,luogo,p);
             const vendite = sum(Object.values(q.ultimo.societa || {}).map(v => v.q))+(q.ultimo.esterno || 0);
             const margine = Math.max(1,q.prezzo-prezzoGrado(q,politica.grado));
             const volume = Math.max(q.domanda*.12,q.domanda-vendite);
+            const contendibile=Math.max(0,vendite-(q.ultimo.societa?.[c.id]?.q||0)-(q.ultimo.esterno||0))*.12*ia.pressione;
             const locale = DI.profilo(s,luogo);
-            const score = volume*(margine/q.prezzo)*(strategia === 'premium' ? locale.potere**1.8 : 1)
-                - DI.distanza(s,c.hq,luogo)*(strategia === 'opportunita' ? .10 : .28);
-            candidati.push({p,luogo,q,score});
+            const costi=preventivo.costi;
+            const attese=Math.min(prodotti[p].cap,Math.floor(volume*.65+contendibile));
+            const contributo=attese*margine-costi;
+            const rientro=contributo>0?preventivo.totale/contributo:Infinity;
+            if (rientro>quadro.orizzonte) continue;
+            const score = (volume+contendibile)*(margine/q.prezzo)*(p===piano?.p?1.18:1)*(strategia === 'premium' ? locale.potere**1.8 : 1)
+                - DI.distanza(s,c.hq,luogo)*(strategia === 'opportunita' ? .10 : .28) +
+                Math.min(8,(quadro.orizzonte-rientro)*.20);
+            candidati.push({p,luogo,q,score,rientro});
         }
         candidati.sort((a,b) => b.score-a.score);
         const offerta = candidati[0];
@@ -886,7 +1223,9 @@
             x.approvv = 'misto';
             x.qualitaAcquisti = politica.grado;
             x.prezzo = round(offerta.q.prezzo*politica.prezzo);
-            notizia(s,c.nome+' apre a '+citta[offerta.luogo].nome+' per servire domanda inevasa di '+prodotti[offerta.p].nome.toLowerCase()+'.',c.id);
+            DI.registraSceltaLocale(s,c,'apre',offerta.luogo,offerta.p);
+            notizia(s,c.nome+' apre a '+citta[offerta.luogo].nome+' per servire la domanda di '+prodotti[offerta.p].nome.toLowerCase()+
+                ' con un rientro stimato in '+Math.max(1,round(offerta.rientro))+' mesi.',c.id);
         }
     }
 
@@ -897,9 +1236,9 @@
                 if (!x.aperta || x.tipo !== 'impianto') continue;
                 if (gestita && !x.exportAuto) continue;
                 const sicura = gestita ? x.riservaScorta : c.sedi.some(z => z.aperta && z.tipo === 'negozio' && z.p === x.p) ? 110 : 24;
-                const stock = scorta(c,x.luogo,x.p);
+                const stock = DI.scortaSede(c,x,x.p);
                 const q = Math.min(Math.floor(Math.max(0,stock-sicura)*(gestita ? x.exportAuto/100 : 1)),quotazione(s,x.luogo,x.p).ritiro);
-                if (q) esporta(s,c,x.luogo,x.p,q);
+                if (q) esporta(s,c,x.luogo,x.p,q,DI.idInventario(x));
             }
         }
     }
@@ -927,7 +1266,7 @@
                 new Set(amministrate.flatMap(c => c.sedi.filter(x => x.aperta && x.tipo === 'negozio').map(x => citta[x.luogo].zona))).size >= 2],
             ['gruppo','Seconda società','Costituisci o acquisisci una società controllata.',amministrate.length >= 2],
             ['industria','Industria avanzata','Vendi un prodotto al quinto stadio di lavorazione o superiore.',ultimeVendite.some(p => p.livello >= 5)],
-            ['capitale','Patrimonio industriale','Porta la capogruppo a 400.000 € di patrimonio netto.',bilancio(parent).patrimonio >= 400000],
+            ['capitale','Patrimonio industriale','Porta la capogruppo a 400.000 € di patrimonio netto.',!s.fondazioneInAttesa && bilancio(parent).patrimonio >= 400000],
             ['borsa','Borsa industriale','Controlla un’impresa quotata acquistando la maggioranza o collocando azioni.',amministrate.some(c => s.borsa[c.id])]
         ];
         return esiti.map(([id,titolo,testo,fatto]) => ({id,titolo,testo,fatto:!!s.traguardi[id] || fatto}));
@@ -939,7 +1278,8 @@
             scadenze(c,s.mese);
             DI.maturazioni(s,c);
             DI.progressoRicerca(s,c);
-            if (!DI.controllo(s,c.id)) decisioniRivali(s,c);
+            DI.revisioneCda(s,c);
+            if (!DI.controllo(s,c.id)) {decisioniRivali(s,c);DI.sviluppoRivale(s,c);}
             for (const x of c.sedi) {
                 x.ultimo={};
                 if (x.assortimento) x.assortimento=x.assortimento.filter(v=>!v.rimossa).map(v=>({...v,ultimo:{}}));
@@ -951,9 +1291,11 @@
     function terminaMese(s,aziende) {
         venditeEccedenze(s);
         consuntivoMercati(s);
+        DI.chiudiSettori(s);
         const parent = s.societa[DI.CAPOGRUPPO];
         for (const c of aziende) {
             costiStruttura(s,c);
+            chiudiContrattiAcquisto(s,c);
             DI.servizioMutui(s,c);
             if (DI.servizioFido) DI.servizioFido(s,c);
             const stoccaggio = sum(Object.values(c.magazzini).map(DI.quantitaLotti));
@@ -975,6 +1317,7 @@
             if (c !== parent) DI.pagaDividendi(s,c);
         }
         if (!(s.mese%12)) DI.rivalutaTerreni(s);
+        DI.servizioPrestitiIA(s);
         for (const c of aziende) {
             const controllo = DI.controllo(s,c.id);
             const volumi=dettagliVolumi(c);
@@ -990,27 +1333,29 @@
         }
         DI.aggiornaObiettivoScenario(s);
         if (!(s.mese%12)) {
-            DI.registraAnno(s);
+            if (!s.fondazioneInAttesa) DI.registraAnno(s);
             DI.frontieraAnnua(s);
-            notizia(s,'Bilancio annuale di gruppo disponibile. La frontiera tecnologica è avanzata.');
+            notizia(s,(s.fondazioneInAttesa ? '' : 'Bilancio annuale di gruppo disponibile. ')+'La frontiera tecnologica è avanzata.');
         }
         DI.aggiornaBorsa(s);
         s.ultimiFlussi = Object.values(s.flussi).sort((a,b) => b.q-a.q).slice(0,320);
         s.flussi = {};
         rinnovaRiserve(s);
         nuovoMese(s);
-        for (const c of aziende) DI.arrivi(s,c);
+        DI.aggiornaSocietaVive(s);
+        for (const c of Object.values(s.societa)) DI.arrivi(s,c);
         s.novita = s.novita.slice(0,60);
         return parent.storico.at(-1);
     }
 
     function tickGiorno(s) {
-        const aziende = Object.values(s.societa);
+        const aziende = DI.societaAttive(s);
         if (!s.aperto) apriMese(s,aziende);
         for (const c of aziende) {
             deperimento(s,c);
             DI.arrivi(s,c);
         }
+        for(const c of aziende){eseguiDirettore(s,c);DI.eseguiDirigenti(s,c);eseguiContrattiAcquisto(s,c);eseguiForniture(s,c);}
         const linee = aziende.flatMap(c => c.sedi.filter(x => x.tipo === 'impianto' && x.aperta).map(x => ({c,x})))
             .sort((a,b) => prodotti[a.x.p].livello-prodotti[b.x.p].livello || (b.x.priorita ?? 2)-(a.x.priorita ?? 2) || a.x.p-b.x.p || a.x.id.localeCompare(b.x.id));
         pianificaMateriali(s,linee);
@@ -1050,6 +1395,7 @@
         s.mondo ??= null;
         s.scenario ??= null;
         DI.baseTerritorio(s);
+        DI.inizializzaVita(s);
         for (const c of Object.values(s.societa)) {
             c.progetti ??= {};
             c.sediCedute ??= [];
@@ -1083,11 +1429,14 @@
         };
         if (config) {
             s.scenario = {config,rivali:DI.preparaRivali(s,config),esito:null};
+            if (config.profilo === 'senza-azienda') s.fondazioneInAttesa = true;
             Object.assign(s.macro,{inflazione:config.inflazione,tasso:.019+config.inflazione*.6,salario:config.salari});
             s.frontiera = prodotti.map(p => config.tecnologia*(p.livello>4 ? 3 : 1));
         }
         aggiornaStato(s);
-        const parent = creaSocieta(DI.CAPOGRUPPO,'Distretto Industriale','agro',0,'capogruppo');
+        // Il capitale personale usa il conto di apertura della futura prima società.
+        const nome = s.fondazioneInAttesa ? 'Capitale personale' : 'Distretto Industriale';
+        const parent = creaSocieta(DI.CAPOGRUPPO,nome,'agro',0,'capogruppo');
         const capitale = config ? DI.capitali[config.profilo].cassa : {standard:70000,difficile:44500,sandbox:250000}[difficolta] || 70000;
         s.societa[parent.id] = parent;
         capitaleIniziale(parent,capitale);
@@ -1098,6 +1447,13 @@
             if (config.profilo==='startup') {
                 apriSede(s,parent,'negozio',indice.pane,0,92);
                 mettiMerce(s,parent,0,indice.pane,85);
+            } else if(config.profilo==='agricolo'||config.profilo==='industriale') {
+                const agricolo=config.profilo==='agricolo',p=agricolo?indice.grano:indice.pane;
+                const luogo=DI.connessi(s,parent.hq).find(i=>!preventivoSede(s,parent,'impianto',p,i).errore);
+                if(luogo!==undefined){
+                    const sede=apriSede(s,parent,'impianto',p,luogo,75);
+                    if(sede?.id && !agricolo)mettiMerce(s,parent,luogo,indice.farina,85);
+                }
             }
         } else {
             const campo = apriSede(s,parent,'impianto',indice.grano,0,79);
@@ -1178,7 +1534,7 @@
         return s;
     }
 
-    Object.assign(DI,{VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
+    Object.assign(DI,{pressioneMercato,prezzoRivale,economiaScala,costoLavorazione,riservaRivale,valutaEspansioneRivale,decisioniRivali,registraMarchio,licenzePossibili,configuraLicenza,licenzaSede,pagaRoyalty,preventivoContrattoAcquisto,contrattoAcquisto,eseguiContrattiAcquisto,chiudiContrattiAcquisto,configuraDirettore,eseguiDirettore,configuraFornitura,eseguiForniture,VERSIONE,TIPI,casuale,notizia,costoSede,organico,stipendio,capacita,posti,puoAprire,preventivoSede,costiMensiliSede,apriSede,ricavoCessione,prezzoUpgrade,amplia,
         prezzoRevisione,revisione,cedi,costoFormazione,forma,cambiaPersonale,costoRicerca,ricerca,pubblicita,scorta,valoreScorta,scortaTotale,
         spazio,spazioTotale,pesoStoccato,rilevaCosti,postiNegozio,articoliNegozio,vistaReferenza,risultatiNegozio,fabbisognoLinea,nolo,trasferisci,quotazione,importoCredito,importa,esporta,offerteDomestiche,compraDomestico,
         firma,rinuncia,termina,obiettivi,chiudiMese,passaGiorni,tickGiorno,prezzoGrado,nuovaPartita,migra});

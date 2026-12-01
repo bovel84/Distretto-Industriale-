@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-    const {prodotti,citta,eventi,clamp,round} = DI;
+    const {prodotti,citta,eventi,clamp,round,sum} = DI;
     const parametri = [
         [2240,.91,.009,1.05],[2910,.94,.016,1.32],[2130,.89,.008,.92],[1590,.84,.004,.73],[1710,.86,.005,.67],
         [1920,.90,.007,.80],[1670,.85,.006,.70],[1620,.85,.004,.76],[1820,.89,.005,.81],[2580,.94,.012,1.19],
@@ -54,7 +54,15 @@
         return bene.settoreId === 'edif' ? .43 : .31;
     }
 
-    function domandaBase(s,i,p) {
+    // Sensibilità settoriali diverse a credito, consumi, energia e ciclo degli investimenti.
+    const sensibilitaSettori={agro:[.15,.25],salute:[.10,.15],edif:[1.35,1.10],mac:[1.10,1.10],met:[.85,.9],legno:[.80,.65],elet:[.85,.65],tess:[.65,.35],energia:[.25,.40],chim:[.55,.70],imball:[.45,.45]};
+    function congiunturaSettore(s,id){
+        const [ciclo,credito]=sensibilitaSettori[id]||[.5,.5],f=fase(s),m=s.macro;
+        const domanda=clamp(1+f.consumi*ciclo*1.1-(m.tasso-.03)*credito*2.8,.76,1.22);
+        const costi=clamp(1+(m.energia-1)*({met:.25,chim:.22,energia:.18,edif:.16,mac:.13}[id]||.06),.90,1.15);
+        return {domanda,costi};
+    }
+    function domandaAutonoma(s,i,p) {
         const bene = prodotti[p];
         const luogo = DI.comune(s,i);
         const local = profilo(s,i);
@@ -67,11 +75,40 @@
         const mercatoLavoro = clamp(local.occupazione/.91,.68,1.13)**(.5+(1-ess)*.55);
         const ciclo = (s.macro.spesa || 1)**(.35+(1-ess)*2.4);
         const sentimento = evento.domanda**(.45+(1-ess)*1.3);
-        return Math.max(2,round(bene.base*luogo.domanda*(s.pop[i]/luogo.abitanti)*scalaPrezzo*
-            stagione*reddito*mercatoLavoro*ciclo*sentimento*impulso));
+        const localeSettore=s.settoriLocali?.[i+':'+bene.settoreId]?.indice??100;
+        return Math.max(2,round((1+(localeSettore-100)/250)*bene.base*luogo.domanda*(s.pop[i]/luogo.abitanti)*scalaPrezzo*
+            stagione*reddito*mercatoLavoro*ciclo*sentimento*impulso*congiunturaSettore(s,bene.settoreId).domanda));
     }
 
-    function attrattiva(s,x,prezzoDiLista,qualita,marchio) {
+    // Pane e pasta condividono una parte delle occasioni alimentari. Il trasferimento è a somma zero.
+    function spostamentoAlimentare(s,i) {
+        const {pane,pasta}=DI.indice;
+        const indici=[pane,pasta].map(p=>{
+            const v=s.mercati[i+':'+p];
+            if(!v||v.mese!==s.mese-1||!v.domanda||!v.quotato)return null;
+            const venditori=Object.values(v.societa),locali=sum(venditori.map(z=>z.q));
+            const totale=locali+(v.esterno||0);
+            const costo=totale?(sum(venditori.map(z=>z.totale))+(v.esterno||0)*v.quotato)/(totale*v.quotato):1;
+            return clamp(totale/v.domanda,0,1)-clamp(costo-1,-.5,.8);
+        });
+        if(indici.every(v=>v===null))return 0;
+        const differenza=(indici[0]??.3)-(indici[1]??.3);
+        const base=Math.max(0,Math.min(domandaAutonoma(s,i,pane),domandaAutonoma(s,i,pasta))-2);
+        return round(base*clamp(differenza*.2,-.18,.18));
+    }
+
+    function domandaBase(s,i,p) {
+        const q=domandaAutonoma(s,i,p);
+        if(p===DI.indice.pane)return q+spostamentoAlimentare(s,i);
+        if(p===DI.indice.pasta)return q-spostamentoAlimentare(s,i);
+        return q;
+    }
+
+    function budgetConsumo(s,i,listino) {
+        return round(listino.domanda*listino.prezzo*clamp(.9*Math.sqrt(profilo(s,i).potere),.65,1.2));
+    }
+
+    function attrattivaFasce(s,x,prezzoDiLista,qualita,marchio) {
         const f = profilo(s,x.luogo);
         const elasticita = f.elasticita*(.80+(1-essenzialita(prodotti[x.p] || prodotti[0]))*.35);
         const prezzo = x.prezzo/Math.max(1,prezzoDiLista);
@@ -82,7 +119,21 @@
             clamp(prezzo**-elasticita*Math.exp(.72*attenzione*q+.38*marchio),.02,4),
             clamp(prezzo**-Math.max(.9,elasticita-.97)*Math.exp(1.28*attenzione*q+.65*marchio),.02,4)
         ];
-        return clamp(scorers.reduce((totale,v,n) => totale+v*f.fasce[n],0)*(x.visibilita || 1),.02,4);
+        return scorers.map(v=>clamp(v*(x.visibilita || 1),.02,4));
+    }
+
+    function attrattiva(s,x,prezzo,qualita,marchio) {
+        const fasce=profilo(s,x.luogo).fasce;
+        return sum(attrattivaFasce(s,x,prezzo,qualita,marchio).map((v,i)=>v*fasce[i]));
+    }
+
+    // Il termine esterno permette a ogni fascia di rimandare l’acquisto.
+    function sceltaClientela(fasce,offerte) {
+        const totali=fasce.map((_,i)=>sum(offerte.map(v=>v[i])));
+        return offerte.map(pesi=>{
+            const segmenti=pesi.map((v,i)=>fasce[i]*v/(.28+totali[i]));
+            return {segmenti,quota:sum(segmenti)};
+        });
     }
 
     function giorniRotta(s,a,b,c) {
@@ -125,6 +176,7 @@
         m.salario *= 1+(m.inflazione*.55+f.posti*.28)/12;
         m.storia.push({mese:s.mese+1,energia:m.energia,tasso:m.tasso,fiducia:m.fiducia,inflazione:m.inflazione,fase:m.fase});
         m.storia = m.storia.slice(-48);
+        const popolazioneIniziale=s.pop.slice();
         for (const [i] of citta.entries()) {
             const loc = DI.comune(s,i);
             const v = s.territori[i];
@@ -137,10 +189,10 @@
             const target = clamp(base+f.posti+pressione+(m.spesa-1)*.11,.65,.99);
             v.occupazione = clamp(v.occupazione*.79+target*.21,.65,.99);
             v.reddito *= 1+(m.inflazione*.72+f.posti*.67+pressione*.33)/12;
-            const incremento = round((v.occupazione-base)*s.pop[i]*.006+addetti*.30+(DI.casuale(s)-.5)*2.2);
-            s.pop[i] = clamp(s.pop[i]+incremento,round(.65*loc.abitanti),loc.abitanti*2);
+            DI.demografiaComune(s,i,base,addetti,(DI.casuale(s)-.5)*2.2);
         }
+        DI.bilanciaMigrazioni(s,popolazioneIniziale);
     }
 
-    Object.assign(DI,{fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,attrattiva,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
+    Object.assign(DI,{congiunturaSettore,fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,spostamentoAlimentare,budgetConsumo,attrattiva,attrattivaFasce,sceltaClientela,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
 })();

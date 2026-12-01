@@ -9,66 +9,301 @@
     const lookup = id => U.s.societa[id];
     const serie = (c,k,mesi = 12) => c.storico.slice(-mesi).map(x => x[k]);
 
-    function compSocieta(c,dettagli) {
-        const s = U.s;
-        const b = D.bilancio(c);
-        const ult = U.last(c);
-        const detenuta = D.quota(s,c.id);
-        const gestibile = D.controllo(s,c.id);
-        const ticker = s.borsa[c.id];
-        const strategia = D.archetipo(c.id,s);
-        return `<section class="card">
-            <div class="row between"><h3>${E(c.nome)}</h3>${pill(ticker ? ticker.id : gestibile ? 'Gruppo' : 'Privata',ticker ? 'blue' : '')}</div>
-            <small>${E(D.settori[c.settore])} · ${E(D.citta[c.hq].nome)} · ${N(c.sedi.length)} sedi</small>
-            ${strategia && !gestibile ? `<div>${pill(strategia.nome,'warm')}</div>` : ''}
-            <p>Patrimonio <b>${M(b.patrimonio)}</b> · ultimo utile ${ult ? U.valore(ult.utile) : '—'}</p>
-            <small>Partecipazione ${P(detenuta,2)}${ticker ? ' · Capitalizzazione '+M(ticker.prezzo*ticker.azioni) : ''}
-            ${b.scaduti ? ' · Debiti scaduti '+M(b.scaduti) : ''}</small>
-            ${dettagli && ticker ? U.spark(ticker.storia.slice(-12).map(q => q.prezzo),'Prezzo per azione',M) : ''}
-            <div class="row">${gestibile ? btn('Amministra','gestisci-societa',c.id,'primary') : ''}
-                ${btn('Scheda','societa-dettaglio',c.id)}${ticker ? btn('Quotazione','titolo',c.id) : ''}</div>
-        </section>`;
+    function compSocieta(c) {
+        const s=U.s,b=D.bilancio(c),ult=U.last(c),gestibile=D.controllo(s,c.id);
+        const ticker=s.borsa[c.id],strategia=D.archetipo(c.id,s);
+        return card(c.nome,`<div class="row">${pill(D.settori[c.settore])}${pill(D.citta[c.hq].nome)}
+                ${pill(ticker?.id||(gestibile?'Gruppo':'Privata'),'blue')}${strategia&&!gestibile?pill(strategia.nome,'warm'):''}</div>
+            <div class="stats">${stat('Cassa',M(b.cassa))}${stat('Ultimo utile',ult?U.valore(ult.utile):'—')}
+                ${stat('Sedi operative',N(c.sedi.filter(x=>x.aperta&&x.personale).length)+' / '+N(c.sedi.length))}
+                ${stat('Patrimonio netto',M(b.patrimonio))}</div>
+            <div class="row">${btn('Apri scheda','societa-dettaglio',c.id,'primary')}
+                ${gestibile?btn('Amministra','gestisci-societa',c.id):btn('Parla con la direzione','direzione-rivale',c.id)}
+                ${btn('CDA','apri-cda',c.id)}</div>`,'profilo-societa');
     }
 
+    function offerteRami(s,c) {
+        const offerte = s.offerteRami.filter(o=>o.acquirente===c.id||o.venditore===c.id)
+            .flatMap(o=>{const v=D.valutaRamo(s,o);return v?[{o,v}]:[];});
+        const sezione = (acquisto,titolo,vuoto)=>card(titolo,offerte.filter(({o})=>(o.acquirente===c.id)===acquisto)
+            .map(({o,v})=>`<article class="filiera-fase"><b>${E(D.comune(s,o.luogo).nome)} · ${N(o.sedi.length)}
+                ${U.plural(o.sedi.length,'sede','sedi')}</b>
+                <small>${E(acquisto?v.venditore.nome:v.acquirente.nome)} · fino a ${U.date(o.scadenza)}</small>
+                <div class="row">${pill('Totale '+M(v.costo),acquisto?'warm':'blue')}${btn('Esamina offerta','ramo-dettaglio',o.id)}</div></article>`)
+            .join('')||no(vuoto));
+        return sezione(true,'Rami da acquistare','Nessuna proposta di cessione per la società selezionata.')+
+            sezione(false,'Offerte per le tue sedi','Non hai offerte di acquisto in corso.')+
+            '<small>Le proposte si aggiornano alla chiusura del mese. Il prezzo delle scorte dedicate è calcolato al momento della decisione.</small>';
+    }
+
+    function cronacaEconomica(s) {
+        const tipi = {ingresso:'Nuova impresa',uscita:'Uscita dal mercato',cessione:'Cessione di ramo',opa:'OPA',finanza:'Finanziamento e capitale',fusione:'Fusione',antitrust:'Antitrust'};
+        return card('Cronaca economica',s.cronacaEconomica.length?s.cronacaEconomica.slice(0,18).map(v=>
+            `<article class="line"><small>${U.date(v.mese)} · ${tipi[v.tipo]}</small><p>${E(v.testo)}</p>
+            ${v.luogo!==null?btn('Vai al comune','luogo-mappa',v.luogo,'text-button'):''}</article>`).join(''):
+            no('Le nuove imprese, le liquidazioni e le cessioni compariranno qui.'));
+    }
+
+    function mercatoCapitale(s){
+        return card('Offerte pubbliche di acquisto',(s.opaIA||[]).map(o=>`<article class="filiera-fase"><b>${E(s.societa[o.acquirente]?.nome||o.acquirente)} → ${E(s.societa[o.target]?.nome||o.target)}</b><small>${N(o.q)} azioni · ${M(o.prezzo)}/azione · totale ${M(o.q*o.prezzo)} · scadenza ${U.date(o.fine)}</small><div class="row">${btn('Esamina OPA','opa-esamina',o.id,'primary')}${btn('Rifiuta','opa-rifiuta',o.id)}</div></article>`).join('')||no('Nessuna OPA ricevuta.'))+
+            card('Finanziamenti societari',(s.prestitiIA||[]).map(v=>`<article class="filiera-fase"><b>${E(s.societa[v.creditore]?.nome||v.creditore)} → ${E(s.societa[v.debitore]?.nome||v.debitore)}</b><small>Residuo ${M(v.residuo)} · tasso annuo ${P(v.tasso)} · quota capitale ${M(v.rata)}</small></article>`).join('')||no('Nessun finanziamento societario attivo.'))+
+            card('Regolatore di mercato','<p>Le scalate IA vengono bloccate se due gruppi con almeno il 10% ciascuno supererebbero il 65% delle vendite osservate di un prodotto in un comune (almeno 30 unità complessive).</p><small>Regola semplificata di gioco, non normativa reale. Le fusioni IA richiedono il possesso di tutti i diritti di voto, risorse finanziarie e assenza di rapporti pendenti incompatibili.</small>');
+    }
+    U.actions['opa-esamina']=id=>{
+        const o=U.s.opaIA?.find(x=>x.id===id);if(!o)return;
+        U.conferma('Adesione OPA','Incasso '+M(o.q*o.prezzo)+'. La vendita può comportare la perdita del controllo della società. Confermi?',()=>U.comando('rispondiOPA',{id,accetta:true},'OPA accettata',()=>U.chiudi()),'Vendi azioni');
+    };
+    U.actions['opa-rifiuta']=id=>U.comando('rispondiOPA',{id,accetta:false},'OPA rifiutata');
     U.views.gruppo = () => {
         const s = U.s;
         const gestite = D.controllate(s);
         const altre = Object.values(s.societa).filter(c => !D.controllo(s,c.id));
         const portafoglio = Object.entries(s.portafoglio).filter(([,v]) => v.q > 0);
         const padre = U.parent();
-        const sezione = F.gruppo;
-        const mostra = sezione === 'gruppo' ? gestite : sezione === 'rivali' ? altre : portafoglio.map(([id]) => s.societa[id]);
+        const c = U.own();
+        const offerte = s.offerteRami.filter(o=>(o.acquirente===c.id||o.venditore===c.id)&&D.valutaRamo(s,o)).length;
+        const elenco = (lista,gruppo)=>{
+            const scelte=lista.filter(Boolean).slice().sort((a,b)=>a.nome.localeCompare(b.nome,'it'));
+            const scelta=scelte.find(v=>v.id===F.societaViste?.[gruppo])||
+                (gruppo==='gruppo'&&scelte.includes(c)?c:scelte[0]);
+            if(!scelta)return card('',no('Nessuna società in questa sezione.'));
+            return card('',label('Società',`<select data-gruppo="${gruppo}" data-change="societa-scegli">
+                ${scelte.map(v=>option(v.id,v.nome,scelta.id)).join('')}</select>`))+compSocieta(scelta);
+        };
         return heading('Assetto proprietario','Società e partecipazioni','Ogni società ha cassa, organico, impianti, contratti e bilancio propri.',
             btn('Costituisci società','nuova-societa','','primary')+btn('Conferisci ramo','spin-off','', '',!padre.sedi.length)) +
             `<div class="stats">${stat('Società controllate',N(gestite.length))}${stat('Cassa capogruppo',M(D.cassa(padre)))}
                 ${stat('Liquidità delle controllate',M(D.sum(gestite.filter(c => c !== padre).map(D.cassa))))}
                 ${stat('Partecipazioni quotate',N(portafoglio.length))}</div>
-            <div class="segment">${[['gruppo','Gruppo'],['rivali','Concorrenti'],['possessi','Partecipazioni']].map(([i,nome]) =>
-                btn(nome,'societa-tab',i,i===sezione?'active':'')).join('')}</div>
-            <div class="grid">${mostra.map(c => compSocieta(c,sezione === 'rivali')).join('') || card('',no('Nessuna società in questa sezione.'))}</div>`;
+            ${U.pannelli('Pannelli delle società',[
+                ['gruppo','Gruppo',()=>elenco(gestite,'gruppo')],
+                ['rivali','Concorrenti ('+N(altre.length)+')',()=>card('Intensità competitiva · '+D.competizione(s).nome,'<p>'+E(D.competizione(s).nota)+'</p><small>Le imprese reagiscono alle quote osservate, alla redditività e alla liquidità effettiva. Nessun vantaggio gratuito sui costi di produzione.</small>')+elenco(altre,'rivali')],
+                ['possessi','Partecipazioni',()=>elenco(portafoglio.map(([id])=>s.societa[id]),'possessi')],
+                ['offerte','Offerte rami ('+N(offerte)+')',()=>offerteRami(s,c)],
+                ['capitale','OPA e capitale',()=>mercatoCapitale(s)],
+                ['cronaca','Giornale economico',()=>cronacaEconomica(s)]
+            ])}`;
     };
 
-    function dettaglio(c) {
-        const s = U.s;
-        const b = D.bilancio(c);
-        const controllata = D.controllo(s,c.id);
-        const privata = !!s.private[c.id];
-        const info = D.imprese.find(x => x.id === c.id);
-        const serieUlt = c.storico.slice(-6).reverse();
-        const norma = [0,10,25,40,60];
-        const quota = D.quota(s,c.id);
-        const apri = controllata ? btn('Amministra','gestisci-societa',c.id,'primary') : '';
-        U.apri(c.nome,`
-            <div class="row">${pill(D.settori[c.settore])}${pill(D.citta[c.hq].nome)}${pill('Partecipazione '+P(quota,2),'blue')}</div>
-            <div class="gapped line">
-                <p>${D.archetipo(c.id,s) ? E(D.archetipo(c.id,s).nota)+' ' : info ? E(info.stile)+' ' : ''}${N(c.sedi.length)} sedi · patrimonio ${M(b.patrimonio)} · cassa ${M(b.cassa)} · debito bancario ${M(b.mutui)}.</p>
-                ${serieUlt.length ? table(['Mese','Ricavi','Risultato','Patrimonio'],serieUlt.map(m => [U.date(m.mese),M(m.ricavi),U.valore(m.utile),M(m.patrimonio)])) : ''}
-            </div>
-            ${controllata ? `<form class="grid-form line" data-form="politica" data-id="${E(c.id)}">
-                ${c.id !== D.CAPOGRUPPO ? label('Dividendo trimestrale',selectName('dividendo',norma.map(v => option(v,v+'% degli utili',c.politicaDividendi)).join(''))) : ''}
-                ${label('Vendi scorte a imprese',selectName('b2b',option(0,'Offerta chiusa',c.offertaB2B || 0)+[.9,1,1.08].map(v => option(v,P(v)+' del prezzo grossista',c.offertaB2B)).join('')))}
-                <div class="row">${send('Salva politica')}</div>
-            </form>` : ''}
+    U.actions['offerte-rami']=()=>U.apriPannello('gruppo','offerte');
+    function apriCda(id=U.own().id) {
+        const s=U.s,c=lookup(id);
+        if(!c)return;
+        const controllata=D.controllo(s,id);
+        const v=D.quadroCda(s,c);
+        const ultima=c.revisioniCda?.[0];
+        const piano=c.pianoIA;
+        const mandato=c.mandatoCda||{tipo:'equilibrio',riserva:0};
+        const consegne=c.consegne||[];
+        const spedite=D.sum(consegne.map(x=>x.unita));
+        const ricevute=D.sum(consegne.map(x=>x.ricevute));
+        U.apri('CDA · '+c.nome,`
+            <div class="stats">${stat('Cassa',M(D.cassa(c)))}${stat('Riserva obiettivo',M(v.riserva))}
+                ${stat('Esito ultimi 3 mesi',U.valore(v.utile))}${stat('Sedi aperte',N(v.sedi))}</div>
+            ${card('Delibera del consiglio',`<b>${E(D.esitiCda[ultima?.esito??v.esito])}</b>
+                <small>${ultima?'Ultima revisione '+U.date(ultima.mese):'Valutazione corrente'} · ${N(v.perdite)} mesi in perdita negli ultimi tre.</small>
+                ${piano?`<small>Piano ${E(piano.tipo)} · ${N(v.sedi)} sedi su ${N(piano.obiettivoSedi)} a obiettivo · fino a ${U.date(piano.fine)}</small>`:''}
+                ${spedite?`<small>Ultime consegne registrate · ${P(ricevute/spedite)} delle unità a destinazione.</small>`:''}`)}
+            ${controllata?card('Mandato operativo',`<form class="grid-form" data-form="mandato-cda" data-id="${E(id)}">
+                ${label('Indirizzo',selectName('tipo',Object.entries(D.mandatiCda).map(([k,x])=>option(k,x.nome,mandato.tipo)).join('')))}
+                ${label('Riserva minima (€)',inputNum('riserva',mandato.riserva,0,1e12))}
+                <small class="full">${E(D.mandatiCda[mandato.tipo].nota)} La riserva vale per il direttore, gli ordini programmati e i rifornimenti tra sedi.</small>
+                <div class="row">${send('Salva mandato')}</div></form>`):''}
+            ${c.revisioniCda?.length?`<details><summary>Verbali precedenti</summary>
+                ${table(['Data','Delibera','Risultato','Riserva'],c.revisioniCda.map(r=>[
+                    U.date(r.mese),E(D.esitiCda[r.esito]),M(r.utile),M(r.riserva)]))}</details>`:''}`,'cassetto');
+    }
+    U.actions['apri-cda']=id=>apriCda(id||undefined);
+    U.forms['mandato-cda']=(f,el)=>{
+        const id=el.dataset.id;
+        U.comando('mandatoCda',{id,tipo:f.get('tipo'),riserva:n(f,'riserva')},'Mandato aggiornato',()=>apriCda(id));
+    };
+    function direzioneRivale(id,argomento='piano') {
+        const s=U.s,c=lookup(id);
+        if(!c||D.controllo(s,id))return;
+        const legame=D.legameIA(s,U.own().id,id);
+        const rami=argomento==='ramo'?D.ramiDaDiscutere(s,c):[];
+        const nomeRamo=sedi=>D.comune(s,sedi[0].luogo).nome+' · '+sedi.map(x=>x.tipo==='deposito'?'Magazzino':D.prodotti[x.p].nome).join(', ');
+        U.apri('Direzione · '+c.nome,`
+            <div class="row">${pill('Accordi conclusi '+N(legame.accordi),'blue')}${pill('Offerte rifiutate '+N(legame.rotture))}</div>
+            <div class="segment">${[['piano','Piano aziendale'],['decisioni','Ultime decisioni'],['ramo','Vorrei acquistare un ramo']].map(([tema,testo])=>
+                btn(testo,'direzione-tema',id+':'+tema,tema===argomento?'active':'')).join('')}</div>
+            ${argomento==='ramo'?card('Direzione commerciale',rami.length?
+                `<form class="grid-form" data-form="direzione-ramo" data-id="${E(id)}">
+                    ${label('Ramo',selectName('sede',rami.map(v=>option(v[0].id,nomeRamo(v),rami[0][0].id)).join('')))}
+                    <div class="row">${send('Chiedi un prezzo')}</div></form>`:no('Al momento non abbiamo sedi su cui aprire una trattativa.')):
+                card(c.nome,D.motivazioneIA(s,c,argomento).map(t=>'<p>'+E(t)+'</p>').join(''))}`,'cassetto');
+    }
+    U.actions['direzione-rivale']=id=>direzioneRivale(id);
+    U.actions['direzione-tema']=valore=>{
+        const [id,tema]=valore.split(':');
+        direzioneRivale(id,tema);
+    };
+    U.forms['direzione-ramo']=(form,el)=>U.comando('chiediRamo',{partner:el.dataset.id,idSede:form.get('sede')},'',
+        esito=>U.actions['ramo-dettaglio'](esito.id));
+
+    function dialogoRamo(o,compra,partner,motivo) {
+        const dialogo=o.dialogo||[];
+        const risposte={accettata:'Accettiamo il prezzo proposto. Conferma tu il trasferimento.',
+            controproposta:'Possiamo venirti incontro a queste condizioni.',
+            rifiutata:'Non possiamo accettare quella cifra. Resta valido il prezzo indicato.'};
+        const ultimo=dialogo.at(-1);
+        const scambi=dialogo.slice(0,-1);
+        const risposta=ultimo?'<p>'+risposte[ultimo.risposta]+' <b>'+M(ultimo.prezzo)+'.</b></p><small>'+
+            E(D.ragioniTrattativa[ultimo.ragione])+'</small>':'<p>'+E(D.ragioniTrattativa[motivo])+'</p>';
+        return card('Trattativa con '+partner.nome,`${risposta}
+            ${scambi.length?`<details><summary>Scambi precedenti</summary><ul>${scambi.map(v=>
+                `<li>${U.date(v.mese)} · Hai proposto ${M(v.proposta)}. ${risposte[v.risposta]} ${M(v.prezzo)}.</li>`).join('')}</ul></details>`:''}
+            ${dialogo.length<4?`<form class="grid-form" data-form="ramo-negozia" data-id="${E(o.id)}">
+                ${label(compra?'Quanto offri per le sedi (€)':'Quanto chiedi per le sedi (€)',
+                    inputNum('prezzo',Math.max(1,Math.min(1e12,Math.round(o.prezzo*(compra?.94:1.06)))),1,1e12))}
+                <div class="row">${send('Invia controproposta')}</div></form>`:no('Hai utilizzato tutte le controproposte.')}
+            <small>${4-dialogo.length} controproposte rimaste · scorte dedicate pagate a parte</small>`);
+    }
+    U.forms['ramo-negozia']=(form,el)=>U.comando('negoziaRamo',{id:el.dataset.id,prezzo:n(form,'prezzo')},'',
+        ()=>U.actions['ramo-dettaglio'](el.dataset.id));
+
+    function dettaglioRamo(id,tab='trattativa'){
+        const s=U.s,c=U.own(),o=s.offerteRami.find(x=>x.id===id);
+        if (!o || ![o.acquirente,o.venditore].includes(c.id)) return;
+        const v=D.valutaRamo(s,o);
+        if (!v) return U.toast('L’offerta non è più disponibile.',true);
+        const compra = o.acquirente===c.id;
+        U.apri(compra?'Acquisto di ramo':'Offerta per le tue sedi',`
+            <p><b>${E(v.venditore.nome)}</b> → <b>${E(v.acquirente.nome)}</b><br>${E(D.comune(s,o.luogo).nome)} · fino a ${U.date(o.scadenza)}</p>
+            <div class="row">${pill('Sedi '+M(o.prezzo))}${pill('Scorte dedicate '+M(v.scorte))}
+                ${pill('Totale '+M(v.costo),'blue')}</div>
+            <div class="segment">${btn('Trattativa','ramo-tab',id+':trattativa',tab==='trattativa'?'active':'')}
+                ${btn('Sedi incluse','ramo-tab',id+':sedi',tab==='sedi'?'active':'')}</div>
+            ${tab==='sedi'?card('Sedi incluse',`<ul>${v.sedi.map(x=>`<li>${E(D.TIPI[x.tipo])}${x.tipo==='deposito'?'':' · '+E(D.prodotti[x.p].nome)}
+                · ${N(x.personale)} ${U.plural(x.personale,'addetto','addetti')} · ${x.aperta?'Aperta':'Sospesa'}</li>`).join('')}</ul>`)
+                +'<small>Passano sedi, personale, inventari dedicati e rispettive consegne in viaggio. Scorte comuni, contratti e debiti restano al venditore.</small>':
+                dialogoRamo(o,compra,compra?v.venditore:v.acquirente,D.terminiRamo(s,o,v).ragione)}
+            ${v.errore?no(v.errore):''}<div class="row">
+                ${btn(compra?'Acquista il ramo':'Vendi il ramo','ramo-accetta',id,'primary',Boolean(v.errore))}
+                ${btn('Rifiuta','ramo-rifiuta',id)}</div>`,'cassetto');
+    }
+    U.actions['ramo-dettaglio']=id=>dettaglioRamo(id);
+    U.actions['ramo-tab']=valore=>{
+        const [id,tab]=valore.split(':');
+        dettaglioRamo(id,tab);
+    };
+    U.actions['ramo-accetta']=id=>{
+        const s=U.s,c=U.own(),o=s.offerteRami.find(x=>x.id===id);
+        const v=o&&D.valutaRamo(s,o);
+        if (!v || ![o.acquirente,o.venditore].includes(c.id) || v.errore) return U.toast(v?.errore||'Offerta non disponibile.',true);
+        const compra = o.acquirente===c.id;
+        U.conferma(compra?'Conferma acquisto':'Conferma cessione',
+            (compra?'La società pagherà ':'La società incasserà ')+M(v.costo)+' per '+N(v.sedi.length)+' '+U.plural(v.sedi.length,'sede','sedi')+'.',
+            ()=>U.comando('trattaRamo',{id,accetta:true},compra?'Ramo acquisito':'Ramo ceduto',()=>U.chiudi()),'Conferma');
+    };
+    U.actions['ramo-rifiuta']=id=>U.comando('trattaRamo',{id,accetta:false},'Offerta rifiutata',()=>U.chiudi());
+
+    function risultatiSocieta(c) {
+        const b=D.bilancio(c),ult=U.last(c);
+        const serieUlt=c.storico.slice(-6);
+        const margine=ult?.ricavi?ult.utile/ult.ricavi:null;
+        const quotaDebiti=b.patrimonio>0?b.mutui/b.patrimonio:null;
+        const precedente=serieUlt.at(-2),flussi=ult?.flussi;
+        const cassa=flussi?`<details><summary>Come è cambiata la cassa · ${U.valore(ult.cassa-ult.cassaInizio)}</summary>
+            <div class="stats">${stat('All’apertura',M(ult.cassaInizio))}${stat('Gestione operativa',U.valore(flussi.operativo))}
+            ${stat('Investimenti',U.valore(flussi.investimento))}${stat('Finanziamenti e capitale',U.valore(flussi.finanziario))}
+            ${stat('Alla chiusura',M(ult.cassa))}</div></details>`:'';
+        const piani=D.controllo(U.s,c.id)?c.previsioniFiliera||[]:[];
+        const previsioni=piani.length?`<details><summary>Previsioni industriali (${N(piani.length)})</summary>
+            ${piani.map(v=>btn(D.prodotti[v.p].nome+' · '+D.citta[v.luogo].nome,'previsione-societa',c.id+':'+v.luogo+':'+v.p+':'+v.q)).join('')}</details>`:'';
+        return card('Conti della società',`<div class="stats">
+            ${stat('Ricavi ultimo mese',ult?M(ult.ricavi):'—',ult&&precedente?.ricavi?'Variazione '+P(ult.ricavi/precedente.ricavi-1):'')}
+            ${stat('Utile ultimo mese',ult?U.valore(ult.utile):'—',margine===null?'':'Margine netto '+P(margine))}
+            ${stat('Cassa',M(b.cassa))}${stat('Patrimonio netto',M(b.patrimonio))}
+            ${stat('Debiti finanziari',M(b.mutui),quotaDebiti===null?'':'Sul patrimonio '+P(quotaDebiti))}
+            ${stat('Debiti scaduti',U.valore(-b.scaduti,()=>M(b.scaduti)))}${stat('Crediti da incassare',M(b.crediti))}
+            ${stat('Scorte e transito',M(b.scorte))}</div>${cassa}${previsioni}`)+
+            (serieUlt.length?card('Ultime chiusure',U.spark(serieUlt.map(m=>m.utile),'Utile mensile',M)+
+                table(['Periodo','Ricavi','Utile','Cassa'],serieUlt.slice().reverse().map(m=>[U.date(m.mese),M(m.ricavi),U.valore(m.utile),M(m.cassa)]))):
+                card('',no('Il primo consuntivo sarà disponibile alla chiusura del mese.')));
+    }
+
+    function operazioniSocieta(s,c,gestibile) {
+        const sedi=c.sedi;
+        const x=sedi.find(v=>v.id===F.sedeScheda?.[c.id])||sedi[0];
+        if(!x)return card('Sedi e filiere',no('La società non dispone ancora di sedi.')+
+            (gestibile?btn('Gestisci la società','gestisci-societa',c.id):''));
+        const consuntivo=U.last(c)?.centri?.sedi?.find(v=>v.id===x.id);
+        const r=D.indicatoriSede(s,c,x,consuntivo);
+        const nome=v=>v.tipo==='deposito'?'Magazzino':D.prodotti[v.p].nome;
+        const volume=U.last(c)?.volumi||{};
+        const p=D.prodotti[x.p];
+        const lotti=x.tipo==='impianto'?[x.p,...p.input.map(([i])=>i)]:D.articoliNegozio(x).map(v=>v.p);
+        return card('Rete operativa',`<div class="row">${pill(N(sedi.length)+' sedi')}${pill(N(new Set(sedi.map(v=>v.luogo)).size)+' comuni')}
+            ${pill(N(D.sum(sedi.map(v=>v.personale)))+' addetti')}${pill(N(c.transito.length)+' spedizioni','blue')}</div>
+            ${label('Sede',`<select data-change="scheda-sede" data-id="${E(c.id)}">${sedi.map(v=>
+                option(v.id,nome(v)+' · '+D.citta[v.luogo].nome+' · #'+v.id.split('-')[0],x.id)).join('')}</select>`)}`)+
+            card(nome(x)+' · '+D.citta[x.luogo].nome,`<div class="row">
+                ${pill(D.TIPI[x.tipo])}${pill(r.stato,r.colore==='up'?'blue':'warm')}${pill('Livello '+N(x.livello))}
+                ${pill(N(x.personale)+' addetti')}</div><div class="stats">${stat('Utilizzo',P(r.utilizzo))}
+                ${stat('Condizione',P(x.stato/100))}${stat('Margine ultimo mese',r.margine===null?'—':U.valore(r.margine))}</div>
+                ${x.tipo==='impianto'&&p.input.length?'<small>Ricetta · '+p.input.map(([i,q])=>N(q)+' × '+E(D.prodotti[i].nome)).join(' · ')+'</small>':''}
+                ${consuntivo?.cause?.length?`<div class="line"><b>Cause rilevate</b><small>${E(consuntivo.cause[0])}</small></div>`:''}
+                ${gestibile&&lotti.length?table(['Bene','In sede','In arrivo'],lotti.map(i=>
+                    [E(D.prodotti[i].nome),N(D.scortaSede(c,x,i)),N(D.arriviSede(c,x,i))])):''}
+                ${x.tipo!=='deposito'&&volume[x.p]?`<small>${N(volume[x.p].prodotte)} u. prodotte e ${N(volume[x.p].vendute)}
+                    u. vendute nell’ultimo mese, in tutta la società.</small>`:''}
+                <div class="row">${btn('Localizza sede','atlante-rete',c.id+':'+x.id)}
+                ${gestibile?btn('Gestisci sede','scheda-gestisci-sede',c.id+':'+x.id)+
+                    (x.tipo==='deposito'?'':btn('Apri filiera','scheda-apri-filiera',c.id+':'+x.p+':'+x.luogo)):''}</div>`);
+    }
+
+    function logisticaSocieta(s,c) {
+        const arrivi=c.transito.slice().sort((a,b)=>a.arriva-b.arriva);
+        const rotte=c.rotteFiliera||[];
+        const comunita=new Set(c.sedi.map(x=>x.luogo));
+        const consegne=c.consegne||[];
+        const statistiche=card('Rete logistica',`<div class="stats">${stat('Comuni serviti',N(comunita.size))}
+            ${stat('Collegamenti configurati',N(rotte.length))}${stat('Unità in viaggio',N(D.sum(arrivi.map(t=>D.quantitaLotti(t.lotti)))))}
+            ${stat('Prossimo arrivo',arrivi[0]?U.dataGiorno(arrivi[0].arriva):'—')}</div>
+            <div>${btn('Mostra rete sulla mappa','atlante-rete',c.id,'primary')}</div>`);
+        return statistiche+U.vistaSpedizioni(c)+card('Ultime consegne',consegne.length?
+            table(['Merce','Arrivo','Unità ricevute','Nolo'],consegne.slice(0,6).map(t=>[
+                E(D.prodotti[t.p].nome),E(D.citta[t.b].nome)+' · '+U.dataGiorno(t.giorno),N(t.ricevute)+' / '+N(t.unita),M(t.costo)])):
+            no('Nessuna consegna registrata.'));
+    }
+
+    function mercatiSocieta(s,c) {
+        const ultimo=U.last(c);
+        const righe=Object.entries(s.mercati).flatMap(([k,m])=>{
+            const v=m.societa?.[c.id];
+            if(!v?.q||m.mese!==ultimo?.mese)return [];
+            const [luogo,p]=k.split(':').map(Number);
+            const totale=D.sum(Object.values(m.societa).map(o=>o.q))+(m.esterno||0);
+            return [{luogo,p,q:v.q,quota:totale?v.q/totale:0,ricavi:v.totale}];
+        }).sort((a,b)=>b.ricavi-a.ricavi);
+        const selezione=righe.find(v=>v.luogo+':'+v.p===F.mercatoScheda?.[c.id])||righe[0];
+        if(!selezione)return card('Mercati al dettaglio',no('Nessuna vendita al dettaglio registrata nell’ultimo mese.'));
+        const {luogo,p,q,quota,ricavi}=selezione;
+        const nome=v=>D.prodotti[v.p].nome+' · '+D.citta[v.luogo].nome;
+        return card('Vendite al dettaglio · '+U.date(ultimo.mese),
+            label('Prodotto e comune',`<select data-change="scheda-mercato" data-id="${E(c.id)}">${righe.map(v=>
+                option(v.luogo+':'+v.p,nome(v),luogo+':'+p)).join('')}</select>`)+
+            `<div class="stats">${stat('Unità vendute',N(q))}${stat('Quota locale',P(quota))}
+                ${stat('Ricavi al dettaglio',M(ricavi))}${stat('Prezzo medio',U.decimi.format(ricavi/q)+' €')}</div>
+                <small>La quota usa tutte le unità vendute nel comune per questo bene, incluse le vendite esterne.</small>
+                <div>${btn('Confronta il mercato','scheda-apri-mercato',luogo+':'+p)}</div>`);
+    }
+
+    function assettoSocieta(s,c,controllata) {
+        const privata=Boolean(s.private[c.id]);
+        const ticker=s.borsa[c.id];
+        const quota=D.quota(s,c.id);
+        const azionista=c.id===D.CAPOGRUPPO?'':privata?D.CAPOGRUPPO:D.azionistaControllante(s,c.id);
+        const figlie=c.id===D.CAPOGRUPPO?D.controllate(s).filter(v=>v.id!==c.id):D.controllateIA(s,c.id).map(id=>s.societa[id]).filter(Boolean);
+        return card('Chi controlla la società',`<div class="row">${pill(c.id===D.CAPOGRUPPO?'Capogruppo':
+            'Controllante '+(s.societa[azionista]?.nome||'non presente'))}${pill('Quota del gruppo '+P(quota,2),'blue')}</div>
+            ${ticker?`<small>${N(D.azioniVotanti(ticker))} azioni con diritto di voto · ${N(D.posizioni(s,c.id).q)} in portafoglio ·
+                capitalizzazione ${M(ticker.azioni*ticker.prezzo)}.</small>`:''}
+            ${figlie.length?`<div class="row">${figlie.map(v=>btn(v.nome,'societa-dettaglio',v.id)).join('')}</div>`:''}
+            <div class="row">${ticker?btn('Vedi azioni','titolo',c.id):''}
+                ${c.id!==D.CAPOGRUPPO&&quota>=1?btn('Incorpora','incorpora',c.id,'danger'):''}</div>`)+`
             ${privata ? `<div class="gapped line">
                 <h3>Capitale e mercato</h3>
                 <form class="row controls" data-form="capitale" data-id="${E(c.id)}">${label('Versamento dalla capogruppo (€)',inputNum('importo',5000,1000,D.cassa(U.parent())))}
@@ -85,10 +320,73 @@
                 ${label('Numero azioni da ritirare',inputNum('q',Math.max(1,Math.min(100,D.limiteBuyback(s,c))),1,Math.max(1,D.limiteBuyback(s,c))))}
                 ${send('Riacquista',!D.limiteBuyback(s,c))}</form>
                 <small>${N(s.borsa[c.id].proprie || 0)} azioni proprie. Il riacquisto usa la cassa dell’emittente.</small>
-            </div>` : ''}
-            <div class="row line">${apri}${s.borsa[c.id] ? btn('Vedi azioni','titolo',c.id) : ''}
-                ${c.id !== D.CAPOGRUPPO && quota >= 1 ? btn('Incorpora','incorpora',c.id,'danger') : ''}</div>`);
+            </div>` : ''}`;
     }
+
+    function governoSocieta(s,c,controllata) {
+        const norma=[0,10,25,40,60],q=D.quadroCda(s,c),piano=c.pianoIA;
+        const alleanza=c.alleanzaIA;
+        const scelte=(c.scelteLocali||[]).map(v=>'<div><small>'+E(U.date(v.mese))+'</small><br><b>'+E(({rifornisce:'Nuova rotta interna',entra:'Ingresso nel mercato',apre:'Apertura di un negozio',riapre:'Riapertura per ripresa locale',sospende:'Sospensione per crisi locale'})[v.azione])+'</b> · '+E(D.prodotti[v.p].nome)+' · '+(v.azione==='rifornisce'?E(D.citta[v.da].nome)+' → ':'')+btn(D.citta[v.luogo].nome,'decisione-distretto',v.luogo+':'+D.prodotti[v.p].settoreId,'text-button')+(v.servizio?'<small>Servizio '+E(v.servizio)+' · '+N(v.quantita)+' u. in '+N(v.giorni)+' giorni · risparmio previsto sul primo carico '+M(v.risparmio)+'</small>':'')+'</div>');
+        return (scelte.length?card('Ultime decisioni sul territorio',scelte.join('')):'')+card('Direzione e investimenti',`<b>${E(D.esitiCda[c.revisioniCda?.[0]?.esito??q.esito])}</b>
+            ${piano?`<small>Piano di ${E(piano.tipo)} · ${N(q.sedi)} su ${N(piano.obiettivoSedi)} sedi previste
+                · fino a ${U.date(piano.fine)}.</small>`:''}
+            ${alleanza&&D.alleanzaAttiva(s,c,alleanza.p,alleanza.partner)?
+                `<small>Fornitura da ${E(s.societa[alleanza.partner].nome)} · ${E(D.prodotti[alleanza.p].nome)} · ${N(alleanza.quantita)} u. acquistate</small>`:''}
+            <div class="row">${btn('Verbali del CDA','apri-cda',c.id)}
+                ${controllata?'':btn('Parla con la direzione','direzione-rivale',c.id)}</div>`)+`
+            ${controllata ? `<form class="grid-form line" data-form="politica" data-id="${E(c.id)}">
+                ${c.id !== D.CAPOGRUPPO ? label('Dividendo trimestrale',selectName('dividendo',norma.map(v => option(v,v+'% degli utili',c.politicaDividendi)).join(''))) : ''}
+                ${label('Vendi scorte a imprese',selectName('b2b',option(0,'Offerta chiusa',c.offertaB2B || 0)+[.9,1,1.08].map(v => option(v,P(v)+' del prezzo grossista',c.offertaB2B)).join('')))}
+                <div class="row">${send('Salva politica')}</div>
+            </form>` : ''}`;
+    }
+
+    function dettaglio(c,tab='conti') {
+        const s=U.s,gestibile=D.controllo(s,c.id);
+        const schede=[
+            ['conti','Risultati',()=>risultatiSocieta(c)],
+            ['sedi','Sedi e filiere',()=>operazioniSocieta(s,c,gestibile)],
+            ['logistica','Logistica',()=>logisticaSocieta(s,c)],
+            ['mercati','Mercati',()=>mercatiSocieta(s,c)],
+            ['controllo','Proprietà',()=>assettoSocieta(s,c,gestibile)],
+            ['governo','Direzione',()=>governoSocieta(s,c,gestibile)]
+        ];
+        const aperta=schede.find(v=>v[0]===tab)||schede[0];
+        U.apri(c.nome,`<div class="row">${pill(D.settori[c.settore])}${pill(D.citta[c.hq].nome)}
+                ${gestibile?btn('Amministra','gestisci-societa',c.id,'primary'):''}</div>
+            <nav class="scheda-tabs" aria-label="Sezioni della scheda societaria">${schede.map(([k,nome])=>
+                `<button type="button" data-action="societa-scheda-tab" data-id="${E(c.id)}:${k}" aria-pressed="${k===aperta[0]}">${nome}</button>`).join('')}</nav>
+            <div class="pannello-corrente">${aperta[2]()}</div>`,'cassetto');
+    }
+
+    U.actions['previsione-societa']=id=>{
+        const [azienda,...piano]=id.split(':');
+        if(U.own().id!==azienda)U.actions['gestisci-societa'](azienda);
+        U.actions['confronto-scheda'](piano.join(':')+':verifica');
+    };
+    U.actions['societa-scheda-tab']=id=>{
+        const [societa,tab]=id.split(':');
+        const c=lookup(societa);
+        if(c)dettaglio(c,tab);
+    };
+    U.actions['scheda-gestisci-sede']=id=>{
+        const [societa,sede]=id.split(':');
+        if(!D.controllo(U.s,societa))return;
+        U.chiudi();U.societa(societa);U.go('sedi');U.actions.sede(sede);
+    };
+    U.actions['scheda-apri-filiera']=id=>{
+        const [societa,p,luogo]=id.split(':');
+        if(!D.controllo(U.s,societa))return;
+        U.chiudi();U.societa(societa);U.actions.filiera(p+':'+luogo);
+    };
+    U.actions['scheda-apri-mercato']=id=>{
+        const [luogo,p]=id.split(':').map(Number);
+        Object.assign(F,{luogo,zona:D.citta[luogo].zona,prodotto:p,mercato:'dettaglio'});
+        U.go('mercato');
+    };
+    U.changes['societa-scegli']=(id,el)=>{(F.societaViste||={})[el.dataset.gruppo]=id;U.render();};
+    U.changes['scheda-sede']=(sede,el)=>{const id=el.dataset.id;(F.sedeScheda||={})[id]=sede;dettaglio(lookup(id),'sedi');};
+    U.changes['scheda-mercato']=(mercato,el)=>{const id=el.dataset.id;(F.mercatoScheda||={})[id]=mercato;dettaglio(lookup(id),'mercati');};
 
     function costituisci() {
         U.apri('Costituisci società',`
@@ -142,6 +440,7 @@
         const t = s.borsa[F.book] || Object.values(s.borsa)[0];
         const view = F.azioni;
         const listino = Object.values(s.borsa);
+        if (!listino.length) return strumentiCapitale()+card('Borsa',no('Al momento nessuna società è quotata.'));
         const p = Object.entries(s.portafoglio).filter(([,v]) => v.q > 0);
         const valore = D.sum(p.map(([id,q]) => q.q*s.borsa[id].prezzo));
         const ordini = s.ordini;
@@ -152,7 +451,7 @@
             return [btn(q.id+' · '+a.nome,'titolo',q.id,'text-button'),M(q.prezzo),P((q.prezzo-q.apertura)/q.apertura),
                 M(q.prezzo*q.azioni),M(D.bilancio(a).patrimonio),P(D.quota(s,a.id),2)];
         });
-        return strumentiCapitale() +
+        return strumentiCapitale() + card('Gestione liquidità',btn('Cedi crediti commerciali','factoring-80'))+
             `<div class="stats">${stat('Società quotate',N(listino.length))}${stat('Valore portafoglio',M(valore))}
                 ${stat('Valore a bilancio',M(totale))}${stat('Ordini aperti',N(ordini.length))}</div>
             <div class="segment">${tabs.map(([i,x]) => btn(x,'borsa-tab',i,view===i?'active':'')).join('')}</div>
@@ -361,18 +660,23 @@
         const c=U.own();
         const r=c.storico.find(x=>x.mese===F.giornale) || U.last(c);
         const righe=F.giornale ? r?.giornale || [] : c.righe;
-        return periodo(c)+(r?contoEconomico(r,c.storico.find(x=>x.mese===r.mese-1)):no('In attesa della prima chiusura.'))+
-            `<details><summary>Giornale</summary>${table(['Causale','Conto','Dare','Avere'],righe.slice(-85).reverse().flatMap(v=>v.righe.map(([k,q],i)=>
-                [i?'':E(v.descrizione),E(D.conti[k][0]),q>0?M(q):'—',q<0?M(-q):'—'])))}</details>`;
+        return periodo(c)+U.pannelli('Pannelli del bilancio',[
+            ['conto','Conto economico',()=>r?contoEconomico(r,c.storico.find(x=>x.mese===r.mese-1)):no('In attesa della prima chiusura.')],
+            ['giornale','Giornale',()=>card('Giornale',table(['Causale','Conto','Dare','Avere'],righe.slice(-85).reverse().flatMap(v=>v.righe.map(([k,q],i)=>
+                [i?'':E(v.descrizione),E(D.conti[k][0]),q>0?M(q):'—',q<0?M(-q):'—']))))]
+        ]);
     };
 
     U.views.patrimonio = () => {
         const c=U.own(),r=c.storico.find(x=>x.mese===F.giornale);
         const mese=r || U.last(c);
-        return periodo(c)+statoPatrimoniale(c,r)+`<div class="grid">
-            ${card('Flussi · '+(mese?U.date(mese.mese):'In corso'),rendiconto(mese || {cassaInizio:c.cassaInizio,flussi:c.movimenti,cassa:D.cassa(c)}))}
-            ${card('Patrimonio',U.spark(serie(c,'patrimonio',16),'Patrimonio',M))}</div>
-            <details><summary>Scadenze</summary>${scadenziario(c)}</details>`;
+        return periodo(c)+U.pannelli('Pannelli patrimonio e cassa',[
+            ['patrimonio','Stato patrimoniale',()=>statoPatrimoniale(c,r)],
+            ['flussi','Flussi di cassa',()=>card('Flussi · '+(mese?U.date(mese.mese):'In corso'),
+                rendiconto(mese || {cassaInizio:c.cassaInizio,flussi:c.movimenti,cassa:D.cassa(c)}))],
+            ['andamento','Andamento',()=>card('Patrimonio',U.spark(serie(c,'patrimonio',16),'Patrimonio',M))],
+            ['scadenze','Scadenze',()=>scadenziario(c)]
+        ]);
     };
 
     function spinOff() {
@@ -396,7 +700,6 @@
             U.conferma('Incorpora '+c.nome,'La società confluirà nella capogruppo insieme a sedi, scorte, cassa, crediti e debiti.',() =>
                 U.comando('incorpora',{id},'Incorporazione completata',U.chiudi),'Incorpora');
         },
-        'societa-tab':id => { F.gruppo = id; U.render(); },
         'societa-dettaglio':id => { const c = lookup(id); if (c) dettaglio(c); },
         'gestisci-societa':id => { U.chiudi(); F.giornale = 0; U.societa(id); U.go('impresa'); },
         'nuova-societa':costituisci,

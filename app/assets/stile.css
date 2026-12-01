@@ -71,6 +71,21 @@ strong,b{font-weight:720}
 #subnav[hidden]{display:none}
 #subnav button{min-height:39px;padding:5px 12px;color:var(--muted)}
 main{min-width:0;display:grid;gap:14px;align-content:start}
+.menu-pannelli{position:sticky;top:var(--mast-height,120px);z-index:3;display:flex;gap:5px;flex-wrap:wrap;
+    padding:6px;background:var(--head);border:1px solid var(--line);border-radius:9px}
+.menu-pannelli button{flex:1 1 auto;min-height:42px;padding:4px 8px;font-size:.83rem}
+.menu-pannelli button[aria-pressed=true]{background:#dce6cd;border-color:#839777;color:var(--blue)}
+.pannello-corrente{display:grid;gap:10px;align-content:start;min-width:0}
+.scheda-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 10px}
+.scheda-tabs button{flex:1 1 auto;min-height:42px;padding:4px 8px;font-size:.85rem}
+.scheda-tabs button[aria-pressed=true]{background:#dce6cd;border-color:#839777;color:var(--blue)}
+.scheda-tabs+.pannello-corrente .card{grid-template-columns:minmax(0,1fr)}
+.scheda-tabs+.pannello-corrente select,.selezione-scheda select{width:100%;min-width:0}
+.selezione-scheda>label{flex:1 1 150px;min-width:0}
+.mappa-filiera.lineare>.mappa-nodo{flex:0 0 155px;height:auto;min-height:195px;align-self:stretch}
+.vita-bisogno{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:6px 0;border-top:1px solid var(--line)}
+.vita-bisogno :is(progress,small){grid-column:1/-1}
+.vita-bisogno>span{font-variant-numeric:tabular-nums}
 .page-head{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:2px 0 4px}
 .eyebrow{color:var(--blue);font-weight:730;font-size:.76rem;margin-bottom:3px}
 .page-head p{font-size:.93rem;color:var(--muted);margin-top:8px;max-width:70ch}
@@ -114,7 +129,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:8px 7px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle;white-space:nowrap}
 th{color:var(--muted);font-size:.74rem;font-weight:710}
 td{font-size:.855rem}
-th:first-child,td:first-child{text-align:left;white-space:normal}
+th:first-child,td:first-child{text-align:left;white-space:normal;overflow-wrap:normal}
 table.wide td:last-child{min-width:95px}
 table td>button{white-space:normal}
 .text-button{background:transparent;border-color:transparent;color:var(--blue);text-align:left;padding:5px 6px;min-height:37px}
@@ -297,6 +312,7 @@ progress.bassa{accent-color:var(--down)}
 
 /* Sala controllo */
 [hidden]{display:none!important}
+.header-kpi.kpi-personale{grid-template-columns:minmax(0,1fr)}
 .topbar{grid-template-columns:minmax(0,1fr) auto auto;gap:5px;padding:2px 12px;height:47px}
 .header-kpi{grid-column:auto;grid-row:auto;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .header-kpi>div{padding-left:6px;overflow:hidden}
@@ -310,7 +326,20 @@ progress.bassa{accent-color:var(--down)}
 #partita-tools{padding-bottom:10px}
 #partita-tools label{font-size:.82rem;color:var(--muted);width:min(100%,360px)}
 .menu-stack{grid-template-columns:minmax(0,1fr);max-width:680px}
-.dashboard-compare{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;align-items:start}
+.dashboard-compare{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px;align-items:start}
+.analisi-elenco{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:9px;margin-bottom:8px}
+.analisi-scheda{min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#faf0db}
+.analisi-intestazione{display:grid;grid-template-columns:54px minmax(0,1fr);gap:9px;align-items:center}
+.analisi-intestazione .arte-distretto,.analisi-intestazione img{width:54px;height:54px;border-radius:8px;object-fit:cover}
+.analisi-intestazione .text-button{font-size:1rem;padding:2px 0;white-space:normal;min-height:44px;line-height:1.2}
+.analisi-intestazione small{display:block}
+.analisi-indicatori{margin:8px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+.analisi-indicatori>div{border-top:1px solid var(--line);padding:5px 2px 1px}
+.analisi-indicatori dt{font-size:.77rem;color:var(--muted);line-height:1.25}
+.analisi-indicatori dd{margin:2px 0 0;font-size:.9rem;font-weight:640;font-variant-numeric:tabular-nums}
+.analisi-indicatori .analisi-risultato{background:#e7ead8;border-radius:4px;border-color:transparent;padding-inline:5px}
+.analisi-avvisi{margin:8px 0 0;padding:7px 0 0 18px;border-top:1px solid var(--line);font-size:.9rem}
+.analisi-avvisi li+li{margin-top:5px}
 .riga-operativa{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(42px,.85fr) minmax(63px,.85fr) 37px;gap:8px;align-items:center;width:100%;text-align:left;padding:6px 8px}
 .ops-master{gap:1px}
 .ops-master button{min-height:52px;border-radius:3px;border-color:transparent;border-bottom-color:var(--line);text-align:left}
@@ -333,7 +362,51 @@ progress.bassa{accent-color:var(--down)}
 .map-controls{display:flex;flex-wrap:nowrap;align-items:center}
 .map-controls>label{font-size:0;max-width:235px;min-width:95px;min-height:0}
 .map-controls select{font-size:.82rem;min-height:39px}
-.map-legenda summary{min-height:33px;padding:5px 6px}
+.atlante-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:9px}
+.atlante-layout .map-frame{height:clamp(300px,calc(100dvh - 332px),650px)}
+.atlante-titolo{display:flex;align-items:start;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:4px 2px}
+.atlante-titolo h2{font-size:clamp(1rem,3.5vw,1.55rem)}
+.atlante-riepilogo .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.atlante-titolo button[aria-pressed=true]{background:#dde9d0;border-color:#96a786;color:#245661}
+.atlas-layer .map-link-bordo{fill:none;stroke:#4f5c51;stroke-width:3.7;vector-effect:non-scaling-stroke}
+.atlas-layer .map-link{fill:none;stroke:#e9d9a7;stroke-width:1.75;stroke-opacity:1}
+.atlas-layer .map-flow{fill:none;stroke:#216272}
+.atlas-layer .atlas-rotta,.atlas-layer .atlas-seguito{fill:none;vector-effect:non-scaling-stroke}
+.atlas-layer .atlas-rotta{stroke:#703d9e;stroke-width:2.4;stroke-dasharray:2 3}
+.atlas-layer .atlas-seguito{stroke:#f6b54d;stroke-width:3.8}
+.atlas-layer :is(.map-link,.map-link-bordo).atlas-confine{stroke-dasharray:7 5}
+.atlas-mezzo{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%) scale(var(--inv,1));z-index:3;
+    display:grid;place-items:center;width:32px;height:32px;min-height:32px;padding:3px;border-radius:8px;
+    border:1px solid #e4e6bc;background:#1f5964;color:#fff5d8;box-shadow:0 2px 5px #182f37a9}
+.atlas-mezzo[hidden]{display:none}
+.atlas-mezzo.seguito,.atlas-lotto.seguito{outline:3px solid #f6b54d;outline-offset:2px;z-index:4}
+.map-frame .atlas-mezzo svg{position:static;inset:auto;width:100%;height:100%;fill:currentColor}
+.atlante-selettori label{flex:1 1 150px;min-width:0}
+.atlante-selettori select{width:100%;min-width:0}
+.atlas-layer .map-edificio{position:absolute;top:0;left:50%;transform:translate(-50%,-27%) scale(var(--scala-abitato,1));width:32px;height:32px;
+    border:1px solid #6c7757;border-radius:6px;box-shadow:0 1px 4px #263d3988}
+.atlas-layer .map-point .dot{position:absolute;top:48%;left:35%;width:8px;height:8px}
+.atlas-layer .map-point .map-label{top:calc(50% + 7px);background:#183f44f2;color:#fff8de;border-color:#c6d4ad}
+.atlas-layer .map-point[aria-pressed=true] .map-label{background:#dbebc7;color:#213a30}
+.map-north,.map-water{background:#214c55df;color:#fff4d4;padding:2px 6px;border-radius:5px}
+.atlas-zona,.atlas-lotto{position:absolute;left:var(--x);top:var(--y)}
+.atlas-zona{transform:scale(var(--inv,1));transform-origin:left top;color:#21362d;font-size:.72rem;line-height:1;
+    background:#fcf0cac9;border-radius:4px;padding:3px 4px;pointer-events:none;z-index:1}
+.atlas-lotto{display:grid;place-items:center;min-height:26px;width:26px;height:26px;padding:0;
+    border:1px dashed #514a37;border-radius:5px;font-size:.95rem;transform:translate(-50%,-50%);
+    background:#fff1c379;color:#403527;line-height:1}
+.atlas-lotto.occupato{border-style:solid}
+.atlas-lotto.proprio{border:2px solid #285c45;box-shadow:0 0 0 1px #e3f2c3}
+.atlas-lotto .arte-distretto{width:100%;height:100%;border-radius:3px}
+.atlas-lotto:focus-visible{z-index:4;outline:2px solid #172923;outline-offset:2px}
+@media(min-width:1020px){.atlante-layout{grid-template-columns:minmax(0,1fr) minmax(220px,265px)}}
+@media(max-width:520px){
+    .atlante-layout .map-frame{height:clamp(310px,calc(100dvh - 418px),490px)}
+    .atlas-lotto{width:20px;height:20px;min-height:20px}
+    .atlas-zona{font-size:.63rem;max-width:105px}
+    .atlas-layer .map-edificio{width:28px;height:28px}
+    .atlas-layer .map-point .map-label{padding-inline:3px}
+}
 @media(min-width:768px) and (orientation:landscape){
     dialog.bottom-sheet{position:fixed;inset:48px 0 0 auto;margin:0;width:min(54vw,760px);height:calc(100dvh - 48px);max-height:none;border-radius:0;
         border-top:0;box-shadow:-10px 0 32px #050911ad}
@@ -465,6 +538,9 @@ body[data-vista=home] #main{display:block}
 .portale{background:var(--tinta);padding:0;text-align:left;display:grid;overflow:hidden;min-width:0}
 .portale img{width:100%;height:clamp(59px,9vw,113px);object-fit:cover}
 .portale b{padding:7px 8px;font-size:clamp(.85rem,1.4vw,1.18rem);line-height:1.18}
+.direzione-portali .portale{grid-template-columns:45px minmax(0,1fr);align-items:center;padding:4px}
+.direzione-portali .portale :is(.arte-distretto,img){width:45px;height:45px;border-radius:5px}
+.direzione-portali .portale b{padding:4px}
 .direzione-comandi button:first-child{background:var(--salvia)}
 .direzione-comandi button:nth-child(2){background:var(--azzurro)}
 .linea-copertina{width:100%;height:90px;object-fit:cover;object-position:center 42%;border-radius:7px}
@@ -488,7 +564,7 @@ body[data-vista=home] #main{display:block}
 
 .filiera-percorso{font-family:var(--serif);font-weight:700;color:#3b5036;font-size:clamp(.95rem,2vw,1.2rem)}
 .filiera-stadio{border-top:1px solid var(--line)}
-.filiera-stadio summary{color:#4b6548}
+.filiera-stadio h4{color:#4b6548;margin:8px 0}
 .filiera-elenco{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:8px}
 .filiera-fase{display:grid;align-content:start;gap:5px;min-width:0;padding:9px;background:#faf0db;border:1px solid var(--line);border-radius:8px}
 .filiera-fase .row{gap:4px}
@@ -496,3 +572,35 @@ body[data-vista=home] #main{display:block}
 .filiera-aiuto{font-size:.82rem}
 .filiera-sbocco{background:#edf0da}
 @media(max-width:540px){.filiera-controlli>label:first-child{flex:1 0 100%}.filiera-controlli>label{min-width:0}}
+
+/* 5.8 – filiera visuale e direzione operativa */
+.mappa-filiera{display:flex;flex-direction:column;gap:8px;padding:10px 0}.mappa-stadio{display:grid;gap:8px}.mappa-nodi,.quadro-operativo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px}.mappa-nodo{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:5px;white-space:normal;overflow-wrap:anywhere;background:#e8eddd;color:#303d33;border:1px solid #b6c3ac;border-radius:12px;padding:12px;min-width:0}.mappa-nodo img,.mappa-sbocco img{width:100%;height:84px;object-fit:cover;border-radius:8px}.mappa-freccia{text-align:center;font-size:1.4rem;color:#53694d}.mappa-sbocco{display:grid;gap:8px;justify-items:center;padding:12px;border-radius:12px;background:#e9dfd1;color:#493b32}.mappa-sbocco img{max-width:240px}.quadro-operativo>div{display:flex;flex-direction:column;gap:7px;border:1px solid #c5c8b9;border-radius:10px;padding:12px;background:#f2efe4;color:#303b32}.quadro-operativo button{white-space:normal}.mappa-nodo:focus-visible{outline:3px solid #405e41;outline-offset:2px}
+
+.direttore-card{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.direttore-card img{width:130px;height:96px;border-radius:12px;object-fit:cover}.direttore-card>div{flex:1;min-width:170px}
+
+/* Atlante illustrato offline: 3 colonne × 2 righe. */
+.arte-distretto{display:block;width:108px;height:108px;flex:0 0 auto;background-image:url('arte/distretto-atlante.webp');background-size:300% 200%;background-repeat:no-repeat;border-radius:10px;background-color:#f8f2e9}.arte-grano{background-position:0 0}.arte-mulino{background-position:50% 0}.arte-pane{background-position:100% 0}.arte-deposito{background-position:0 100%}.arte-negozio{background-position:50% 100%}.arte-ufficio{background-position:100% 100%}.portale .arte-distretto{margin:auto}.mappa-nodo .arte-distretto{align-self:center}.mappa-sbocco .arte-distretto{margin:auto}
+
+.direzione-insegna{
+    background:linear-gradient(90deg,#fff1d7 16%,#fff1d7e6 41%,#f2e7cb28 90%),url("arte/panorama-direzione.webp") right center/auto 100% no-repeat;
+    background-color:#fff1d7;
+}
+.direttore-card img{object-fit:cover;background:#f8f2e9}
+.mappa-filiera.lineare{display:flex;flex-direction:row;align-items:center;overflow:auto;max-width:100%;padding-inline:5px;scrollbar-width:thin}
+.mappa-filiera.lineare .mappa-stadio,.mappa-filiera.lineare .mappa-sbocco{flex:1 0 139px;min-width:0}
+.mappa-filiera.lineare .mappa-nodi{grid-template-columns:minmax(0,1fr)}
+.mappa-filiera.lineare .mappa-freccia{flex:none}
+.mappa-filiera.lineare .mappa-nodo{height:100%;width:100%;padding:8px}
+.mappa-filiera.lineare .mappa-sbocco{align-self:stretch;align-content:center}
+.scelte-approvvigionamento{display:grid;gap:8px;margin-block:8px}
+.scelte-approvvigionamento>section{background:var(--tinta,var(--paper))}
+
+/* Distretto 8: lotti illustrati, grandi obiettivi tattili, contrasto e focus */
+.district-80 {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}.district-80 button{display:flex;flex-direction:column;text-align:left;gap:5px;min-height:100px;overflow:hidden}.district-80 img{width:100%;height:70px;object-fit:cover;border-radius:6px}.district-80 small{white-space:normal}.district-80 button:focus-visible{outline:3px solid #496e65;outline-offset:2px}@media(max-width:600px){.district-80{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-form input,.grid-form select{min-width:0;max-width:100%}}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.opzioni-industriali {display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:.4rem;margin:.65rem 0}
+.opzioni-industriali button {display:grid;gap:.12rem;min-width:0;align-content:center}
+.opzioni-industriali button[aria-pressed="true"] {background:#e1ebd1;border-color:#798b68}
+.opzioni-industriali small {font-variant-numeric:tabular-nums}

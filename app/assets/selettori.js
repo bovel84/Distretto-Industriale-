@@ -36,18 +36,20 @@
         const listino = D.quotazione(s,i,p);
         const grado = x.qualitaAcquisti || 'standard';
         const prezzoAcquisto = D.prezzoGrado(listino,grado);
-        const lotti = D.datiLotti([...D.lotto(c,i,p),...D.movimento(c,i,p).flatMap(t=>t.lotti)]);
+        const lotti = D.datiLotti([...D.lotto(c,i,p,D.idInventario(x)),...D.movimento(c,i,p,D.idInventario(x)).flatMap(t=>t.lotti)]);
         const qualita = lotti.q ? lotti.qualita : D.qualitàImportata(s,i,p,grado);
         const marchio = clamp((c.marchio[p] || .03)+Math.min(.30,((c.campagne[p] || 0)+budget)/18000),0,1.1);
-        const attrattiva = D.attrattiva(s,{...x,prezzo},listino.prezzo,qualita,marchio);
-        const attivi = Object.values(s.societa).filter(k=>k.id!==c.id).flatMap(k => k.sedi.filter(r=>r.luogo===i).map(r=>D.vistaReferenza(k,r,p)).filter(r=>r?.capacitaReferenza>0).map(r =>
-            D.attrattiva(s,r,listino.prezzo,D.qualitàLocale(k,i,p) || 60,k.marchio[p] || .03)));
-        const forza = attrattiva+sum(attivi);
-        const concorrenti = attivi.length;
-        const esterno = Math.min(listino.esterno,listino.domanda*.65/(1+forza));
-        const fascia = clamp((listino.prezzo/prezzo)**(D.profilo(s,i).potere > 1.10 ? 1.03 : 1.55),.05,1.09);
-        const propensione = clamp(.78+Math.log(Math.max(attrattiva,...attivi))*.55+Math.min(.12,concorrenti*.06),.23,1);
-        const domanda = round(Math.min(listino.domanda*fascia,(listino.domanda-esterno)*propensione*attrattiva/forza));
+        const pesi = D.attrattivaFasce(s,{...x,prezzo},listino.prezzo,qualita,marchio);
+        const attivi = Object.values(s.societa).flatMap(k => k.sedi.filter(r=>r.luogo===i && (k.id!==c.id || r.id!==x.id)).map(r=>D.vistaReferenza(k,r,p)).filter(r=>r?.capacitaReferenza>0).map(r =>
+            D.attrattivaFasce(s,r,listino.prezzo,D.qualitàLocale(k,i,p,D.idInventario(r)) || 60,k.marchio[p] || .03)));
+        const fasce=D.profilo(s,i).fasce,offerte=[pesi,...attivi];
+        const forza=sum(offerte.map(v=>sum(v.map((w,j)=>w*fasce[j]))));
+        const esterno=Math.min(listino.esterno,listino.domanda*.65/(1+forza));
+        const scelta=D.sceltaClientela(fasce,offerte)[0];
+        const segmenti=scelta.segmenti.map(v=>v*(listino.domanda-esterno));
+        const interesse=sum(segmenti);
+        const limiteBudget=D.prodotti[p].consumo?D.budgetConsumo(s,i,listino)/prezzo:Infinity;
+        const domanda=Math.floor(Math.min(round(interesse),limiteBudget));
         const capacita = D.capacita(c,x);
         const acquisti = x.approvv === 'misto' && prezzo >= prezzoAcquisto*1.03
             ? Math.min(listino.disponibili,D.spazio(c,i),Math.floor(Math.max(0,D.cassa(c)-budget)/prezzoAcquisto)) : 0;
@@ -55,7 +57,7 @@
         const costoVenduto = Math.min(vendite,lotti.q)*lotti.unitario+Math.max(0,vendite-lotti.q)*prezzoAcquisto;
         const costi = D.costiMensiliSede(s,x);
         const margine = round(prezzo*vendite-costoVenduto-costi.stipendi-costi.fissi-costi.tasseLocali-costi.ammortamenti-budget);
-        return {domanda,vendite,margine,capacita,qualita,costoUnitario:vendite ? costoVenduto/vendite : prezzoAcquisto};
+        return {domanda,segmenti:segmenti.map(v=>interesse?v*domanda/interesse:0),vendite,margine,capacita,qualita,costoUnitario:vendite ? costoVenduto/vendite : prezzoAcquisto};
     }
 
     function stimaImpianto(s,c,x,obiettivo = x.obiettivo,turni = x.turni || 1,ritmo = x.ritmo) {
@@ -65,9 +67,9 @@
         const capacita = D.capacita(c,sede);
         const piano = obiettivo ? Math.min(obiettivo,capacita) : capacita;
         const input = p.input.map(([k,dose]) => {
-            const lotti = D.datiLotti(D.lotto(c,i,k));
+            const lotti = D.datiLotti(D.lotto(c,i,k,D.idInventario(x)));
             const acquisto = D.quotazione(s,i,k);
-            const transito = D.inArrivo(c,i,k);
+            const transito = D.arriviSede(c,x,k);
             const unita = lotti.q+transito;
             const listino = D.prezzoGrado(acquisto,x.qualitaAcquisti);
             const esterni = x.approvv === 'misto' ? Math.min(acquisto.disponibili,Math.floor(D.cassa(c)/listino)) : 0;
@@ -75,9 +77,10 @@
             return {p:k,dose,qualita:lotti.qualita,scorte:lotti.q,inArrivo:transito,prezzo,massimo:Math.floor((unita+esterni)/dose),richiesto:dose*piano};
         });
         const riserva = p.risorsa ? s.riserve[i][x.p] || 0 : Infinity;
-        const variabile = p.costo*s.macro.energia*s.macro.prezzi*(1-D.livelloRicerca(c,x.p)*.045);
+        const scala=D.economiaScala(c,{...sede,obiettivo});
+        const variabile = D.costoLavorazione(s,c,{...sede,obiettivo});
         const costo = sum(input.map(l => l.prezzo*l.dose))+variabile;
-        const limiteScorte = Math.max(0,p.cap*3*x.livello-D.scortaTotale(c,x.p)-D.inArrivo(c,i,x.p));
+        const limiteScorte = Math.max(0,p.cap*3*x.livello-(x.inventarioDedicato?D.scortaSede(c,x,x.p):D.scortaTotale(c,x.p))-D.arriviSede(c,x,x.p));
         const vincoli = [
             {valore:Math.floor(D.cassa(c)/Math.max(.01,variabile)),causa:'Cassa disponibile per la lavorazione'},
             {valore:Math.min(limiteScorte,p.risorsa ? D.spazio(c,i) : Infinity),causa:'Capacità residua di stoccaggio'},
@@ -92,7 +95,7 @@
         const domanda = rivendita.ritiro;
         const vendita = Math.min(possibile,domanda);
         const margine = round((rivendita.offerta-costo)*vendita-totaleFissi);
-        return {input,piano,capacita,possibile,costo,riserva,domanda,vendita,margine,collo:possibile < piano ? limite.causa : '',
+        return {input,piano,capacita,possibile,costo,variabile,scala,riserva,domanda,vendita,margine,collo:possibile < piano ? limite.causa : '',
             perTurno:D.capacita(c,{...sede,turni:1,personale:Math.min(sede.personale,D.organico({...sede,turni:1}))})};
     }
 
@@ -117,7 +120,7 @@
                 continue;
             }
             for (const v of D.articoliNegozio(x)) {
-                if (D.scorta(c,x.luogo,v.p) || D.inArrivo(c,x.luogo,v.p) || ospitanti.has(immesso({...x,p:v.p}))) continue;
+                if (D.scortaSede(c,x,v.p) || D.arriviSede(c,x,v.p) || !x.inventarioDedicato&&ospitanti.has(immesso({...x,p:v.p}))) continue;
                 const q=D.quotazione(s,x.luogo,v.p);
                 if (x.approvv!=='misto' || !q.disponibili || D.cassa(c)<D.prezzoGrado(q,x.qualitaAcquisti)) {
                     const nome=D.prodotti[v.p].nome+' · '+D.citta[x.luogo].nome;
@@ -140,15 +143,39 @@
         return voci;
     }
 
+    // La sede di prova usa le stesse regole dell'apertura. Le scritture e la sequenza
+    // degli identificativi restano nella copia di lavoro.
+    function valutaAvvio(s,c,tipo,p,luogo,ritmo,piano,lotto,riserva=0) {
+        const prova = {...c,conti:{...c.conti},movimenti:{...c.movimenti},righe:[],sedi:[...c.sedi]};
+        const mondo = {...s,societa:{...s.societa,[c.id]:prova}};
+        const sede = D.apriSede(mondo,prova,tipo,p,luogo,ritmo,lotto,piano,riserva);
+        if (typeof sede === 'string') return {errore:sede};
+        const costi = D.costiMensiliSede(mondo,sede);
+        const base = {luogo,investimento:sede.valore,cassa:D.cassa(prova),
+            costi:round(costi.stipendi+costi.fissi+costi.tasseLocali)};
+        if (tipo === 'deposito') return {...base,spazio:D.spazioTotale(prova,luogo)-D.spazioTotale(c,luogo)};
+        if (tipo === 'negozio') {
+            const v = stimaNegozio(mondo,prova,sede);
+            return {...base,volume:v.vendite,margine:v.margine,domanda:v.domanda};
+        }
+        const v = stimaImpianto(mondo,prova,sede);
+        const trattenute=Math.min(v.possibile,Math.max(0,riserva-D.scortaSede(c,sede,p)));
+        const ritiro=Math.min(v.domanda,v.possibile-trattenute);
+        const margine=v.margine-(v.vendita-ritiro)*(D.quotazione(s,luogo,p).offerta-v.costo);
+        return {...base,volume:v.possibile,ritiro,margine:piano==='ingrosso' ? round(margine) : null,collo:v.collo};
+    }
+
+    function confrontaComuni(s,c,tipo,p,ritmo,piano,riserva=0) {
+        const voci = D.citta.map((_,i)=>valutaAvvio(s,c,tipo,p,i,ritmo,piano,undefined,riserva)).filter(v=>!v.errore);
+        return voci.sort((a,b)=>(b.margine ?? 0)-(a.margine ?? 0) ||
+            (b.volume ?? 0)-(a.volume ?? 0) || a.investimento-b.investimento || a.luogo-b.luogo);
+    }
+
     function stimaInvestimento(s,c,tipo,p,luogo,id) {
         const q=D.preventivoSede(s,c,tipo,p,luogo,id);
-        if (!q.totale || tipo==='deposito') return q;
-        const listino=D.quotazione(s,luogo,p);
-        const sede={tipo,p,luogo,livello:1,turni:1,salario:100,ritmo:75,stato:100,morale:78,formazione:0,
-            aperta:true,personale:q.personale,approvv:'misto',qualitaAcquisti:'standard',obiettivo:0,
-            prezzo:listino.prezzo,valore:q.totale,terreno:q.terreno,fattoreLotto:q.lotto?.capacita,
-            costiLotto:q.lotto ? D.zoneLotti[q.lotto.zona].costi : 1};
-        const stima=tipo==='negozio' ? stimaNegozio(s,c,sede) : stimaImpianto(s,c,sede);
+        if (q.errore || tipo==='deposito') return q;
+        const piano=tipo==='negozio'?'misto':'ingrosso';
+        const stima=valutaAvvio(s,c,tipo,p,luogo,75,piano,id);
         return {...q,roi:12*stima.margine/q.totale};
     }
 
@@ -181,7 +208,7 @@
                 totale+=r.q;
             }
         }
-        return Object.values(s.societa).map(c => ({id:c.id,nome:c.nome,patrimonio:D.bilancio(c).patrimonio,
+        return D.societaAttive(s).map(c => ({id:c.id,nome:c.nome,patrimonio:D.bilancio(c).patrimonio,
             utile:c.storico.at(-1)?.utile ?? null,quota:totale ? (volumi[c.id] || 0)/totale : null}));
     }
 
@@ -195,9 +222,9 @@
         for(const l of linee) {
             if(!l.x.aperta || !l.orizzonte) continue;
             for(const [p,dose] of D.prodotti[l.x.p].input) {
-                const k=l.x.luogo+':'+p;
-                const m=materiali.get(k) || {p,luogo:l.x.luogo,richiesto:0,mensile:0,sedi:0,
-                    scorte:D.scorta(c,l.x.luogo,p),arrivi:D.inArrivo(c,l.x.luogo,p)};
+                const k=l.x.luogo+':'+p+(l.x.inventarioDedicato?':'+l.x.id:'');
+                const m=materiali.get(k) || {p,luogo:l.x.luogo,sede:D.idInventario(l.x),richiesto:0,mensile:0,sedi:0,
+                    scorte:D.scortaSede(c,l.x,p),arrivi:D.arriviSede(c,l.x,p)};
                 m.richiesto+=l.orizzonte*dose;
                 m.mensile+=l.residuo*dose;
                 m.sedi++;
@@ -213,7 +240,7 @@
     function prossimoPasso(s,c) {
         const negozi=c.sedi.filter(x=>x.tipo==='negozio');
         const pronto=x=>x.aperta && x.personale && x.ritmo;
-        const negozio=negozi.find(x=>pronto(x) && D.scorta(c,x.luogo,x.p)>0) || negozi.find(pronto) || negozi[0];
+        const negozio=negozi.find(x=>pronto(x) && D.scortaSede(c,x,x.p)>0) || negozi.find(pronto) || negozi[0];
         const impianti=c.sedi.filter(x=>x.tipo==='impianto');
         const allarme=D.allarmi(s,c).find(x=>!x.sede && x.livello==='critico');
         if (allarme) return {tipo:'cassa',allarme};
@@ -221,9 +248,10 @@
             return {tipo:'negozio',p:D.indice.pane,luogo:c.hq};
         }
         if (negozio && !impianti.length) {
-            const {p,luogo}=negozio, q=D.scorta(c,luogo,p);
+            const {p,luogo}=negozio, q=D.scortaSede(c,negozio,p);
             if (!pronto(negozio)) return {tipo:'riattiva',sede:negozio};
-            if (!q && D.inArrivo(c,luogo,p)) return {tipo:'attendi',p,luogo};
+            if (!q && D.arriviSede(c,negozio,p)) return {tipo:'attendi',p,luogo};
+            if(!q && negozio.inventarioDedicato)return {tipo:'inventario',sede:negozio};
             if (!q && D.quotazione(s,luogo,p).disponibili) return {tipo:'compra',p,luogo,richiesto:30};
             if (!q) return {tipo:'cerca',p,luogo};
             if (s.mese===1) return {tipo:s.aperto ? 'mese' : 'giorno',sede:negozio};
@@ -236,6 +264,7 @@
         const mancante=pianoProduzione(s,c).fabbisogni.find(x=>x.scoperto && !x.scorte &&
             (s.mese===1 || impianti.some(z=>z.aperta && z.luogo===x.luogo && (!z.eta || z.ultimo.causa) &&
                 D.prodotti[z.p].input.some(([p])=>p===x.p))));
+        if(mancante?.sede)return {tipo:'inventario',sede:c.sedi.find(x=>x.id===mancante.sede)};
         if (mancante && D.quotazione(s,mancante.luogo,mancante.p).disponibili) {
             return {tipo:'compra',p:mancante.p,luogo:mancante.luogo,richiesto:mancante.scoperto};
         }
@@ -264,10 +293,136 @@
                 richieste.set(k,(richieste.get(k)||0)+manca*dose);
             }
             const sedi=c.sedi.filter(x=>x.tipo==='impianto' && x.p===i).sort((a,b)=>
-                Number(b.aperta && !!b.personale)-Number(a.aperta && !!a.personale) || D.distanza(s,luogo,a.luogo)-D.distanza(s,luogo,b.luogo));
+                Number(!!(b.aperta && b.personale && b.ritmo))-Number(!!(a.aperta && a.personale && a.ritmo)) || D.distanza(s,luogo,a.luogo)-D.distanza(s,luogo,b.luogo));
             const deposito=D.connessi(s,luogo).find(k=>k!==luogo && D.scorta(c,k,i)>0);
             return {p:i,completa,richiesta,scorte,arrivi,manca,sede:sedi[0],deposito};
         }).sort((a,b)=>D.prodotti[a.p].livello-D.prodotti[b.p].livello || a.p-b.p);
+    }
+
+    function reteFiliera(s,c,p,luogo,q,arrivo) {
+        const piano = pianoFiliera(s,c,p,luogo,q,true);
+        const attiva = x => x.aperta && x.personale>0 && (x.tipo==='deposito' || x.ritmo>0);
+        const produzione = new Map(piano.map(n=>[n.p,n.sede]));
+        const sbocchi = D.destinazioniRotta(c,p).filter(x=>x.luogo===luogo && x.tipo===arrivo);
+        const finale = sbocchi.find(attiva) || sbocchi[0];
+        const tratte = [];
+        function tratta(bene,dest,prodottoDest,quantita) {
+            const target = Math.min(5000,quantita);
+            const r = {p:bene,dest,prodottoDest,quantita,target};
+            if (!dest) return {...r,stato:'destinazione'};
+            const scorte = D.scortaSede(c,dest,bene), viaggio = D.arriviSede(c,dest,bene);
+            const fonti = D.sorgentiRotta(c,bene).filter(x=>x.id!==dest.id);
+            const regola = (c.rotteFiliera || []).find(z=>z.a===dest.id && fonti.some(x=>x.id===z.da && (z.p??x.p)===bene));
+            const comune = x => x.luogo===dest.luogo && D.idInventario(x)===D.idInventario(dest);
+            const origine = fonti.find(x=>x.id===regola?.da) || fonti.filter(x=>dest.tipo!=='deposito'||x.tipo==='impianto').sort((a,b)=>
+                Number(attiva(b))-Number(attiva(a)) || Number(comune(b))-Number(comune(a)) ||
+                Number(D.scortaSede(c,b,bene)>0)-Number(D.scortaSede(c,a,bene)>0) ||
+                D.distanza(s,a.luogo,dest.luogo)-D.distanza(s,b.luogo,dest.luogo))[0];
+            const stato = !attiva(dest)?'ferma':regola?'automatica':!origine?'fonte':!attiva(origine)?'origineFerma':comune(origine)?'locale':'proposta';
+            return {...r,origine,scorte,viaggio,regola,stato};
+        }
+        // Risali dallo sbocco scelto. Somma le richieste dei rami che usano lo stesso impianto.
+        const richieste=new Map();
+        function richiedi(bene,dest,prodottoDest,unita) {
+            if (!richieste.has(bene)) richieste.set(bene,new Map());
+            const destinazioni=richieste.get(bene),chiave=dest?.id || 'manca:'+prodottoDest;
+            const precedente=destinazioni.get(chiave);
+            if(precedente) precedente.unita+=unita;
+            else destinazioni.set(chiave,{dest,prodottoDest,unita});
+        }
+        richiedi(p,finale,null,q);
+        for(const n of [...piano].reverse()) {
+            const impianti=new Map();
+            for(const {dest,prodottoDest,unita} of richieste.get(n.p)?.values() || []) {
+                let r=tratta(n.p,dest,prodottoDest,unita);
+                const visitati=new Set();
+                while(true) {
+                    const gia=tratte.find(z=>z.p===r.p && z.dest && z.dest.id===r.dest?.id);
+                    if(gia){gia.quantita+=unita;gia.target=Math.min(5000,gia.quantita);}
+                    else tratte.push(r);
+                    if(r.origine?.tipo!=='deposito' || visitati.has(r.origine.id))break;
+                    visitati.add(r.origine.id);
+                    r=tratta(n.p,r.origine,null,unita);
+                }
+                const sede=r.origine?.tipo==='impianto'?r.origine:produzione.get(n.p);
+                impianti.set(sede,(impianti.get(sede)||0)+unita);
+            }
+            for(const [sede,unita] of impianti){
+                for(const [bene,dose] of D.prodotti[n.p].input) richiedi(bene,sede,n.p,unita*dose);
+            }
+        }
+        // Più utilizzatori nello stesso inventario attingono alla stessa scorta obiettivo.
+        const obiettivi=new Map();
+        const inventario=r=>r.p+':'+r.dest.luogo+':'+(D.idInventario(r.dest)||'comune');
+        for(const r of tratte) if(r.dest) obiettivi.set(inventario(r),(obiettivi.get(inventario(r))||0)+r.quantita);
+        for(const r of tratte) if(r.dest) r.target=Math.min(5000,obiettivi.get(inventario(r)));
+        tratte.reverse();
+        return tratte;
+    }
+
+    function collegaFiliera(s,c,d) {
+        if (!Number.isSafeInteger(d.p) || !D.prodotti[d.p] || !Number.isSafeInteger(d.luogo) || !D.citta[d.luogo] ||
+            !Number.isSafeInteger(d.q) || d.q<1 || d.q>100 || !['negozio','deposito'].includes(d.arrivo)) return 'Piano di filiera non valido.';
+        const nuove = reteFiliera(s,c,d.p,d.luogo,d.q,d.arrivo).filter(r=>r.stato==='proposta');
+        if (!nuove.length) return 'Nessun nuovo collegamento disponibile.';
+        const prova = {...c,rotteFiliera:(c.rotteFiliera || []).map(r=>({...r}))};
+        for (const r of nuove) {
+            const errore = D.configuraRotta(prova,r.origine.id,r.dest.id,r.target,r.p);
+            if (errore) return errore;
+        }
+        c.rotteFiliera=prova.rotteFiliera;
+        return {collegate:nuove.length};
+    }
+
+    // Confronto indicativo dei costi con volumi mensili omogenei; la logistica resta separata.
+    function confrontoApprovvigionamento(s,c,p,luogo,q) {
+        if(!D.prodotti[p]||!D.citta[luogo]||!Number.isSafeInteger(q)||q<1)return null;
+        const mercato=D.quotazione(s,luogo,p),acquisto=D.prezzoGrado(mercato,'standard');
+        const esistente=c.sedi.filter(x=>x.tipo==='impianto' && x.p===p && x.aperta && x.personale && x.ritmo)
+            .sort((a,b)=>D.distanza(s,luogo,a.luogo)-D.distanza(s,luogo,b.luogo))[0];
+        const progetto=esistente?null:comuneFiliera(s,c,p,luogo);
+        if(!esistente && !progetto?.preventivo?.totale)return {q,acquisto,disponibili:mercato.disponibili,totaleAcquisto:acquisto*q};
+        const v=progetto?.preventivo;
+        const x=esistente||{tipo:'impianto',p,luogo:progetto.luogo,livello:1,turni:1,salario:100,ritmo:75,stato:100,morale:78,formazione:0,
+            aperta:true,personale:v.personale,approvv:'misto',qualitaAcquisti:'standard',obiettivo:0,valore:v.totale,terreno:v.terreno,
+            fattoreLotto:v.lotto?.capacita,costiLotto:v.lotto?D.zoneLotti[v.lotto.zona].costi:1};
+        const stima=stimaImpianto(s,c,x,q),costi=D.costiMensiliSede(s,x);
+        const fissi=costi.stipendi+costi.fissi+costi.tasseLocali+costi.ammortamenti;
+        const nolo=x.luogo===luogo?0:D.nolo(s,x.luogo,luogo,q,c);
+
+        const monetari=fissi-costi.ammortamenti, investimento=esistente?0:v.totale;
+        const noloUnitario=x.luogo===luogo?0:D.noloUnitario(s,x.luogo,luogo,c);
+        const differenza=acquisto-stima.costo-noloUnitario;
+        const risparmio=acquisto*q-stima.costo*q-nolo-monetari;
+        const materiali=sum(stima.input.map(l=>Math.max(0,q*l.dose-l.scorte-l.inArrivo)*D.prezzoGrado(D.quotazione(s,x.luogo,l.p),x.qualitaAcquisti)));
+        const circolante=Math.ceil(materiali+q*stima.variabile+nolo+monetari);
+        const cassaLibera=D.cassa(c)-investimento-circolante-D.riservaDirezione(c);
+        const fattibile=!v?.errore && stima.possibile>=q && cassaLibera>=0;
+        const soglia=f=>differenza>0?Math.ceil(f/differenza):null;
+        return {q,acquisto,disponibili:mercato.disponibili,totaleAcquisto:acquisto*q,produzione:{luogo:x.luogo,
+            investimento:esistente?0:v.totale,variabile:stima.costo,fissi,nolo,totale:stima.costo*q+fissi+nolo,capacita:stima.capacita,
+            idSede:esistente?.id||null,monetari,circolante,risparmio,pareggioCassa:soglia(monetari),pareggioEconomico:soglia(fissi),
+            cassaLibera,
+            rientro:!esistente && fattibile && risparmio>0?(investimento+circolante)/risparmio:null,
+            collo:stima.collo||(cassaLibera<0?'Primo mese non coperto dopo la riserva di cassa.':''),possibile:stima.possibile,fattibile,errore:v?.errore||'',esistente:!!esistente}};
+    }
+
+    function annotaPiano(s,c,{p,luogo,q}) {
+        if(!Number.isSafeInteger(p)||!Number.isSafeInteger(luogo)||!Number.isSafeInteger(q)||q<1||q>20000)return 'Piano non valido.';
+        const v=confrontoApprovvigionamento(s,c,p,luogo,q),z=v?.produzione;
+        if(!z)return 'Nessun progetto produttivo disponibile.';
+        const piani=c.previsioniFiliera||[];
+        if(piani.some(r=>r.p===p && r.luogo===luogo && s.mese<=r.mese+3))return 'Il confronto trimestrale è già in corso.';
+        const piano={p,luogo,q,mese:s.mese,origine:z.luogo,sede:z.idSede,prezzo:v.acquisto,
+            investimento:z.investimento,costoFabbrica:z.totale-z.nolo,consuntivi:[]};
+        const conservati=piani.filter(r=>r.p!==p||r.luogo!==luogo);
+        if(conservati.length>=32){
+            const i=conservati.findIndex(r=>s.mese>r.mese+3);
+            if(i<0)return 'Sono già attivi 32 confronti trimestrali.';
+            conservati.splice(i,1);
+        }
+        c.previsioniFiliera=[...conservati,piano];
+        return '';
     }
 
     function comuneFiliera(s,c,p,luogo) {
@@ -281,5 +436,5 @@
         return alternativa;
     }
 
-    Object.assign(D,{pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    Object.assign(D,{annotaPiano,reteFiliera,collegaFiliera,valutaAvvio,confrontaComuni,confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

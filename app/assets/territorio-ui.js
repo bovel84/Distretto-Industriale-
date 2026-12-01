@@ -24,6 +24,11 @@
             ${config.obiettivo !== 'libera' ? `<div><small>${E(obiettivo.nota)}</small><div><b>${E(progressi)}</b></div></div>` : ''}`);
     }
 
+    function settoriCongiuntura(s){
+        const dati=Object.entries(D.settori).map(([id,nome])=>({nome,...D.congiunturaSettore(s,id)})).sort((a,b)=>b.domanda-a.domanda);
+        return card('Congiuntura per settore', '<small>Pressione aggiuntiva sulla domanda e sui costi di lavorazione. Non rappresenta una previsione dei ricavi.</small>'+
+            table(['Settore','Domanda','Costi industriali'],dati.map(x=>[E(x.nome),U.valore(x.domanda-1,()=>P(x.domanda-1)),U.valore(1-x.costi,()=>P(x.costi-1))])));
+    }
     U.views.quadro = () => {
         const s = U.s;
         const c = U.own();
@@ -58,26 +63,23 @@
                 ${stat('Utile ultimo mese',r ? M(r.utile) : '—',r ? M(r.ricavi)+' di ricavi' : 'Primo mese da chiudere',r ? U.status(r.utile) : '')}
                 ${stat('Debiti bancari',M(b.mutui),N(lavoro)+' '+U.plural(lavoro,'addetto','addetti'))}
             </div>
-            ${quadroScenario(s)}
-            ${avvisi.length ? card('Scadenze da gestire',`<p>${avvisi.map(E).join(' · ')}</p><div>${btn('Apri bilancio','go','bilancio')}</div>`,'banner-note') : ''}
-            <div class="grid">
-                ${card(ciclo.nome,`<p><b>${E(evento.nome)}</b>. ${E(evento.nota)}</p><div class="row">${pill('Tasso base '+P(m.tasso))}
+            ${U.pannelli('Pannelli del riepilogo',[
+                ['societa','Attività',()=>card('Attività della società',`${stato}<div class="row">${pill(N(attive.filter(x => x.tipo === 'impianto').length)+' linee')}
+                    ${pill(N(attive.filter(x => x.tipo === 'negozio').length)+' negozi')}${pill(N(gruppo.length)+' società amministrate')}</div>
+                    ${U.spark(patrimonio,'Patrimonio netto',M)}`)],
+                ['economia','Economia',()=>card(ciclo.nome,`<p><b>${E(evento.nome)}</b>. ${E(evento.nota)}</p><div class="row">${pill('Tasso base '+P(m.tasso))}
                     ${pill('Spesa reale '+P(m.spesa-1)+' sul livello iniziale')}
                     ${pill('Energia '+P(m.energia-1)+' sul livello iniziale')}${pill('Inflazione annua '+P(m.inflazione))}</div>
-                    ${U.spark(m.storia.slice(-12).map(x => x.tasso),'Tasso base',P)}`,'hero')}
-                ${card('Attività della società',`${stato}<div class="row">${pill(N(attive.filter(x => x.tipo === 'impianto').length)+' linee')}
-                    ${pill(N(attive.filter(x => x.tipo === 'negozio').length)+' negozi')}${pill(N(gruppo.length)+' società amministrate')}</div>
-                    ${U.spark(patrimonio,'Patrimonio netto',M)}`)}
-            </div>
-            <div class="grid">
-                ${card('Incassi e pagamenti in arrivo',prossime.length ? table(['Fattura','Scadenza','Importo'],prossime.map(f =>
+                    ${U.spark(m.storia.slice(-12).map(x => x.tasso),'Tasso base',P)}`,'hero')+settoriCongiuntura(s)],
+                ['scadenze','Scadenze',()=> (avvisi.length ? card('Scadenze da gestire',`<p>${avvisi.map(E).join(' · ')}</p><div>${btn('Apri bilancio','go','bilancio')}</div>`,'banner-note') : '')+
+                    card('Incassi e pagamenti in arrivo',prossime.length ? table(['Fattura','Scadenza','Importo'],prossime.map(f =>
                     [E(f.nome),U.date(f.mese),U.valore(f.tipo === 'attiva' ? f.importo : -f.importo)])) :
-                    no('Le fatture delle commesse e degli acquisti a credito compaiono qui.'))}
-                ${card('Notizie economiche',news.length ? `<ul>${news.map(x => `<li><small>${U.date(x.mese)}</small><br>${E(x.testo)}</li>`).join('')}</ul>` :
-                    no('Le decisioni dei rivali e le notizie del gruppo compaiono dopo la chiusura.'))}
-            </div>
-            ${card('Traguardi',`<div class="row between"><small>${obiettivi.filter(x => x.fatto).length} su ${obiettivi.length} raggiunti</small></div>
-                <div class="grid">${obiettivi.map(x => `<div class="lesson"><b>${x.fatto ? '✓ ' : ''}${E(x.titolo)}</b><br><small>${E(x.testo)}</small></div>`).join('')}</div>`)}`;
+                    no('Le fatture delle commesse e degli acquisti a credito compaiono qui.'))],
+                ['notizie','Notizie',()=>card('Notizie economiche',news.length ? `<ul>${news.map(x => `<li><small>${U.date(x.mese)}</small><br>${E(x.testo)}</li>`).join('')}</ul>` :
+                    no('Le decisioni dei rivali e le notizie del gruppo compaiono dopo la chiusura.'))],
+                ['traguardi','Traguardi',()=>quadroScenario(s)+card('Traguardi',`<div class="row between"><small>${obiettivi.filter(x => x.fatto).length} su ${obiettivi.length} raggiunti</small></div>
+                    <div class="grid">${obiettivi.map(x => `<div class="lesson"><b>${x.fatto ? '✓ ' : ''}${E(x.titolo)}</b><br><small>${E(x.testo)}</small></div>`).join('')}</div>`)]
+            ])}`;
     };
 
     const visteMappa = {
@@ -85,14 +87,27 @@
         domanda:{nome:'Domanda',colore:'#527c9a',legenda:'Domanda stimata del prodotto e potere d’acquisto locale'},
         costi:{nome:'Costi',colore:'#a96042',legenda:'Terreno industriale e salario base mensile'},
         quote:{nome:'Quote',colore:'#87649f',legenda:'Quota del primo operatore locale sul volume venduto'},
+        settori:{nome:'Settori',colore:'#55778e',legenda:'Variazione mensile del settore del prodotto selezionato. Verde in crescita, rosso in calo.'},
+        abitanti:{nome:'Abitanti',colore:'#538568',legenda:'Popolazione attuale e variazione del mese. Tocca un comune per vedere i bisogni.'},
         logistica:{nome:'Logistica',colore:'#59805b',legenda:'Nolo per spedire 50 unità al nodo più vicino'}
     };
     const movimentiMappa = new Map();
     let gestiMappa = 0;
+    let mezziAtlante=new Map(),ultimoTraffico=null,fotogrammaTraffico=0;
     const uid = i => D.comune(U.s,i);
     const classeSede = (x,allarmi) => !x.aperta ? 'sospesa' : allarmi.has(x.id) ? 'ferma' : 'owned';
 
     function misureMappa(s,c,i,p,visuale,occupati) {
+        if(visuale==='settori'){
+            const id=D.prodotti[p].settoreId,v=s.settoriLocali?.[i+':'+id],delta=v?.delta||0;
+            return {intensita:v?Math.min(1,.2+Math.abs(delta)/10):0,colore:v?(delta>0?'#428955':delta<0?'#b45847':'#727f89'):'#9da3a3',
+                nota:D.settori[id]+' · '+(v?(delta>0?'▲ +':delta<0?'▼ ':'= ')+U.decimi.format(delta)+' punti':'nessun dato')};
+        }
+        if (visuale==='abitanti') {
+            const v=s.vitaComuni[i];
+            const delta=v ? ' · '+(v.variazione>0?'+':'')+N(v.variazione)+' nel mese' : '';
+            return {intensita:Math.min(1,Math.sqrt(s.pop[i]/85000)),nota:N(s.pop[i])+' abitanti'+delta};
+        }
         if (visuale === 'base') return {intensita:0,nota:D.portuale(s,i) ? 'Scalo commerciale' : D.comune(s,i).tipo};
         if (visuale === 'costi') {
             const lotti = (s.mondo?.lotti[i] || []).filter(l => l.zona === 'industriale' && !occupati.has(l.id));
@@ -118,46 +133,10 @@
         return {intensita:Math.min(1,profilo.potere*(.20+spazio*.8)),nota:N(m.voce.domanda)+' u. · '+P(spazio)+' scoperta'};
     }
 
-    function territorioSvg(zona,strade,flussi,marcatori,indicatori) {
-        const terreni = [
-            'M0 0h100v27L82 33 66 24 52 26 38 19 29 29 10 32 0 26Z',
-            'M0 0h100v36L89 29 76 35 61 23 49 31 28 21 22 32 7 27 0 31Z',
-            'M0 0h100v31L89 23 69 35 54 22 38 20 18 29 0 27Z',
-            'M0 0h100v23L78 27 56 20 28 38 11 34 0 26Z'
-        ];
-        const acque = [
-            'M100 83l-11 4-9 6-5 7h25Z','',
-            'M100 84l-18 1-15 6-17 1-16 4-18 1-16 2v1h100Z',
-            'M100 48l-8 21-5 10-7 8-5 13h25Z'
-        ];
-        const traccia = ([a,b],css) => {
-            const x = uid(a),y = uid(b);
-            return `<line class="${css}" x1="${x.x}" y1="${x.y}" x2="${y.x}" y2="${y.y}"/>`;
-        };
-        return `<div class="map-console"><div class="map-frame" data-map="true" aria-label="${E(D.regioni[zona])}">
-            <div class="atlas-layer"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <defs>
-                    <pattern id="bosco" width="3.2" height="3.4" patternUnits="userSpaceOnUse">
-                        <path d="M.3 2.7 1.6 .5 2.9 2.7Z" fill="#849d71" opacity=".59"/>
-                    </pattern>
-                    <pattern id="campi" width="3.1" height="3.7" patternUnits="userSpaceOnUse" patternTransform="rotate(31)">
-                        <path d="M0 1h3.1m-3.1 1.6h3.1" stroke="#ab996d" opacity=".57" stroke-width=".18"/>
-                    </pattern>
-                    <pattern id="reticolo" width="10" height="10" patternUnits="userSpaceOnUse">
-                        <path d="M0 10V0h10" fill="none" stroke="#8d9b78" opacity=".25" stroke-width=".18"/>
-                    </pattern>
-                </defs>
-                <path fill="#c7d4ad" d="${terreni[zona]}"/>
-                <path fill="none" stroke="#8f9b75" stroke-width=".32" d="M5 14l8-8 9 8 8-5m6 6 10-10 12 13 9-9 8 9m6-6 9-8 10 7"/>
-                <path fill="url(#bosco)" d="M4 15l18-5 9 11-6 15-13 2-9-11Z M74 22l17-6 6 12-2 15-9 4-10-7Z"/>
-                <path fill="url(#campi)" d="M6 49l25-12 18 9 12 16-9 19-12 14-23-7-12-14z M61 50l12-5 11 9-3 14-8 8-11-9z"/>
-                <path fill="#afced2" d="${acque[zona]}"/>
-                <path fill="none" stroke="#82aeb7" stroke-width=".85" d="M54 0C49 16 59 30 53 43S58 66 56 77 67 87 66 98"/>
-                <rect width="100" height="100" fill="url(#reticolo)"/>
-                ${indicatori}${strade.map(x => traccia(x,'map-link')).join('')}${flussi.map(x => traccia(x,'map-flow')).join('')}
-            </svg>${marcatori}</div>
-            <span class="map-north" aria-hidden="true">↑ N</span>
-            ${acque[zona] ? '<span class="map-water" aria-hidden="true">Costa commerciale</span>' : ''}</div>
+    function corniceMappa(id,nome,svg,marcatori,dettaglio='') {
+        return `<div class="map-console"><div class="map-frame" data-map="${E(id)}" aria-label="${E(nome)}">
+            <div class="atlas-layer"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${marcatori}</div>
+            <span class="map-north" aria-hidden="true">↑ N</span>${dettaglio}</div>
             <div class="map-zoom" aria-label="Ingrandimento della mappa">
                 <button type="button" aria-label="Ingrandisci" data-action="mappa-zoom" data-id="in">+</button>
                 <button type="button" aria-label="Riduci" data-action="mappa-zoom" data-id="out">−</button>
@@ -167,9 +146,81 @@
         </div>`;
     }
 
+    function territorioSvg(s,zona,strade,c,recenti,marcatori,indicatori) {
+        const fondo=U.atlante.terreno(s,zona);
+        const traccia = ([a,b],css) => `<path class="${css}${D.citta[a].zona!==D.citta[b].zona?' atlas-confine':''}"
+            d="${U.atlante.segmento(s,zona,a,b)}"/>`;
+        const entro=v=>D.citta[v.a].zona===zona||D.citta[v.b].zona===zona;
+        const vicini=U.atlante.rete(s),luoghi=new Map();
+        const tratta=(a,b)=> {
+            const k=a+':'+b;
+            if(!luoghi.has(k))luoghi.set(k,U.atlante.percorso(s,vicini,a,b));
+            return luoghi.get(k);
+        };
+        const configurate=(c.rotteFiliera||[]).flatMap(r=>{
+            const v=D.sediRotta(c,r.da,r.a,r.p);
+            return v?tratta(v.origine.luogo,v.destinazione.luogo):[];
+        });
+        const traffico=[...c.transito,...recenti].flatMap(t=>tratta(t.a,t.b));
+        const uniche=v=>[...new Map(v.filter(entro).map(r=>[Math.min(r.a,r.b)+':'+Math.max(r.a,r.b),[r.a,r.b]])).values()];
+        mezziAtlante=new Map();
+        const mezzi=F.mappaFlussi!==false&&F.mappaMezzi!==false?c.transito.map(t=>{
+            const tratte=tratta(t.a,t.b);
+            if(!tratte.some(entro))return '';
+            const frazione=U.atlante.progresso(s,t);
+            const m=U.atlante.proietta(s,zona,U.atlante.posizione(s,tratte,frazione));
+            const nome=D.prodotti[t.p].nome+' · '+N(D.quantitaLotti(t.lotti))+' u. · '+D.citta[t.a].nome+' → '+D.citta[t.b].nome;
+            mezziAtlante.set(t.id,{tratte,frazione,zona});
+            const segui=F.spedizioneAtlante===t.id;
+            return `<button type="button" class="atlas-mezzo${segui?' seguito':''}" data-mezzo="${E(t.id)}"
+                data-action="atlante-spedizione" data-id="${E(c.id+':'+t.id)}" aria-label="${E(nome)}" title="${E(nome)}"
+                style="--x:${m?.x??0}%;--y:${m?.y??0}%"${m?'':' hidden'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h12v10H2zm12 5h4l3 3v2h-7z"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>`;
+        }).join(''):'';
+        const t=c.transito.find(v=>v.id===F.spedizioneAtlante);
+        const inEvidenza=t?uniche(tratta(t.a,t.b)):[];
+        const svg=fondo.svg+indicatori+
+            (F.mappaStrade!==false?strade.map(x=>traccia(x,'map-link-bordo')+traccia(x,'map-link')).join(''):'')+
+            (F.mappaCollegamenti!==false?uniche(configurate).map(x=>traccia(x,'atlas-rotta')).join(''):'')+
+            (F.mappaFlussi!==false?uniche(traffico).map(x=>traccia(x,'map-flow')).join('')+
+                inEvidenza.map(x=>traccia(x,'atlas-seguito')).join(''):'');
+        return corniceMappa('regione:'+U.atlante.seme(s)+':'+zona,D.regioni[zona],svg,marcatori+mezzi,
+            fondo.costa?'<span class="map-water" aria-hidden="true">Costa commerciale</span>':'');
+    }
+
+    function animaTraffico(frame) {
+        cancelAnimationFrame(fotogrammaTraffico);
+        const nodi=[...frame.querySelectorAll('[data-mezzo]')];
+        const precedente=ultimoTraffico;
+        ultimoTraffico={mappa:frame.dataset.map,azienda:societaAtlante(U.s).id,mezzi:mezziAtlante};
+        if(!nodi.length||precedente?.mappa!==frame.dataset.map||precedente.azienda!==ultimoTraffico.azienda||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+        const passi=nodi.flatMap(el=>{
+            const id=el.dataset.mezzo,v=mezziAtlante.get(id),prima=precedente.mezzi.get(id);
+            return prima&&prima.frazione<v.frazione?[{el,v,inizio:prima.frazione}]:[];
+        });
+        if(!passi.length)return;
+        const tempo=performance.now(),s=U.s;
+        const aggiorna=ora=>{
+            if(!frame.isConnected)return;
+            const avanzamento=Math.min(1,(ora-tempo)/480);
+            for(const {el,v,inizio} of passi){
+                const p=U.atlante.proietta(s,v.zona,U.atlante.posizione(s,v.tratte,inizio+(v.frazione-inizio)*avanzamento));
+                el.hidden=!p;
+                if(p){el.style.setProperty('--x',p.x+'%');el.style.setProperty('--y',p.y+'%');}
+            }
+            if(avanzamento<1)fotogrammaTraffico=requestAnimationFrame(aggiorna);
+        };
+        aggiorna(tempo);
+    }
+
     function posizioneMappa(frame) {
-        if (!movimentiMappa.has(F.zona)) movimentiMappa.set(F.zona,{z:1,x:0,y:0});
-        const stato = movimentiMappa.get(F.zona);
+        const id=frame.dataset.map;
+        if (!movimentiMappa.has(id)) {
+            if(movimentiMappa.size>=40)movimentiMappa.delete(movimentiMappa.keys().next().value);
+            movimentiMappa.set(id,{z:1,x:0,y:0});
+        }
+        const stato = movimentiMappa.get(id);
         const w = frame.clientWidth, h = frame.clientHeight;
         stato.x = D.clamp(stato.x, w*(1-stato.z),0);
         stato.y = D.clamp(stato.y, h*(1-stato.z),0);
@@ -190,7 +241,8 @@
     function interazioneMappa() {
         const frame = U.main.querySelector('[data-map]');
         gestiMappa = 0;
-        if (!frame) return;
+        if (!frame) {cancelAnimationFrame(fotogrammaTraffico);ultimoTraffico=null;return;}
+        animaTraffico(frame);
         const posizione = posizioneMappa(frame);
         const puntatori = new Map();
         let mosso = false;
@@ -294,13 +346,47 @@
             if (!gruppo.length) return '';
             const liberi = gruppo.filter(l => !occupati.has(l.id));
             return `<details class="zone-group"><summary>${E(v.nome)} · ${liberi.length} lotti liberi su ${gruppo.length}</summary>
-                <div class="lot-list">${gruppo.map(l => `<button type="button" data-action="lotto-mappa" data-id="${l.id}">
-                    <b>Lotto ${l.id.split('-')[1]}${l.prodotto !== null ? ' · '+E(D.prodotti[l.prodotto].nome) : ''}</b>
+                <div class="lot-list district-80">${gruppo.map(l => `<button type="button" data-action="lotto-mappa" data-id="${l.id}">
+                    <img src="arte/${occupati.has(l.id)?(l.zona==='urbana'?'negozio':l.zona==='logistica'?'deposito':'fabbrica'):'paesaggio'}.webp" alt="" loading="lazy"><b>Lotto ${l.id.split('-')[1]}${l.prodotto !== null ? ' · '+E(D.prodotti[l.prodotto].nome) : ''}</b>
                     <small>${occupati.has(l.id) ? 'Occupato' : M(D.valoreTerreno(s,l))}${l.quiete ? ' · Uso leggero' : ''}</small></button>`).join('')}</div></details>`;
         }).join('');
     }
 
-    function apriDistretto(luogo,tab='mercato') {
+    function quadroSettori(s,luogo){
+        if(!s.meseSettori)return no('Chiudi un mese per vedere come evolve l’economia locale.');
+        const righe=Object.entries(D.settori).map(([id,nome])=>({id,nome,v:s.settoriLocali[luogo+':'+id]}))
+            .filter(x=>x.v).sort((a,b)=>b.v.addetti-a.v.addetti||b.v.indice-a.v.indice);
+        if(!righe.length)return no('In questo comune non si sono ancora registrate attività di settore.');
+        const voce=righe.find(x=>x.id===F.settoreLocale)||righe[0],v=voce.v;
+        return card('Economia locale · '+U.date(s.meseSettori),label('Settore',`<select data-change="settore-locale" data-luogo="${luogo}">${righe.map(x=>option(x.id,x.nome,voce.id)).join('')}</select>`)+
+            `<div class="stats">${stat('Indice di attività',U.decimi.format(v.indice),(v.delta>0?'+':'')+U.decimi.format(v.delta)+' punti nel mese')}
+            ${stat('Addetti',N(v.addetti))}${stat('Produzione',N(v.prodotte)+' u.')}${stat('Vendite locali',N(v.vendute)+' u.')}
+            ${stat('Merci ricevute',N(v.ricevute)+' u.','Consegne da altri comuni')}</div>
+            ${U.spark(v.storico,'Indice di attività · base 100',n=>U.decimi.format(n))}
+            <small>L’indice segue produzione, vendite e utilizzo delle sedi. Le forniture arrivate pesano di più dove impianti e negozi lavorano.</small>`);
+    }
+    U.changes['settore-locale']=(id,el)=>{F.settoreLocale=id;apriDistretto(Number(el.dataset.luogo),'settori');};
+
+    function vitaLocale(s,luogo) {
+        const v=s.vitaComuni[luogo];
+        if (!v) return no('I dati sui bisogni e sulla popolazione arrivano dopo la prima chiusura mensile.');
+        const flussi=(s.migrazioniInterne||[]).filter(r=>r.da===luogo||r.a===luogo);
+        const movimenti=v.migrazioneEsterna===undefined?'':`<details><summary>Da dove arrivano e dove si trasferiscono</summary>
+            ${flussi.map(r=>`<div>${E(D.citta[r.da].nome)} → ${E(D.citta[r.a].nome)} · ${N(r.q)} persone</div>`).join('')||'<small>Nessun trasferimento fra comuni.</small>'}
+            <small>Saldo con territori esterni · ${N(v.migrazioneEsterna)}</small></details>`;
+        return card('Bisogni locali · '+U.date(v.mese),`<div class="row">
+            ${pill('Copertura media '+P(v.media))}${pill('Occupazione '+P(v.lavoro),'blue')}
+            ${pill('Saldo mensile '+(v.variazione>0?'+':'')+N(v.variazione),v.variazione<0?'red':'blue')}</div>
+            ${v.bisogni.map((b,i)=>`<div class="vita-bisogno"><b>${E(D.panieri[i].nome)}</b><span>${P(b.copertura)} coperto</span>
+            <progress value="${b.copertura}" max="1" aria-label="${E(D.panieri[i].nome)}"></progress>
+            <small>${P(b.locale)} della domanda servita da negozi locali</small></div>`).join('')}
+            <small>La copertura considera disponibilità, forniture esterne e prezzi. Lavoro e bisogni influenzano chi arriva e chi parte.</small>`)+
+            card('Popolazione',`<div class="row">${pill('Saldo naturale '+N(v.saldoNaturale))}
+                ${pill('Saldo migratorio '+(v.migrazione>0?'+':'')+N(v.migrazione))}${v.industria!==undefined?pill('Pressione dei settori '+(v.industria>0?'+':'')+N(v.industria)):''}</div>`+
+                movimenti+U.spark(v.storico,'Abitanti',N));
+    }
+
+    function apriDistretto(luogo,tab='vita') {
         const s=U.s,c=U.own(),l=D.comune(s,luogo),t=D.profilo(s,luogo);
         const occupati=D.terreniOccupati(s);
         const sedi=c.sedi.filter(x=>x.luogo===luogo);
@@ -322,14 +408,17 @@
         const risorse=risorseDistretto(s,luogo);
         U.apri(l.nome,`<div class="stats">${stat('Abitanti',N(s.pop[luogo]))}${stat('Reddito',M(t.reddito))}
             ${stat('Salario',M(D.round(l.paga*s.macro.salario)))}${stat('Oneri',P(t.tassa))}</div>
-            <div class="segment">${btn('Mercato','distretto-tab',luogo+':mercato',tab==='mercato'?'active':'')}
+            <div class="segment">${btn('Vita locale','distretto-tab',luogo+':vita',tab==='vita'?'active':'')}
+                ${btn('Settori','distretto-tab',luogo+':settori',tab==='settori'?'active':'')}
+                ${btn('Mercato','distretto-tab',luogo+':mercato',tab==='mercato'?'active':'')}
+                ${btn('Apri mappa lotti','mappa-distretto',luogo)}
                 ${btn('Costruisci','distretto-tab',luogo+':costruisci',tab==='costruisci'?'active':'')}${btn('Servizi','distretto-tab',luogo+':servizi',tab==='servizi'?'active':'')}</div>
-            ${tab==='mercato'? `<div class="gapped">${label('Prodotto',`<select data-change="prodotto-distretto" data-luogo="${luogo}">${U.prodotti(p)}</select>`)}
+            ${tab==='vita'?vitaLocale(s,luogo):tab==='settori'?quadroSettori(s,luogo):tab==='mercato'? `<div class="gapped">${label('Prodotto',`<select data-change="prodotto-distretto" data-luogo="${luogo}">${U.prodotti(p)}</select>`)}
                 ${table(['Bene','Domanda','Offerta','Prezzo'],righe)}
                 <details><summary>?</summary><small>Offerta come venduto nei mercati rilevati, altrimenti capacità stimata. Prezzo medio delle vendite locali o listino.</small></details>
                 ${btn('Scambi','mercato-luogo',luogo)}</div>`:
                 tab==='costruisci'?`<div class="gapped">${table(['Edificio','Terreno','Cantiere','ROI annuo'],tipi)}
-                    <details><summary>?</summary><small>ROI operativo sul capitale iniziale, stimato ai listini attuali. Usa il prodotto selezionato e la capacità utilizzabile. Magazzini senza ricavo diretto.</small></details>
+                    <details><summary>?</summary><small>ROI operativo sul capitale iniziale, stimato ai listini attuali. Ipotesi: ritmo al 75%, acquisti misti e vendita delle eccedenze degli impianti al grossista senza scorta minima. Magazzini senza ricavo diretto.</small></details>
                     <div class="district-list">${lottiDistretto(s,luogo,occupati)}</div></div>`:
                 `<div class="gapped"><div class="row">${D.portuale(s,luogo)?pill('Porto','blue'):''}${pill(N(D.posti(s,luogo))+' candidati')}
                     ${pill('Infrastruttura '+P(t.infrastruttura))}
@@ -363,18 +452,104 @@
                     ${q.errore ? `<small class="down">${E(q.errore)}</small>` : ''}`}
             ${mercatoDistretto(s,luogo,p)}
             <div class="row line">${btn('Torna al distretto','luogo-mappa',luogo)}
+            ${proprietario?btn('Scheda del proprietario','atlante-proprietario',proprietario.societa+':'+proprietario.sede):''}
             ${!proprietario ? btn('Costruisci qui','build-lotto',id,'primary') : proprietario.societa===c.id ? btn('Gestisci sede','sede',proprietario.sede,'primary') : ''}</div></div>`,'cassetto');
     }
 
+    function toggleMappa(nome,id,attivo) {
+        return `<button type="button" data-action="toggle-atlante" data-id="${E(id)}" aria-pressed="${attivo}">${E(nome)}</button>`;
+    }
+
+    const societaAtlante=s=>s.societa[F.atlanteSocieta]||U.own();
+    function selettoreAtlante(s,c) {
+        const panoramica=s.fondazioneInAttesa ? option(D.CAPOGRUPPO,'Panoramica del territorio',c.id) : '';
+        return label('Società sulla mappa',`<select data-change="atlante-societa">
+            ${panoramica}${D.societaAttive(s).sort((a,b)=>a.nome.localeCompare(b.nome,'it')).map(v=>option(v.id,v.nome,c.id)).join('')}
+            </select>`);
+    }
+
+    function riepilogoDistretto(s,c,luogo,occupati,inRegione=true) {
+        const comune=D.comune(s,luogo);
+        const profilo=D.profilo(s,luogo);
+        const presenti=Object.values(s.societa).filter(a=>a.sedi.some(x=>x.luogo===luogo));
+        const attive=presenti.flatMap(a=>a.sedi.filter(x=>x.luogo===luogo&&x.aperta&&x.personale));
+        const edificabili=(s.mondo?.lotti[luogo]||[]).filter(x=>!occupati.has(x.id));
+        const inViaggio=c.transito.filter(t=>t.b===luogo);
+        const delta=s.vitaComuni[luogo]?.variazione;
+        return card(comune.nome,`<div class="row">${pill(comune.tipo)}${D.portuale(s,luogo)?pill('Porto commerciale','blue'):''}</div>
+            <div class="stats">${stat('Abitanti',N(s.pop[luogo]),delta===undefined?'':(delta>0?'+':'')+N(delta)+' ultimo mese')}
+                ${stat('Occupazione',P(profilo.occupazione))}${stat('Imprese presenti',N(presenti.length))}
+                ${stat('Sedi operative',N(attive.length))}${stat('Lotti liberi',N(edificabili.length))}
+                ${stat('Unità in arrivo',N(D.sum(inViaggio.map(t=>D.quantitaLotti(t.lotti)))))}</div>
+            <div class="row">${inRegione?btn('Apri distretto','mappa-distretto',luogo,'primary'):''}
+                ${btn('Dati del comune','luogo-mappa',luogo)}${btn('Mercato locale','mercato-luogo',luogo)}
+                ${btn('Scheda di '+c.nome,'societa-dettaglio',c.id)}</div>`,'atlante-riepilogo');
+    }
+
+    function vistaDistretto(s,c,occupati) {
+        const luogo=F.luogo,comune=D.comune(s,luogo),lotti=s.mondo?.lotti[luogo]||[];
+        const controlli=`<div class="row controls atlante-selettori">${label('Comune',`<select data-change="comune-distretto">${U.luoghi(luogo)}</select>`)}
+            ${selettoreAtlante(s,c)}</div>`;
+        if(!lotti.length)return card('Distretto di '+comune.nome,controlli+no('Questo salvataggio non contiene lotti catastali.')+
+            `<div class="row">${c.sedi.filter(x=>x.luogo===luogo).map(x=>
+                btn(x.tipo==='deposito'?'Magazzino':D.prodotti[x.p].nome,'sede',x.id)).join('')}</div>`);
+        const zone=U.atlante.grigliaDistretto(s,luogo,lotti);
+        const punti=zone.flatMap(z=>z.punti);
+        const perSede=new Map(punti.flatMap(v=>{
+            const o=occupati.get(v.lotto.id);
+            return o?.societa===c.id?[[o.sede,v]]:[];
+        }));
+        const flussi=(c.rotteFiliera||[]).flatMap(r=>{
+            const a=perSede.get(r.da),b=perSede.get(r.a);
+            if(!a||!b)return [];
+            return [`<path class="map-flow" marker-end="url(#freccia-distretto)" d="M${a.x},${a.y} Q50,49 ${b.x},${b.y}"/>`];
+        }).join('');
+        const definizioni=`<defs><marker id="freccia-distretto" markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto" markerUnits="strokeWidth">
+            <path d="M0 0 4 2 0 4Z" fill="#276877"/></marker><pattern id="distretto-campi" width="3" height="3" patternUnits="userSpaceOnUse">
+            <path d="M0 2h3" stroke="#f1dd97" stroke-width=".48"/></pattern></defs>`;
+        const piazzole=F.distrettoZone!==false?zone.map(v=>`<rect x="${v.x}" y="${v.y}" width="${v.larghezza}" height="${v.altezza+2}"
+            rx="2.5" fill="${v.colore}" stroke="#59634c" stroke-width=".38"/>${v.zona==='estrattiva'?
+                `<rect x="${v.x}" y="${v.y}" width="${v.larghezza}" height="${v.altezza+2}" rx="2.5" fill="url(#distretto-campi)"/>`:''}`).join(''):'';
+        const labels=F.distrettoZone!==false?zone.map(v=>`<span class="atlas-zona" style="--x:${v.x+2}%;--y:${v.y+2}%">
+            ${E(D.zoneLotti[v.zona].nome)}</span>`).join(''):'';
+        const icone=punti.map(({lotto,x,y})=>{
+            const o=occupati.get(lotto.id);
+            const nome='Lotto '+lotto.id.split('-')[1]+' · '+D.zoneLotti[lotto.zona].nome+
+                (o?' · '+s.societa[o.societa].nome:' · libero');
+            const arte=lotto.zona==='estrattiva'?'grano':o?.tipo==='deposito'?'deposito':o?.tipo==='negozio'?'negozio':'pane';
+            return `<button type="button" class="atlas-lotto ${o?'occupato':'libero'} ${o?.societa===c.id?'proprio':''} ${F.lottoAtlante===lotto.id?'seguito':''}" style="--x:${x}%;--y:${y}%"
+                data-action="lotto-mappa" data-id="${E(lotto.id)}" aria-label="${E(nome)}" title="${E(nome)}">
+                ${o?`<span class="arte-distretto arte-${arte}" aria-hidden="true"></span>`:'<span aria-hidden="true">+</span>'}</button>`;
+        }).join('');
+        const svg=definizioni+`<rect width="100" height="100" fill="#a9b480"/>${piazzole}
+            <path d="M0 49h100M50 0v100" stroke="#f8e5b8" stroke-width="4.1"/><path d="M0 49h100M50 0v100" stroke="#66726c" stroke-width="2.8"/>
+            <path d="M0 49h100M50 0v100" stroke="#dfd7a9" stroke-dasharray="2 1" stroke-width=".22"/>`+
+            (F.distrettoRotte!==false?flussi:'');
+        return `<div class="atlante-layout"><section class="card map-shell">
+            <div class="atlante-titolo"><div><h2>${E(comune.nome)}</h2><small>Seed ${U.atlante.seme(s)} · Distretto</small></div>
+                <div class="segment">${toggleMappa('Zone','zone',F.distrettoZone!==false)}
+                    ${toggleMappa('Rotte interne','rotte',F.distrettoRotte!==false)}</div></div>
+            ${controlli}${corniceMappa('distretto:'+U.atlante.seme(s)+':'+luogo,comune.nome,svg,labels+icone)}
+            <div class="row">${pill('+ Lotto libero')}${pill('Edificio · lotto occupato','blue')}${pill('Contorno verde · sede propria')}
+                ${btn('Elenco e preventivi','distretto-tab',luogo+':costruisci')}</div></section>
+            ${riepilogoDistretto(s,c,luogo,occupati,false)}</div>`;
+    }
+
     U.views.mappa = () => {
-        const s = U.s,c = U.own(),zona = F.zona,p = F.prodotto;
+        const s = U.s,c = societaAtlante(s),p = F.prodotto;
+        const t=c.transito.find(x=>x.id===F.spedizioneAtlante);
+        if(t&&(!U.pannelloSelezionato()||U.pannelloSelezionato()==='mappa')){
+            const v=posizioneSpedizione(s,t);
+            const luogo=v?(v.quota<.5?v.a:v.b):t.a;
+            if(D.citta[luogo].zona!==F.zona)selezionaLuogo(luogo);
+        }
+        const zona=F.zona;
         const vista = F.mappaLayer || 'base';
         const layer = visteMappa[vista];
+        const comune=punti => punti.includes(F.luogo)?F.luogo:punti[0];
         const punti = D.citta.flatMap((x,i) => x.zona === zona ? [i] : []);
-        const strade = D.reteStradale(s).filter(([a,b]) => punti.includes(a) && punti.includes(b));
+        const strade = D.reteStradale(s).filter(([a,b]) => punti.includes(a) || punti.includes(b));
         const recenti = [...Object.values(s.flussi),...s.ultimiFlussi].filter(f => f.id === c.id);
-        const attivi = [...c.transito,...recenti].filter(f => punti.includes(f.a) && punti.includes(f.b));
-        const flussi = [...new Map(attivi.map(f => [f.a+':'+f.b,[f.a,f.b]])).values()];
         const allarmi = new Set(D.allarmi(s,c).filter(x=>x.sede).map(x=>x.sede));
         const occupati = D.terreniOccupati(s);
         const indicatori = [], righe = [];
@@ -384,27 +559,40 @@
             const classi = sedi.map(t => classeSede(t,allarmi));
             const stato = ['ferma','owned','sospesa'].find(k=>classi.includes(k)) || '';
             const misura = misureMappa(s,c,i,p,vista,occupati);
-            if (vista!=='base') indicatori.push(`<circle class="map-halo" style="--halo:${layer.colore}" cx="${x.x}" cy="${x.y}" r="${(2+misura.intensita*7.2).toFixed(1)}"/>`);
+            if (vista!=='base') indicatori.push(`<circle class="map-halo" style="--halo:${misura.colore||layer.colore}" cx="${x.x}" cy="${x.y}" r="${(2+misura.intensita*7.2).toFixed(1)}"/>`);
             righe.push([btn(x.nome,'luogo-mappa',i,'text-button'),E(misura.nota),sedi.length ? N(sedi.length) : '—',D.portuale(s,i) ? 'Scalo' : E(x.tipo)]);
             return `<button type="button" class="map-point ${x.tipo === 'Città' ? 'urban' : ''} ${stato}"
-                style="--x:${x.x}%;--y:${x.y}%" data-action="luogo-mappa" data-id="${i}" aria-pressed="${F.luogo === i}"
+                style="--x:${x.x}%;--y:${x.y}%;--scala-abitato:${D.clamp(Math.sqrt(s.pop[i]/D.comune(s,i).abitanti),.7,1.5)}" data-action="luogo-mappa" data-id="${i}" aria-pressed="${F.luogo === i}"
                 aria-label="${E(x.nome)} · ${E(misura.nota)}${sedi.length ? ' · '+sedi.length+' sedi' : ''}" title="${E(misura.nota)}">
+                <span class="map-edificio arte-distretto arte-${D.portuale(s,i)?'deposito':sedi.some(z=>z.tipo==='impianto')?'pane':x.tipo==='Città'?'ufficio':'negozio'}" aria-hidden="true"></span>
                 <span class="dot" aria-hidden="true"></span>${sedi.length ? `<span class="map-site" aria-hidden="true">${sedi.length}</span>` : ''}
-                <span class="map-label" aria-hidden="true">${E(x.nome)}</span></button>`;
+                <span class="map-label" aria-hidden="true">${E(x.nome)}${vista==='settori'?' · '+E(misura.nota.split(' · ').pop()):vista==='abitanti'?' · '+N(s.pop[i]):''}</span></button>`;
         }).join('');
-        return `<section class="card map-shell">
+        const locale=comune(punti);
+        return U.pannelli('Pannelli del territorio',[
+            ['mappa','Mappa regionale',()=>`<div class="atlante-layout"><section class="card map-shell">
+                <div class="atlante-titolo"><div><h2>${E(D.regioni[zona])}</h2><small>Seed ${U.atlante.seme(s)}</small></div>
+                    <div class="segment" aria-label="Livelli di rete">${toggleMappa('Strade','strade',F.mappaStrade!==false)}
+                        ${toggleMappa('Collegamenti','collegamenti',F.mappaCollegamenti!==false)}
+                        ${toggleMappa('Flussi merci','flussi',F.mappaFlussi!==false)}
+                        ${toggleMappa('Mezzi','mezzi',F.mappaMezzi!==false)}</div></div>
                 <div class="segment" aria-label="Regione">${D.regioni.map((r,i) => btn(r,'zona',i,i === zona ? 'active' : '')).join('')}</div>
                 <div class="map-controls controls"><div class="segment" aria-label="Livello informativo">${Object.entries(visteMappa).map(([id,l]) =>
                     btn(l.nome,'layer-mappa',id,vista === id ? 'active' : '')).join('')}</div>
                     ${label('Prodotto di riferimento',`<select data-change="prodotto-mappa">${U.prodotti(p)}</select>`)}</div>
-                ${territorioSvg(zona,strade,flussi,marcatori,indicatori.join(''))}
-                <details class="map-legenda"><summary>Legenda e località</summary><div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
-                    ${pill('● Sede attiva','blue')}${pill('● Sospesa','warm')}${pill('● Criticità','red')}${pill('┄ Trasporto merci')}</div>
-                ${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}</details>
-            </section>
-            <details><summary>Movimenti merci</summary>${card('Ultimi movimenti',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
-              [E(D.prodotti[f.p].nome),E(D.citta[f.a].nome),E(D.citta[f.b].nome),N(f.q),M(f.costo)])) : no('Le rotte compaiono quando spedisci o attivi rifornimenti automatici.'))}
-            ${U.vistaSpedizioni(c)}</details>`;
+                <div class="row controls atlante-selettori">${selettoreAtlante(s,c)}</div>
+                ${territorioSvg(s,zona,strade,c,recenti,marcatori,indicatori.join(''))}</section>
+                ${riepilogoDistretto(s,c,locale,occupati)}</div>`],
+            ['distretto','Mappa del distretto',()=>vistaDistretto(s,c,occupati)],
+            ['legenda','Legenda e località',()=>card('Località · '+D.regioni[zona],`<div class="map-legend"><span class="halo-swatch" style="--halo:${layer.colore}" aria-hidden="true"></span><small>${layer.legenda}</small>
+                    ${pill('● Sede attiva','blue')}${pill('● Sospesa','warm')}${pill('● Criticità','red')}
+                    ${pill('Viola · Collegamento configurato')}${pill('Azzurro · Traffico osservato','blue')}${pill('Mezzo · Spedizione in corso')}
+                    ${pill('Strada tratteggiata al bordo · Altra regione')}</div>
+                ${table(['Comune',layer.nome,'Sedi proprie','Tipo'],righe)}`)],
+            ['movimenti','Movimenti merci',()=>card('Ultimi movimenti',recenti.length ? table(['Merce','Da','A','Unità','Nolo'],recenti.slice(0,24).map(f =>
+                [E(D.prodotti[f.p].nome),E(D.citta[f.a].nome),E(D.citta[f.b].nome),N(f.q),M(f.costo)])) : no('Le rotte compaiono quando spedisci o attivi rifornimenti automatici.'))+
+                U.vistaSpedizioni(c)]
+        ]);
     };
 
     function trovaProdotti() {
@@ -449,7 +637,7 @@
                 ${q?btn('Compra '+x.nome.toLocaleLowerCase('it-IT'),'filiera-compra',luogo+':'+p+':'+q,'primary'):''}
                 ${!produttivo && deposito!==undefined && manca?btn('Trasferisci scorte','filiera-trasferisci',deposito+':'+luogo+':'+p+':'+manca):''}
                 ${sede?btn('Spedisci a una sede','rotta-spedisci',sede.id)+btn('Gestisci sede','sede',sede.id,'text-button'):progetto?btn(nomeImpianto(x),'build-filiera','impianto:'+progetto.luogo+':'+p):''}
-                ${btn('Fornitori','piano-mercato',luogo+':'+p,'text-button')}
+                ${btn('Fornitori','piano-mercato',luogo+':'+p,'text-button')}${btn('Acquisto o produzione?','filiera-confronto',luogo+':'+p+':'+Math.max(1,richiesta||nodo.completa))}
             </div>
         </article>`;
     }
@@ -480,10 +668,152 @@
                 ${btn('Confronta i comuni','filiera-sbocchi',p)}${btn('Commesse','go','commesse','text-button')}</div>`,'filiera-sbocco');
     }
 
+    function selezioneFiliera(c) {
+        const profili=(F.filierePerSocieta ||= {});
+        if(!profili[c.id])profili[c.id]={prodotto:F.prodotto,viste:{}};
+        return profili[c.id];
+    }
+    function impostazioniFiliera(c) {
+        const scheda=selezioneFiliera(c);
+        return scheda.viste[scheda.prodotto] ||= {luogo:c.hq,quantita:25,arrivo:'negozio',modo:'vendi'};
+    }
+
+    // Le catene ramificate mostrano uno stadio per volta, con i collegamenti esplicitati sui nodi.
+    function mappaFiliera(c,p,piano,fasi,arrivo,luogo) {
+        const lineare=piano.every((n,i)=>{
+            const input=D.prodotti[n.p].input;
+            return i===0?!input.length:input.length===1 && input[0][0]===piano[i-1].p;
+        });
+        const separatore=lineare?'<div class="mappa-freccia" aria-hidden="true">→</div>':'';
+        const nodo=n=>{
+            const x=D.prodotti[n.p], attiva=n.sede?.aperta && n.sede.personale && n.sede.ritmo;
+            const stato=n.manca===0?'Coperto':attiva?'Sede attiva':n.sede?'Da avviare':'Da rifornire / costruire';
+            const arte=x.id==='grano'?'grano':x.id==='farina'?'mulino':x.id==='pane'?'pane':null;
+            return `<button class="mappa-nodo" data-action="filiera-fase-focus" data-id="${n.p}">${arte?`<span class="arte-distretto arte-${arte}" aria-hidden="true"></span>`:`<img src="arte/${x.risorsa?"grano":"fabbrica"}.webp" alt="">`}<strong>${E(x.nome)}</strong><small>${E(stato)}</small><span>${N(n.scorte)} in scorta comune · ${N(n.manca)} da coprire</span>${n.sede?.inventarioDedicato?`<small>Scorte dedicate: ${N(D.scortaSede(c,n.sede,n.p))}</small>`:''}${x.input.length?`<small>Riceve: ${x.input.map(([i,q])=>N(q)+' × '+E(D.prodotti[i].nome)).join(', ')}</small>`:''}</button>`;
+        };
+        const desiderato=impostazioniFiliera(c).stadio;
+        const stadio=fasi.has(desiderato)?desiderato:[...fasi.keys()].at(-1);
+        const visibili=lineare?[...fasi]:[[stadio,fasi.get(stadio)||[]]];
+        return card('La tua catena produttiva',`${lineare?'':label('Stadio nello schema',`<select data-change="stadio-filiera">
+            ${[...fasi.keys()].map(i=>option(i,'Stadio '+i,stadio)).join('')}</select>`)}
+            <div class="mappa-filiera lineare" data-filiera="${E(c.id)}:${p}:${luogo}:${E(arrivo)}:${lineare?'catena':stadio}" aria-label="Schema della filiera">
+                ${visibili.map(([livello,nodi])=>lineare?`<div class="mappa-stadio"><small>Stadio ${livello}</small><div class="mappa-nodi">${nodi.map(nodo).join('')}</div></div>`:
+                    nodi.map(nodo).join('')).join(separatore)}
+                ${lineare?`<div class="mappa-freccia" aria-hidden="true">→</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div>`:''}</div>`);
+    }
+    function verificaTrimestre(piano) {
+        const voci=piano.consuntivi.map(r=>`<div class="line"><b>${E(U.date(r.mese))} · ${N(r.volume)} u. prodotte</b>
+            <small>${r.presente?'Costo in stabilimento '+M(r.costo)+(r.volume?' · '+U.decimi.format(r.costo/r.volume)+' €/u.':''):'Impianto assente nel consuntivo.'}</small>
+            <small>Scarto sul volume programmato · ${N(r.volume-piano.q)} u.</small></div>`);
+        return card('Verifica del piano',`<b>${N(piano.q)} u./mese · previsione del mese ${E(U.date(piano.mese))}</b>
+            <small>${E(D.citta[piano.origine].nome)} · costo previsto in stabilimento ${M(piano.costoFabbrica)} al mese.
+            Acquisto alternativo iniziale ${U.decimi.format(piano.prezzo)} €/u.</small>
+            ${voci.join('')||'<small>In attesa del primo dei tre mesi interi successivi.</small>'}`);
+    }
+    U.forms['volume-confronto']=(form,el)=>mostraConfronto(el.dataset.id+':'+Number(form.get('q')),el.dataset.scheda);
+    U.actions['annota-piano']=id=>{
+        const [luogo,p,q]=id.split(':').map(Number);
+        U.comando('annotaPiano',{luogo,p,q},'Previsione registrata',()=>mostraConfronto(id,'verifica'));
+    };
+    U.actions['confronto-scheda']=id=>{
+        const [luogo,p,q,tab]=id.split(':');
+        mostraConfronto([luogo,p,q].join(':'),tab);
+    };
+    U.actions['filiera-confronto']=id=>mostraConfronto(id);
+    function mostraConfronto(id,scheda){
+        const [luogo,p,q]=id.split(':').map(Number),s=U.s,c=U.own();
+        const v=D.confrontoApprovvigionamento(s,c,p,luogo,q);
+        if(!v)return;
+        const z=v.produzione,contratto=D.preventivoContrattoAcquisto(s,p,luogo,q,6);
+        const piano=c.previsioniFiliera?.find(r=>r.p===p&&r.luogo===luogo);
+        const soglia=n=>n===null?'Nessun pareggio':N(n)+' u./mese'+(n>z.capacita?' · oltre capacità':'');
+        const comprabili=Math.max(0,Math.min(q,v.disponibili,D.spazio(c,luogo),Math.floor(D.cassa(c)/v.acquisto)));
+        const schede=[
+            ['mercato','Mercato',M(v.totaleAcquisto),()=>card('Acquista sul mercato',`<b>${M(v.acquisto)}/u. · ${N(comprabili)} acquistabili ora</b>
+                <small>Consegna al deposito comune di ${E(D.citta[luogo].nome)}.</small><div class="row">
+                ${btn('Acquista '+N(comprabili)+' u.','acquisto-guidato',id,'primary',!comprabili)}
+                ${btn('Altri fornitori','piano-mercato',luogo+':'+p)}</div>`)],
+            ['contratto','Contratto',contratto?M(contratto.mensile):'Max 500 u.',()=>card('Contratto a prezzo fisso',`
+                <b>${contratto?M(contratto.prezzo)+'/u. per 6 mesi':'Un contratto copre fino a 500 u./mese'}</b>
+                <small>Prime consegne dal prossimo mese. Il preventivo riporta impegno e penali.</small>
+                ${btn('Configura contratto','contratto-acquisto',luogo+':'+p+':'+Math.min(q,500),'primary')}`)],
+            ['impianto','Impianto',z?M(z.totale):'Sito assente',()=>z?card('Produci in proprio',`<b>${E(D.citta[z.luogo].nome)} · ${N(z.possibile)} u. producibili ora</b>
+                <small>${z.fattibile?'Piano coperto secondo la stima corrente.':E(z.errore||z.collo||'Volume oltre la capacità.')}</small>
+                <p>Pareggio operativo · ${soglia(z.pareggioCassa)}<br>Pareggio con ammortamento · ${soglia(z.pareggioEconomico)}</p>
+                <details><summary>Costi, capitale necessario e rientro</summary>
+                <p>Risparmio operativo teorico sul mercato ${U.valore(z.risparmio)}/mese al volume scelto, prima di interessi e imposte.
+                Nolo ${M(z.nolo)} e costi fissi dell’intera sede inclusi nel confronto.</p>
+                <p>Investimento ${M(z.investimento)} · fondi per materiali, lavorazione, trasporto e spese fisse del primo mese ${M(z.circolante)}.
+                Cassa residua dopo la riserva direzionale ${U.valore(z.cassaLibera)}.</p>
+                <small>${z.esistente?'Impianto già di proprietà.':z.rientro===null?'Rientro non stimabile al volume richiesto.':'Rientro semplice stimato in '+N(Math.ceil(z.rientro))+' mesi a prezzi e volumi costanti.'}</small></details>
+                <div class="row">${z.esistente?btn('Gestisci impianto','sede',z.idSede,'primary'):btn('Preventivo impianto','build-filiera','impianto:'+z.luogo+':'+p+':misto','primary')}
+                ${(!piano||s.mese>piano.mese+3)&&q<=20000?btn('Registra previsione trimestrale','annota-piano',id):''}</div>`):no('Nessun sito disponibile.')],
+        ];
+        if(piano)schede.push(['verifica','Verifica',N(piano.consuntivi.length)+'/3 mesi',()=>verificaTrimestre(piano)]);
+        const attiva=schede.find(r=>r[0]===scheda)||schede[0];
+        U.apri('Come rifornire · '+D.prodotti[p].nome,`<form data-form="volume-confronto" data-scheda="${attiva[0]}" data-id="${luogo}:${p}" class="row controls">
+            ${label('Unità al mese · '+D.citta[luogo].nome,U.inputNum('q',Math.min(q,20000),1,20000))}${U.send('Ricalcola')}</form>
+            <nav class="opzioni-industriali" aria-label="Alternative mensili">${schede.map(([k,t,tot])=>
+                `<button type="button" data-action="confronto-scheda" data-id="${E(id+':'+k)}" aria-pressed="${k===attiva[0]}"><strong>${t}</strong><small>${E(tot)}</small></button>`).join('')}</nav>
+            ${attiva[3]()}`,'cassetto');
+    }
+    U.actions['filiera-fase-focus']=id=>{
+        const s=U.s,c=U.own(),prodotto=selezioneFiliera(c).prodotto,{luogo,quantita,modo}=impostazioniFiliera(c);
+        const produzione=modo==='produci';
+        const fase=D.pianoFiliera(s,c,prodotto,luogo,quantita,produzione).find(n=>n.p===Number(id));
+        if (fase) U.apri(D.prodotti[fase.p].nome,faseFiliera(s,c,fase,luogo,produzione && fase.p===prodotto),'cassetto');
+    };
+    U.actions['filiera-sbocco-focus']=()=>U.apriPannello('filiere','destinazione');
+    function pannelloRete(s,c,p,v) {
+        const arrivo=v.arrivo==='magazzino'?'deposito':'negozio';
+        const tratte=D.reteFiliera(s,c,p,v.luogo,v.quantita,arrivo);
+        const testi={destinazione:'Manca la sede di arrivo',ferma:'Destinazione ferma',origineFerma:'Origine ferma',fonte:'Manca una fonte interna',
+            automatica:'Rifornimento automatico',locale:'Scorte locali condivise',proposta:'Da collegare'};
+        const sede=x=>x.tipo==='impianto'?D.prodotti[x.p].nome:x.tipo==='deposito'?'Magazzino':'Negozio';
+        const descrivi=r=>D.prodotti[r.p].nome+' → '+(r.prodottoDest===null?((r.dest?.tipo||arrivo)==='deposito'?'Magazzino':'Negozio'):D.prodotti[r.prodottoDest].nome);
+        const nuove=tratte.filter(r=>r.stato==='proposta');
+        const attive=tratte.filter(r=>['locale','automatica'].includes(r.stato)).length;
+        const indice=v.tratta>=0&&v.tratta<tratte.length?v.tratta:Math.max(0,tratte.findIndex(r=>!['locale','automatica'].includes(r.stato)));
+        const r=tratte[indice], target=r.regola?.q??r.target;
+        const mancanti=Math.max(0,target-(r.scorte||0)-(r.viaggio||0));
+        const azioni=[];
+        if(r.stato==='destinazione'){
+            if(r.prodottoDest===null)azioni.push(btn('Scegli lo sbocco','filiera-sbocco-focus'));
+            else azioni.push(btn('Valuta impianto','filiera-fase-focus',r.prodottoDest));
+        } else if(r.stato==='ferma'||r.stato==='origineFerma'){
+            azioni.push(btn('Gestisci sede','sede',r.stato==='ferma'?r.dest.id:r.origine.id));
+        } else {
+            if(r.stato==='automatica'||r.stato==='proposta')azioni.push(btn('Gestisci tratta','rete-tratta',r.origine.id+':'+r.dest.id+':'+r.p+':'+r.target));
+            if(r.stato==='fonte')azioni.push(btn('Valuta produzione interna','filiera-fase-focus',r.p));
+            if(r.stato==='fonte'||mancanti)azioni.push(btn('Valuta forniture','filiera-confronto',r.dest.luogo+':'+r.p+':'+(mancanti||target)));
+            const viaggio=D.movimento(c,r.dest.luogo,r.p,D.idInventario(r.dest))[0];
+            if(viaggio)azioni.push(btn('Segui la consegna','atlante-segui',c.id+':'+viaggio.id));
+        }
+        return card('Collegamenti della filiera',`<div class="row">${pill(N(attive)+' di '+N(tratte.length)+' collegamenti locali o automatici')}
+            ${nuove.length?btn('Attiva '+N(nuove.length)+' rifornimenti','rete-attiva','','primary'):''}</div>
+            ${label('Passaggio',`<select data-change="rete-passaggio">${tratte.map((r,i)=>option(i,descrivi(r)+' · '+testi[r.stato],indice)).join('')}</select>`)}
+            <div class="projection"><b>${E(descrivi(r))}</b><span>${E(testi[r.stato])}</span>
+            ${r.origine?`<small>Da ${E(sede(r.origine))} · ${E(D.citta[r.origine.luogo].nome)} · ${N(D.scortaSede(c,r.origine,r.p))} u. disponibili</small>`:''}
+            ${r.dest?`<small>A ${E(sede(r.dest))} · ${E(D.citta[r.dest.luogo].nome)} · ${N(r.scorte)} in sede, ${N(r.viaggio)} in arrivo</small>
+                <small>Scorta obiettivo ${N(target)} u. · ${mancanti?'da coprire '+N(mancanti)+' u.':'coperta'}</small>`:''}
+            ${r.regola&&mancanti&&r.origine?`<small>${r.viaggio?'Consegne in corso. ':''}${D.scortaSede(c,r.origine,r.p)===0?'In attesa di scorte in partenza.':!D.limiteRotta(s,c,{origine:r.origine,destinazione:r.dest,p:r.p},D.servizioRotta(c,r.regola),c.mandatoCda?.riserva||0)?'Spedizione in attesa di capacità, spazio, cassa o lotti validi.':'Prossimo rifornimento al passaggio del giorno.'}</small>`:''}
+            ${r.quantita>5000?`<small>Fabbisogno del lotto ${N(r.quantita)} u. · massimo per rifornimento 5.000 u.</small>`:''}
+            <div class="row">${azioni.join('')}</div></div>`);
+    }
+    U.changes['rete-passaggio']=id=>{impostazioniFiliera(U.own()).tratta=Number(id);U.render();};
+    U.actions['rete-attiva']=()=>{
+        const c=U.own(),p=selezioneFiliera(c).prodotto,v=impostazioniFiliera(c);
+        const dati={p,luogo:v.luogo,q:v.quantita,arrivo:v.arrivo==='magazzino'?'deposito':'negozio'};
+        const nuove=D.reteFiliera(U.s,c,p,dati.luogo,dati.q,dati.arrivo).filter(r=>r.stato==='proposta');
+        if(!nuove.length)return;
+        U.conferma('Attiva rifornimenti',nuove.map(r=>D.prodotti[r.p].nome+' · '+D.citta[r.origine.luogo].nome+' → '+D.citta[r.dest.luogo].nome+' · obiettivo '+N(r.target)+' u.').join(' / ')+'. I trasporti partono quando servono scorte e il nolo viene addebitato alla spedizione.',
+            ()=>U.comando('collegaFiliera',dati,e=>N(e.collegate)+' rifornimenti attivati'),'Attiva');
+    };
     U.views.filiere = () => {
-        const s=U.s,c=U.own(),{prodotto:p,luogo,quantita}=F,x=D.prodotti[p];
-        const produzione=F.modalitaFiliera==='produci';
-        const magazzino=F.arrivoFiliera==='magazzino';
+        const s=U.s,c=U.own(),p=selezioneFiliera(c).prodotto,x=D.prodotti[p],v=impostazioniFiliera(c);
+        const {luogo,quantita}=v;
+        const produzione=v.modo==='produci';
+        const magazzino=v.arrivo==='magazzino';
         const arrivo=magazzino?'Magazzino':'Negozio';
         const piano=D.pianoFiliera(s,c,p,luogo,quantita,produzione);
         const fasi=new Map();
@@ -493,11 +823,20 @@
             fasi.get(livello).push(n);
         }
         const progetto=c.progetti[p];
-        const catena=piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → '+arrivo :
+        const lineare=piano.every(n=>D.prodotti[n.p].input.length<=1);
+        const catena=lineare && piano.length<=5 ? piano.map(n=>E(D.prodotti[n.p].nome)).join(' → ')+' → '+arrivo :
             N(piano.length)+' beni · '+N(fasi.size)+' stadi · '+arrivo;
-        return heading('Operazioni','Costruisci la filiera','')+
-            card('',`<div class="row controls filiera-controlli">
-                ${label('Prodotto',`<select data-change="prodotto-filiera">${U.prodotti(p)}</select>`)}
+        const fase=piano.find(n=>n.p===v.materiale)||piano.find(n=>n.p!==p&&n.manca>0)||piano.at(-1);
+        const propri=new Set(c.sedi.flatMap(a=>a.tipo==='negozio'?D.articoliNegozio(a).map(z=>z.p):a.tipo==='impianto'?[a.p]:[]));
+        return heading('','Costruisci la filiera',x.nome+' · '+D.citta[luogo].nome+' · '+N(quantita)+' u.')+
+            card('',label('Scegli la filiera',`<select data-change="prodotto-filiera">
+                ${propri.size?`<optgroup label="Prodotti della società">${[...propri].sort((a,b)=>D.prodotti[a].nome.localeCompare(D.prodotti[b].nome,'it'))
+                    .map(i=>option(i,D.prodotti[i].nome,p)).join('')}</optgroup>`:''}
+                ${U.prodotti(p,(_,i)=>!propri.has(i))}</select>`))+
+            U.pannelli('Pannelli della filiera',[
+                ['schema','Schema',()=>mappaFiliera(c,p,piano,fasi,arrivo,luogo)],
+                ['rete','Collegamenti',()=>pannelloRete(s,c,p,v)],
+                ['impostazioni','Imposta filiera',()=>card('',`<div class="row controls filiera-controlli">
                 ${label('Comune di arrivo',`<select data-change="luogo-filiera">${U.luoghi(luogo)}</select>`)}
                 ${label('Quantità',`<select data-change="quantita-filiera">${[1,10,25,50,100].map(n=>option(n,n+' u.',quantita)).join('')}</select>`)}
             </div><p class="filiera-percorso">${catena}</p>
@@ -507,27 +846,29 @@
                 ${btn('Produci in proprio','filiera-modo','produci',produzione?'active':'')}</div>
             <small>${produzione?(x.input.length ? 'Per produrre '+E(x.nome.toLocaleLowerCase('it-IT'))+' ti serve '+x.input.map(([i])=>E(D.prodotti[i].nome.toLocaleLowerCase('it-IT'))).join(' e ')+'. Puoi acquistare i materiali o produrli negli impianti a monte.' :
                 'Apri un sito produttivo dove è presente la risorsa e organizza la consegna.'):
-                'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)+
-            sboccoFiliera(s,c,p,luogo,magazzino)+
-            `<section class="card"><h3>Materie prime, componenti e prodotto</h3>
-                <details class="filiera-aiuto"><summary>Come leggere le quantità</summary><p>Le scorte locali e quelle in viaggio riducono il fabbisogno. Se hai già un semilavorato, le sue materie prime servono solo per la parte ancora mancante. Se scegli un impianto altrove, i trasferimenti sono a parte.</p></details>
-                ${[...fasi].map(([livello,nodi])=>`<details class="filiera-stadio"${piano.length<=8 || livello===x.livello?' open':''}>
-                    <summary>Stadio ${livello} · ${N(nodi.length)} ${nodi.length===1?'bene':'beni'}</summary>
-                    <div class="filiera-elenco">${nodi.map(n=>faseFiliera(s,c,n,luogo,produzione && n.p===p)).join('')}</div></details>`).join('')}
-            </section>
-            <details class="card"><summary>Distinta completa, ricerca e catalogo</summary>
+                'Usa le scorte locali, compra il prodotto finito o ricevilo da una tua sede.'}</small>`)],
+                ['materiali','Materiali',()=>`<section class="card"><h3>Materie prime, componenti e prodotto</h3>
+                ${label('Componente',`<select data-change="componente-filiera">${[...fasi].map(([i,nodi])=>
+                    `<optgroup label="Stadio ${i}">${nodi.map(n=>option(n.p,D.prodotti[n.p].nome,fase?.p)).join('')}</optgroup>`).join('')}</select>`)}
+                ${fase?faseFiliera(s,c,fase,luogo,produzione&&fase.p===p):''}
+            </section>`],
+                ['destinazione','Destinazione',()=>sboccoFiliera(s,c,p,luogo,magazzino)],
+                ['distinta','Distinta e ricerca',()=>`<section class="card"><h3>Distinta, ricerca e catalogo</h3>
                 ${table(['Bene','Stadio','Senza scorte','In piano'],piano.map(n=>[E(D.prodotti[n.p].nome),N(D.prodotti[n.p].livello),N(n.completa),N(n.richiesta)]))}
                 <div class="row">${pill('Tecnologia '+N(D.livelloTecnologia(s,c,p))+'/100')}
                     ${progetto ? pill('Ricerca fino a '+U.date(progetto.arriva),'blue') :
                     btn('Ricerca · '+M(D.costoRicerca(c,p)),'ricerca',p,'',(c.ricerca[p]||0)>=5 || D.cassa(c)<D.costoRicerca(c,p))}</div>
                 <div class="row controls">${label('Cerca',`<input type="search" data-input="cerca-catalogo" value="${E(F.ricerca)}">`)}
                     ${label('Settore',`<select data-change="settore-catalogo">${U.settori(F.settore,true)}</select>`)}</div>
-                <div id="catalog-results" class="gapped">${catalogoProdotti()}</div></details>`;
+                <div id="catalog-results" class="gapped">${catalogoProdotti()}</div></section>`]
+            ]);
     };
 
+    U.changes['stadio-filiera']=v=>{impostazioniFiliera(U.own()).stadio=Number(v);U.render();};
+    U.changes['componente-filiera']=v=>{impostazioniFiliera(U.own()).materiale=Number(v);U.render();};
     Object.assign(U.actions,{
-        'filiera-arrivo':id=>{F.arrivoFiliera=id;U.render();},
-        'filiera-modo':id=>{F.modalitaFiliera=id;U.render();},
+        'filiera-arrivo':id=>{impostazioniFiliera(U.own()).arrivo=id;U.render();},
+        'filiera-modo':id=>{impostazioniFiliera(U.own()).modo=id;U.render();},
         'filiera-compra':id=>{
             const [luogo,p,q]=id.split(':').map(Number);
             const costo=D.prezzoGrado(D.quotazione(U.s,luogo,p),'standard');
@@ -572,9 +913,31 @@
         F.luogo = Number(i);
         F.zona = D.citta[F.luogo].zona;
     };
+    function apriSpedizione(valore) {
+        const [id,spedizione]=valore.split(':');
+        const s=U.s,c=s.societa[id],t=c?.transito.find(v=>v.id===spedizione);
+        if(!t)return U.toast('La spedizione non è più in viaggio.');
+        const percorso=U.atlante.percorso(s,U.atlante.rete(s),t.a,t.b);
+        const stato=U.atlante.progresso(s,t);
+        U.apri('Spedizione · '+D.prodotti[t.p].nome,`
+            <p><b>${E(c.nome)}</b> · ${E(D.citta[t.a].nome)} → ${E(D.citta[t.b].nome)}</p>
+            <div class="stats">${stat('Carico',N(D.quantitaLotti(t.lotti))+' u.')}
+                ${stat('Servizio',D.serviziTrasporto[t.servizio||'standard'].nome)}
+                ${stat('Nolo',M(t.costo))}${stat('Arrivo',U.dataGiorno(t.arriva))}</div>
+            <progress max="1" value="${stato}" aria-label="Avanzamento della spedizione"></progress>
+            ${card('Itinerario stradale',`<ol><li>${E(D.citta[t.a].nome)}</li>
+                ${percorso.map(r=>`<li>${E(D.citta[r.b].nome)} · ${N(r.km)} km</li>`).join('')}</ol>`)}
+            <div class="row">${btn('Segui sulla mappa','atlante-segui',valore,'primary')}
+                ${btn('Trasporti della società','societa-scheda-tab',id+':logistica')}</div>`,'cassetto');
+    }
+    function posizioneSpedizione(s,t) {
+        const percorso=U.atlante.percorso(s,U.atlante.rete(s),t.a,t.b);
+        return U.atlante.posizione(s,percorso,U.atlante.progresso(s,t));
+    }
     Object.assign(U.actions,{
         zona:i => {
             const z = Number(i);
+            F.spedizioneAtlante=undefined;
             selezionaLuogo(D.citta.findIndex(l => l.zona === z));
             U.render();
         },
@@ -586,6 +949,42 @@
             apriDistretto(F.luogo);
         },
         'lotto-mappa':apriLotto,
+        'atlante-proprietario':valore=>{
+            const [societa,sede]=valore.split(':');
+            (F.sedeScheda||={})[societa]=sede;
+            U.actions['societa-scheda-tab'](societa+':sedi');
+        },
+        'atlante-rete':valore=>{
+            const [id,sede]=valore.split(':');
+            const c=U.s.societa[id];
+            if(!c)return;
+            F.atlanteSocieta=id;
+            F.spedizioneAtlante=undefined;
+            const x=c.sedi.find(v=>v.id===sede);
+            F.lottoAtlante=x?.lotto;
+            selezionaLuogo(x?.luogo??c.hq);
+            U.apriPannello('mappa',x?'distretto':'mappa');
+        },
+        'atlante-spedizione':apriSpedizione,
+        'atlante-segui':valore=>{
+            const [id,spedizione]=valore.split(':');
+            const s=U.s,t=s.societa[id]?.transito.find(v=>v.id===spedizione);
+            if(!t)return U.toast('La spedizione non è più in viaggio.');
+            const v=posizioneSpedizione(s,t);
+            F.atlanteSocieta=id;
+            F.spedizioneAtlante=spedizione;
+            F.mappaFlussi=true;
+            F.mappaMezzi=true;
+            selezionaLuogo(v?(v.quota<.5?v.a:v.b):t.a);
+            movimentiMappa.delete('regione:'+U.atlante.seme(s)+':'+F.zona);
+            U.apriPannello('mappa','mappa');
+        },
+        'mappa-distretto':i=>{selezionaLuogo(i);U.apriPannello('mappa','distretto');},
+        'toggle-atlante':id=>{
+            const chiave={strade:'mappaStrade',flussi:'mappaFlussi',collegamenti:'mappaCollegamenti',mezzi:'mappaMezzi',zone:'distrettoZone',rotte:'distrettoRotte'}[id];
+            if(chiave){F[chiave]=F[chiave]===false;U.render();}
+        },
+        'decisione-distretto':id=>{const [luogo,settore]=id.split(':');F.settoreLocale=settore;apriDistretto(Number(luogo),'settori');},
         'distretto-tab':id=>{const [luogo,tab]=id.split(':');apriDistretto(Number(luogo),tab);},
         'layer-mappa':id => { F.mappaLayer = id; U.render(); },
         'mappa-zoom':id => {
@@ -594,14 +993,15 @@
             const z = posizioneMappa(f).z;
             zoomMappa(f,id === 'centra' ? 1 : z*(id === 'in' ? 1.28 : 1/1.28));
         },
-        'mappa-link':i => { selezionaLuogo(i); U.go('mappa'); },
+        'mappa-link':i => { selezionaLuogo(i); U.apriPannello('mappa','mappa'); },
         'mercato-luogo':i => { selezionaLuogo(i); U.go('mercato'); },
         'mercato-prodotto':p => { F.prodotto = Number(p); U.go('mercato'); },
         filiera:id => {
             const [p,luogo] = id.split(':').map(Number);
-            F.prodotto = p;
-            if (Number.isInteger(luogo)) selezionaLuogo(luogo);
-            U.go('filiere');
+            const c=U.own();
+            selezioneFiliera(c).prodotto=p;
+            if(D.citta[luogo])impostazioniFiliera(c).luogo=luogo;
+            U.apriPannello('filiere','schema');
         },
         catalogo:() => {
             F.elencoTutto = !F.elencoTutto;
@@ -610,11 +1010,13 @@
         ricerca:p => U.comando('ricerca',{p:Number(p)},'Progetto di ricerca avviato')
     });
     Object.assign(U.changes,{
-        'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo));},
+        'prodotto-distretto':(v,el)=>{F.prodotto=Number(v);U.render();apriDistretto(Number(el.dataset.luogo),'mercato');},
         'prodotto-mappa':v => { F.prodotto = Number(v); U.render(); },
-        'prodotto-filiera':v => { F.prodotto = Number(v); U.render(); },
-        'quantita-filiera':v => { F.quantita = Number(v); U.render(); },
-        'luogo-filiera':v => { selezionaLuogo(v); U.render(); },
+        'comune-distretto':v=>{selezionaLuogo(v);U.render();},
+        'atlante-societa':id=>{if(U.s.societa[id]){F.atlanteSocieta=id;F.spedizioneAtlante=undefined;F.lottoAtlante=undefined;U.render();}},
+        'prodotto-filiera':v => { selezioneFiliera(U.own()).prodotto=Number(v); U.apriPannello('filiere','schema'); },
+        'quantita-filiera':v => { impostazioniFiliera(U.own()).quantita=Number(v); U.render(); },
+        'luogo-filiera':v => { impostazioniFiliera(U.own()).luogo=Number(v); U.render(); },
         'settore-catalogo':v => { F.settore = v; F.elencoTutto = false; U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti(); },
         'cerca-catalogo':v => { F.ricerca = v; F.elencoTutto = false; U.main.querySelector('#catalog-results').innerHTML = catalogoProdotti(); }
     });
