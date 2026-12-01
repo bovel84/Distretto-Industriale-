@@ -1,4 +1,6 @@
-# Distretto Industriale 8.2
+# Distretto Industriale 8.3
+
+In **Apri una sede** scegli il piano di avvio e apri **Confronta i comuni** per valutare fino a tre località finanziabili. Puoi confrontare produzione, vendite o spazio di magazzino e vedere la cassa residua prima di impegnarla.
 
 Il profilo **Senza azienda iniziale** assegna 500.000 € di capitale personale. Puoi esplorare il territorio, far avanzare il calendario e salvare. Quando fondi la prima società scegli ragione sociale, settore e comune della sede legale. Impianti, negozi, magazzini e scorte restano a tua scelta.
 

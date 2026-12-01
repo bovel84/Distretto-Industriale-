@@ -392,7 +392,7 @@
                 <details><summary>?</summary><small>Offerta come venduto nei mercati rilevati, altrimenti capacità stimata. Prezzo medio delle vendite locali o listino.</small></details>
                 ${btn('Scambi','mercato-luogo',luogo)}</div>`:
                 tab==='costruisci'?`<div class="gapped">${table(['Edificio','Terreno','Cantiere','ROI annuo'],tipi)}
-                    <details><summary>?</summary><small>ROI operativo sul capitale iniziale, stimato ai listini attuali. Usa il prodotto selezionato e la capacità utilizzabile. Magazzini senza ricavo diretto.</small></details>
+                    <details><summary>?</summary><small>ROI operativo sul capitale iniziale, stimato ai listini attuali. Ipotesi: ritmo al 75%, acquisti misti e vendita delle eccedenze degli impianti al grossista senza scorta minima. Magazzini senza ricavo diretto.</small></details>
                     <div class="district-list">${lottiDistretto(s,luogo,occupati)}</div></div>`:
                 `<div class="gapped"><div class="row">${D.portuale(s,luogo)?pill('Porto','blue'):''}${pill(N(D.posti(s,luogo))+' candidati')}
                     ${pill('Infrastruttura '+P(t.infrastruttura))}

@@ -40,7 +40,7 @@
         const qualita = lotti.q ? lotti.qualita : D.qualitàImportata(s,i,p,grado);
         const marchio = clamp((c.marchio[p] || .03)+Math.min(.30,((c.campagne[p] || 0)+budget)/18000),0,1.1);
         const attrattiva = D.attrattiva(s,{...x,prezzo},listino.prezzo,qualita,marchio);
-        const attivi = Object.values(s.societa).filter(k=>k.id!==c.id).flatMap(k => k.sedi.filter(r=>r.luogo===i).map(r=>D.vistaReferenza(k,r,p)).filter(r=>r?.capacitaReferenza>0).map(r =>
+        const attivi = Object.values(s.societa).flatMap(k => k.sedi.filter(r=>r.luogo===i && (k.id!==c.id || r.id!==x.id)).map(r=>D.vistaReferenza(k,r,p)).filter(r=>r?.capacitaReferenza>0).map(r =>
             D.attrattiva(s,r,listino.prezzo,D.qualitàLocale(k,i,p) || 60,k.marchio[p] || .03)));
         const forza = attrattiva+sum(attivi);
         const concorrenti = attivi.length;
@@ -141,15 +141,39 @@
         return voci;
     }
 
+    // La sede di prova usa le stesse regole dell'apertura. Le scritture e la sequenza
+    // degli identificativi restano nella copia di lavoro.
+    function valutaAvvio(s,c,tipo,p,luogo,ritmo,piano,lotto,riserva=0) {
+        const prova = {...c,conti:{...c.conti},movimenti:{...c.movimenti},righe:[],sedi:[...c.sedi]};
+        const mondo = {...s,societa:{...s.societa,[c.id]:prova}};
+        const sede = D.apriSede(mondo,prova,tipo,p,luogo,ritmo,lotto,piano,riserva);
+        if (typeof sede === 'string') return {errore:sede};
+        const costi = D.costiMensiliSede(mondo,sede);
+        const base = {luogo,investimento:sede.valore,cassa:D.cassa(prova),
+            costi:round(costi.stipendi+costi.fissi+costi.tasseLocali)};
+        if (tipo === 'deposito') return {...base,spazio:D.spazioTotale(prova,luogo)-D.spazioTotale(c,luogo)};
+        if (tipo === 'negozio') {
+            const v = stimaNegozio(mondo,prova,sede);
+            return {...base,volume:v.vendite,margine:v.margine,domanda:v.domanda};
+        }
+        const v = stimaImpianto(mondo,prova,sede);
+        const trattenute=Math.min(v.possibile,Math.max(0,riserva-D.scortaSede(c,sede,p)));
+        const ritiro=Math.min(v.domanda,v.possibile-trattenute);
+        const margine=v.margine-(v.vendita-ritiro)*(D.quotazione(s,luogo,p).offerta-v.costo);
+        return {...base,volume:v.possibile,ritiro,margine:piano==='ingrosso' ? round(margine) : null,collo:v.collo};
+    }
+
+    function confrontaComuni(s,c,tipo,p,ritmo,piano,riserva=0) {
+        const voci = D.citta.map((_,i)=>valutaAvvio(s,c,tipo,p,i,ritmo,piano,undefined,riserva)).filter(v=>!v.errore);
+        return voci.sort((a,b)=>(b.margine ?? 0)-(a.margine ?? 0) ||
+            (b.volume ?? 0)-(a.volume ?? 0) || a.investimento-b.investimento || a.luogo-b.luogo);
+    }
+
     function stimaInvestimento(s,c,tipo,p,luogo,id) {
         const q=D.preventivoSede(s,c,tipo,p,luogo,id);
-        if (!q.totale || tipo==='deposito') return q;
-        const listino=D.quotazione(s,luogo,p);
-        const sede={tipo,p,luogo,livello:1,turni:1,salario:100,ritmo:75,stato:100,morale:78,formazione:0,
-            aperta:true,personale:q.personale,approvv:'misto',qualitaAcquisti:'standard',obiettivo:0,
-            prezzo:listino.prezzo,valore:q.totale,terreno:q.terreno,fattoreLotto:q.lotto?.capacita,
-            costiLotto:q.lotto ? D.zoneLotti[q.lotto.zona].costi : 1};
-        const stima=tipo==='negozio' ? stimaNegozio(s,c,sede) : stimaImpianto(s,c,sede);
+        if (q.errore || tipo==='deposito') return q;
+        const piano=tipo==='negozio'?'misto':'ingrosso';
+        const stima=valutaAvvio(s,c,tipo,p,luogo,75,piano,id);
         return {...q,roi:12*stima.margine/q.totale};
     }
 
@@ -305,5 +329,5 @@
         return alternativa;
     }
 
-    Object.assign(D,{confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    Object.assign(D,{valutaAvvio,confrontaComuni,confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

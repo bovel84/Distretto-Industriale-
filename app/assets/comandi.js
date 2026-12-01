@@ -94,7 +94,7 @@
         avanza:(s,c,d) => ({report:d.mese ? D.chiudiMese(s) : D.passaGiorni(s,d.giorni)}),
         fondaPrimaSocieta:(s,c,d) => D.fondaPrimaSocieta(s,d.nome,d.settore,d.hq),
         apriSede:(s,c,d) => beneficio(d) && okIntero(d.ritmo,0,100) ?
-            D.apriSede(s,c,d.tipo,d.p,d.luogo,d.ritmo,d.lotto || undefined) : postoNonValido,
+            D.apriSede(s,c,d.tipo,d.p,d.luogo,d.ritmo,d.lotto || undefined,d.piano,d.riserva) : postoNonValido,
         ricerca:(s,c,d) => D.ricerca(s,c,d.p),
         pubblicita:(s,c,d) => D.prodotti[d.p] ? D.pubblicita(c,d.p,d.importo) : postoNonValido,
         importa:(s,c,d) => beneficio(d) && ['cassa','credito'].includes(d.pagamento) && gradazioni.includes(d.grado)

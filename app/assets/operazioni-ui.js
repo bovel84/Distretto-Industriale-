@@ -12,11 +12,43 @@
     const opzioniGrado = sel => Object.entries(gradi).map(([i,n]) => option(i,n,sel)).join('');
     const percento = (val,allowed) => allowed.map(i => option(i,i+'%',val)).join('');
 
+    function datiAvvio(form) {
+        const e=form.elements;
+        return [U.s,U.own(),e.tipo.value,Number(e.prodotto.value),Number(e.ritmo.value),e.piano.value,e.piano.value==='ingrosso'?Number(e.riserva.value):0];
+    }
+
+    function metricheAvvio(v,tipo,piano) {
+        const saldo=v.margine==null ? '' : ' · Margine '+M(v.margine)+'/mese';
+        if(tipo==='deposito') return N(v.spazio)+' unità di spazio aggiuntivo';
+        if(tipo==='negozio') return N(v.volume)+' vendite/mese su '+N(v.domanda)+' richieste stimate'+saldo;
+        return N(v.volume)+' unità producibili/mese'+(piano==='ingrosso'?' · '+N(v.ritiro)+' ritirabili':'')+saldo;
+    }
+
+    function mostraConfronto(form) {
+        const area=form.querySelector('.confronto-comuni');
+        if (!area.open) return;
+        const args=datiAvvio(form), tipo=args[2], piano=args[5];
+        const classifica=D.confrontaComuni(...args);
+        const criterio=tipo==='deposito'?'investimento minore':tipo==='impianto'&&piano!=='ingrosso'?'produzione stimata maggiore':'margine stimato maggiore';
+        area.querySelector('.esiti-comuni').innerHTML=classifica.length
+            ? '<small>Comuni con apertura possibile, ordinati per '+criterio+'.</small>'+classifica.slice(0,3).map(v=>
+                '<div class="projection"><b>'+E(D.comune(U.s,v.luogo).nome)+'</b><small>'+metricheAvvio(v,tipo,piano)+'</small><small>Investimento '+M(v.investimento)+'</small>'+
+                (v.luogo===Number(form.elements.luogo.value)?pill('Selezionato'):btn('Usa questo comune','usa-comune-avvio',v.luogo))+'</div>').join('')
+            : no('Nessun comune consente questa apertura con il capitale e le risorse attuali.');
+    }
+
     function preventivoSede(form,preferito) {
         const s = U.s,c = U.own();
         const tipo = form.elements.tipo.value;
         const p = Number(form.elements.prodotto.value);
         const luogo = Number(form.elements.luogo.value);
+        const piani=form.elements.piano, scelto=piani.value || 'interno';
+        piani.innerHTML=option('interno',tipo==='negozio'?'Vendi le scorte proprie':'Usa le scorte proprie',scelto)+
+            (tipo==='deposito'?'':option('misto',tipo==='negozio'?'Acquista e rivendi':'Acquista gli input mancanti',scelto))+
+            (tipo==='impianto'?option('ingrosso','Vendi le eccedenze al grossista',scelto):'');
+        piani.closest('label').hidden=tipo==='deposito';
+        form.elements.riserva.disabled=piani.value!=='ingrosso';
+        form.elements.riserva.closest('label').hidden=form.elements.riserva.disabled;
         const prodotto = D.prodotti[p];
         const lotti = form.elements.lotto;
         const selezionato = preferito || lotti.value;
@@ -35,6 +67,19 @@
             <small>${q.vicina == null ? 'Nessuna sede produttiva o logistica attiva' :
                 q.vicina === 0 ? 'Una sede produttiva o logistica è già nel comune' : N(q.vicina)+' km dalla sede produttiva o logistica più vicina'}${E(ingredienti)}</small>
             ${q.errore ? '<small class="down">'+E(q.errore)+'</small>' : ''}` : `<small class="down">${E(q.errore)}</small>`;
+        if (!q.errore) {
+            const args=datiAvvio(form);
+            const v=D.valutaAvvio(U.s,c,tipo,p,luogo,args[4],args[5],lotti.value || undefined,args[6]);
+            if (v.errore) {
+                form.querySelector('#build-msg').textContent=v.errore;
+                form.querySelector('button[type=submit]').disabled=true;
+                mostraConfronto(form);
+                return;
+            }
+            form.querySelector('#build-msg').insertAdjacentHTML('beforeend','<strong>'+metricheAvvio(v,tipo,args[5])+'</strong><small>Cassa dopo l’apertura '+M(v.cassa)+
+                (v.collo?' · Limite: '+E(v.collo):'')+'</small>'+(tipo==='deposito'?'':'<small>Stima mensile ai prezzi e alle disponibilità attuali.</small>'));
+        }
+        mostraConfronto(form);
         form.querySelector('button[type=submit]').disabled = Boolean(q.errore);
         form.elements.prodotto.disabled = tipo === 'deposito';
         form.elements.ritmo.disabled = tipo === 'deposito';
@@ -57,10 +102,15 @@
                 ${label('Prodotto',`<select name="prodotto" data-change="build">${U.prodotti(p)}</select>`)}
                 ${label('Località',`<select name="luogo" data-change="build">${U.luoghi(luogo)}</select>`)}
                 ${label('Lotto',`<select name="lotto" data-change="build"></select>`)}
-                ${label('Ritmo iniziale',selectName('ritmo',percento(75,[20,40,60,75,90,100])))}
+                ${label('Ritmo iniziale',`<select name="ritmo" data-change="build">${percento(75,[20,40,60,75,90,100])}</select>`)}
+                ${label('Piano di avvio','<select name="piano" data-change="build"></select>')}
+                ${label('Unità da tenere per la filiera','<input type="number" name="riserva" value="0" min="0" max="5000" step="1" data-change="build">')}
+                <details class="confronto-comuni full"><summary>Confronta i comuni</summary><div class="esiti-comuni gapped"></div></details>
                 <div id="build-msg" class="projection full" aria-live="polite"></div><div class="row">${send('Apri sede')}</div>
             </form>`,lotto || distretto ? 'cassetto' : '');
-        preventivoSede(U.choices.querySelector('form[data-form=build]'),lotto?.id);
+        const form=U.choices.querySelector('form[data-form=build]');
+        form.querySelector('.confronto-comuni').addEventListener('toggle',()=>mostraConfronto(form));
+        preventivoSede(form,lotto?.id);
     }
 
     function flussoImpianto(s,c,x) {
@@ -466,6 +516,11 @@
     }
 
     Object.assign(U.actions,{
+        'usa-comune-avvio':(id,el)=>{
+            el.form.elements.luogo.value=id;
+            el.form.elements.lotto.value='';
+            preventivoSede(el.form);
+        },
         build:() => apriBuild(),
         'build-tipo':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo);},
         'build-guidato':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo,true);},
@@ -552,7 +607,7 @@
             const p = n(form,'prodotto');
             const luogo = n(form,'luogo');
             const ritmo = n(form,'ritmo') || 75;
-            U.comando('apriSede',{tipo,p,luogo,ritmo,lotto:form.get('lotto')},'Sede operativa a '+D.citta[luogo].nome,() => U.go(el.dataset.ritorno));
+            U.comando('apriSede',{tipo,p,luogo,ritmo,lotto:form.get('lotto'),piano:form.get('piano'),riserva:n(form,'riserva')},'Sede operativa a '+D.citta[luogo].nome,() => U.go(el.dataset.ritorno));
         },
         'sede-config':(form,el) => cambiaXSede(el.dataset.id,'impostaSede','Configurazione salvata',{
             ritmo:n(form,'ritmo'),prezzo:n(form,'prezzo'),approvv:form.get('approvv'),consegna:form.get('consegna'),

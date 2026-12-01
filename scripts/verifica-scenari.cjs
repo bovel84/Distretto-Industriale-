@@ -111,3 +111,33 @@ assert.equal(D.debiti(c),0);
 assert.ok(Object.values(s.mercati).some(m => m.mese === 132));
 assert.ok(fasi.size >= 4);
 console.log(`11 anni, 11 bilanci annuali, ${fasi.size} fasi macro, ${insolventi.size} rivali insolventi, ${D.prodotti.length} prodotti. Salvataggi, lotti, cassa e contabilità verificati.`);
+
+{
+    const partita=D.nuovaPartita({...D.impostazioniIniziali,profilo:'pmi',seme:'PROGETTI-83'});
+    const azienda=partita.societa.GRP, prima=structuredClone(partita), pane=D.indice.pane;
+    const negozi=D.confrontaComuni(partita,azienda,'negozio',pane,75,'misto');
+    assert.ok(negozi.length>=3);
+    assert.ok(negozi.every((v,i)=>Number.isFinite(v.margine)&&(!i||v.margine<=negozi[i-1].margine)));
+    const a=negozi[0];
+    assert.equal(D.valutaAvvio(partita,azienda,'negozio',pane,a.luogo,75,'interno').volume,0);
+    assert.ok(a.volume>0);
+    const depositi=D.confrontaComuni(partita,azienda,'deposito',pane,75,'interno');
+    assert.ok(depositi.every((v,i)=>v.spazio>0&&(!i||v.investimento>=depositi[i-1].investimento)));
+    const grano=D.indice.grano, campi=D.confrontaComuni(partita,azienda,'impianto',grano,75,'ingrosso');
+    const campo=campi.find(v=>v.ritiro>0);
+    assert.ok(campo);
+    assert.equal(D.valutaAvvio(partita,azienda,'impianto',grano,campo.luogo,75,'ingrosso',undefined,5000).ritiro,0);
+    assert.deepEqual(partita,prima);
+    const d={tipo:'impianto',p:grano,luogo:campo.luogo,ritmo:75,piano:'ingrosso',riserva:5};
+    assert.ok(D.eseguiComando(partita,'GRP','apriSede',{...d,riserva:-1}).errore);
+    assert.deepEqual(partita,prima);
+    const x=D.eseguiComando(partita,'GRP','apriSede',d).esito;
+    assert.equal(D.cassa(azienda),campo.cassa);
+    assert.equal(x.approvv,'misto');
+    assert.equal(x.exportAuto,100);
+    D.chiudiMese(partita);
+    assert.ok(D.scortaSede(azienda,x,grano)>=5);
+    assert.ok(azienda.storico.at(-1).ricavi>0);
+    assert.equal(D.validaSalvataggio(D.copia(partita)).societa.GRP.sedi[0].riservaScorta,5);
+    console.log('Progetti di investimento, classifiche, cassa, scorta minima e vendite reali verificati.');
+}

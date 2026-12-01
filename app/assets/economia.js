@@ -135,11 +135,17 @@
         return preventivoSede(s,c,tipo,p,luogo,lotto).errore || '';
     }
 
-    function apriSede(s,c,tipo,p,luogo,ritmo = 75,lotto) {
+    function apriSede(s,c,tipo,p,luogo,ritmo = 75,lotto,piano = 'interno',riserva = 0) {
+        if (!['interno','misto','ingrosso'].includes(piano) || (tipo === 'deposito' && piano !== 'interno') ||
+            (piano === 'ingrosso' && tipo !== 'impianto')) return 'Piano di avvio non compatibile.';
+        if (!Number.isSafeInteger(riserva) || riserva < 0 || riserva > 5000 || (riserva && piano !== 'ingrosso')) return 'Scorta minima non valida.';
         const q = preventivoSede(s,c,tipo,p,luogo,lotto);
         if (q.errore) return q.errore;
         const x = struttura(s,tipo,p,luogo);
         x.ritmo = ritmo;
+        x.approvv = piano === 'interno' ? 'interno' : 'misto';
+        x.exportAuto = piano === 'ingrosso' ? 100 : 0;
+        x.riservaScorta = riserva;
         x.valore = q.totale;
         x.terreno = q.terreno;
         x.costoEdificio = q.costruzione;
