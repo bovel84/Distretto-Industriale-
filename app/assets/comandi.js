@@ -112,6 +112,7 @@
             const societa=societaScelta(s,d.id??c.id);
             return societa?D.impostaMandatoCda(societa,d.tipo,d.riserva):'Società assente o non controllata.';
         },
+        collegaFiliera:(s,c,d) => D.collegaFiliera(s,c,d),
         rottaFiliera:(s,c,d) => D.configuraRotta(c,d.da,d.a,d.q,d.p,d),
         spedisciRotta:(s,c,d) => {
             const sedi=D.sediRotta(c,d.da,d.a,d.p);

@@ -291,10 +291,85 @@
                 richieste.set(k,(richieste.get(k)||0)+manca*dose);
             }
             const sedi=c.sedi.filter(x=>x.tipo==='impianto' && x.p===i).sort((a,b)=>
-                Number(b.aperta && !!b.personale)-Number(a.aperta && !!a.personale) || D.distanza(s,luogo,a.luogo)-D.distanza(s,luogo,b.luogo));
+                Number(!!(b.aperta && b.personale && b.ritmo))-Number(!!(a.aperta && a.personale && a.ritmo)) || D.distanza(s,luogo,a.luogo)-D.distanza(s,luogo,b.luogo));
             const deposito=D.connessi(s,luogo).find(k=>k!==luogo && D.scorta(c,k,i)>0);
             return {p:i,completa,richiesta,scorte,arrivi,manca,sede:sedi[0],deposito};
         }).sort((a,b)=>D.prodotti[a.p].livello-D.prodotti[b.p].livello || a.p-b.p);
+    }
+
+    function reteFiliera(s,c,p,luogo,q,arrivo) {
+        const piano = pianoFiliera(s,c,p,luogo,q,true);
+        const attiva = x => x.aperta && x.personale>0 && (x.tipo==='deposito' || x.ritmo>0);
+        const produzione = new Map(piano.map(n=>[n.p,n.sede]));
+        const sbocchi = D.destinazioniRotta(c,p).filter(x=>x.luogo===luogo && x.tipo===arrivo);
+        const finale = sbocchi.find(attiva) || sbocchi[0];
+        const tratte = [];
+        function tratta(bene,dest,prodottoDest,quantita) {
+            const target = Math.min(5000,quantita);
+            const r = {p:bene,dest,prodottoDest,quantita,target};
+            if (!dest) return {...r,stato:'destinazione'};
+            const scorte = D.scortaSede(c,dest,bene), viaggio = D.arriviSede(c,dest,bene);
+            const fonti = D.sorgentiRotta(c,bene).filter(x=>x.id!==dest.id);
+            const regola = (c.rotteFiliera || []).find(z=>z.a===dest.id && fonti.some(x=>x.id===z.da && (z.p??x.p)===bene));
+            const comune = x => x.luogo===dest.luogo && D.idInventario(x)===D.idInventario(dest);
+            const origine = fonti.find(x=>x.id===regola?.da) || fonti.filter(x=>dest.tipo!=='deposito'||x.tipo==='impianto').sort((a,b)=>
+                Number(attiva(b))-Number(attiva(a)) || Number(comune(b))-Number(comune(a)) ||
+                Number(D.scortaSede(c,b,bene)>0)-Number(D.scortaSede(c,a,bene)>0) ||
+                D.distanza(s,a.luogo,dest.luogo)-D.distanza(s,b.luogo,dest.luogo))[0];
+            const stato = !attiva(dest)?'ferma':regola?'automatica':!origine?'fonte':!attiva(origine)?'origineFerma':comune(origine)?'locale':'proposta';
+            return {...r,origine,scorte,viaggio,regola,stato};
+        }
+        // Risali dallo sbocco scelto. Somma le richieste dei rami che usano lo stesso impianto.
+        const richieste=new Map();
+        function richiedi(bene,dest,prodottoDest,unita) {
+            if (!richieste.has(bene)) richieste.set(bene,new Map());
+            const destinazioni=richieste.get(bene),chiave=dest?.id || 'manca:'+prodottoDest;
+            const precedente=destinazioni.get(chiave);
+            if(precedente) precedente.unita+=unita;
+            else destinazioni.set(chiave,{dest,prodottoDest,unita});
+        }
+        richiedi(p,finale,null,q);
+        for(const n of [...piano].reverse()) {
+            const impianti=new Map();
+            for(const {dest,prodottoDest,unita} of richieste.get(n.p)?.values() || []) {
+                let r=tratta(n.p,dest,prodottoDest,unita);
+                const visitati=new Set();
+                while(true) {
+                    const gia=tratte.find(z=>z.p===r.p && z.dest && z.dest.id===r.dest?.id);
+                    if(gia){gia.quantita+=unita;gia.target=Math.min(5000,gia.quantita);}
+                    else tratte.push(r);
+                    if(r.origine?.tipo!=='deposito' || visitati.has(r.origine.id))break;
+                    visitati.add(r.origine.id);
+                    r=tratta(n.p,r.origine,null,unita);
+                }
+                const sede=r.origine?.tipo==='impianto'?r.origine:produzione.get(n.p);
+                impianti.set(sede,(impianti.get(sede)||0)+unita);
+            }
+            for(const [sede,unita] of impianti){
+                for(const [bene,dose] of D.prodotti[n.p].input) richiedi(bene,sede,n.p,unita*dose);
+            }
+        }
+        // Più utilizzatori nello stesso inventario attingono alla stessa scorta obiettivo.
+        const obiettivi=new Map();
+        const inventario=r=>r.p+':'+r.dest.luogo+':'+(D.idInventario(r.dest)||'comune');
+        for(const r of tratte) if(r.dest) obiettivi.set(inventario(r),(obiettivi.get(inventario(r))||0)+r.quantita);
+        for(const r of tratte) if(r.dest) r.target=Math.min(5000,obiettivi.get(inventario(r)));
+        tratte.reverse();
+        return tratte;
+    }
+
+    function collegaFiliera(s,c,d) {
+        if (!Number.isSafeInteger(d.p) || !D.prodotti[d.p] || !Number.isSafeInteger(d.luogo) || !D.citta[d.luogo] ||
+            !Number.isSafeInteger(d.q) || d.q<1 || d.q>100 || !['negozio','deposito'].includes(d.arrivo)) return 'Piano di filiera non valido.';
+        const nuove = reteFiliera(s,c,d.p,d.luogo,d.q,d.arrivo).filter(r=>r.stato==='proposta');
+        if (!nuove.length) return 'Nessun nuovo collegamento disponibile.';
+        const prova = {...c,rotteFiliera:(c.rotteFiliera || []).map(r=>({...r}))};
+        for (const r of nuove) {
+            const errore = D.configuraRotta(prova,r.origine.id,r.dest.id,r.target,r.p);
+            if (errore) return errore;
+        }
+        c.rotteFiliera=prova.rotteFiliera;
+        return {collegate:nuove.length};
     }
 
     // Confronto indicativo dei costi con volumi mensili omogenei; la logistica resta separata.
@@ -329,5 +404,5 @@
         return alternativa;
     }
 
-    Object.assign(D,{valutaAvvio,confrontaComuni,confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    Object.assign(D,{reteFiliera,collegaFiliera,valutaAvvio,confrontaComuni,confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

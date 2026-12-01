@@ -128,6 +128,10 @@
         const [sede,p]=id.split(':');
         apriRotta(Number(p),undefined,sede);
     };
+    U.actions['rete-tratta']=id=>{
+        const [da,a,p,q]=id.split(':');
+        if(D.sediRotta(U.own(),da,a,Number(p)))apriRotta(Number(p),da,a,Number(q));
+    };
     U.actions['rotta-modifica']=id=>{
         const [da,a,p]=id.split(':');
         const sedi=D.sediRotta(U.own(),da,a,p===undefined?undefined:Number(p));

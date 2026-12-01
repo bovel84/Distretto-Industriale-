@@ -704,6 +704,51 @@
         if (fase) U.apri(D.prodotti[fase.p].nome,faseFiliera(s,c,fase,luogo,produzione && fase.p===prodotto),'cassetto');
     };
     U.actions['filiera-sbocco-focus']=()=>U.apriPannello('filiere','destinazione');
+    function pannelloRete(s,c,p,v) {
+        const arrivo=v.arrivo==='magazzino'?'deposito':'negozio';
+        const tratte=D.reteFiliera(s,c,p,v.luogo,v.quantita,arrivo);
+        const testi={destinazione:'Manca la sede di arrivo',ferma:'Destinazione ferma',origineFerma:'Origine ferma',fonte:'Manca una fonte interna',
+            automatica:'Rifornimento automatico',locale:'Scorte locali condivise',proposta:'Da collegare'};
+        const sede=x=>x.tipo==='impianto'?D.prodotti[x.p].nome:x.tipo==='deposito'?'Magazzino':'Negozio';
+        const descrivi=r=>D.prodotti[r.p].nome+' → '+(r.prodottoDest===null?((r.dest?.tipo||arrivo)==='deposito'?'Magazzino':'Negozio'):D.prodotti[r.prodottoDest].nome);
+        const nuove=tratte.filter(r=>r.stato==='proposta');
+        const attive=tratte.filter(r=>['locale','automatica'].includes(r.stato)).length;
+        const indice=v.tratta>=0&&v.tratta<tratte.length?v.tratta:Math.max(0,tratte.findIndex(r=>!['locale','automatica'].includes(r.stato)));
+        const r=tratte[indice], target=r.regola?.q??r.target;
+        const mancanti=Math.max(0,target-(r.scorte||0)-(r.viaggio||0));
+        const azioni=[];
+        if(r.stato==='destinazione'){
+            if(r.prodottoDest===null)azioni.push(btn('Scegli lo sbocco','filiera-sbocco-focus'));
+            else azioni.push(btn('Valuta impianto','filiera-fase-focus',r.prodottoDest));
+        } else if(r.stato==='ferma'||r.stato==='origineFerma'){
+            azioni.push(btn('Gestisci sede','sede',r.stato==='ferma'?r.dest.id:r.origine.id));
+        } else {
+            if(r.stato==='automatica'||r.stato==='proposta')azioni.push(btn('Gestisci tratta','rete-tratta',r.origine.id+':'+r.dest.id+':'+r.p+':'+r.target));
+            if(r.stato==='fonte')azioni.push(btn('Valuta produzione interna','filiera-fase-focus',r.p));
+            if(r.stato==='fonte'||mancanti)azioni.push(btn('Valuta forniture','filiera-confronto',r.dest.luogo+':'+r.p+':'+(mancanti||target)));
+            const viaggio=D.movimento(c,r.dest.luogo,r.p,D.idInventario(r.dest))[0];
+            if(viaggio)azioni.push(btn('Segui la consegna','atlante-segui',c.id+':'+viaggio.id));
+        }
+        return card('Collegamenti della filiera',`<div class="row">${pill(N(attive)+' di '+N(tratte.length)+' collegamenti locali o automatici')}
+            ${nuove.length?btn('Attiva '+N(nuove.length)+' rifornimenti','rete-attiva','','primary'):''}</div>
+            ${label('Passaggio',`<select data-change="rete-passaggio">${tratte.map((r,i)=>option(i,descrivi(r)+' · '+testi[r.stato],indice)).join('')}</select>`)}
+            <div class="projection"><b>${E(descrivi(r))}</b><span>${E(testi[r.stato])}</span>
+            ${r.origine?`<small>Da ${E(sede(r.origine))} · ${E(D.citta[r.origine.luogo].nome)} · ${N(D.scortaSede(c,r.origine,r.p))} u. disponibili</small>`:''}
+            ${r.dest?`<small>A ${E(sede(r.dest))} · ${E(D.citta[r.dest.luogo].nome)} · ${N(r.scorte)} in sede, ${N(r.viaggio)} in arrivo</small>
+                <small>Scorta obiettivo ${N(target)} u. · ${mancanti?'da coprire '+N(mancanti)+' u.':'coperta'}</small>`:''}
+            ${r.regola&&mancanti&&r.origine?`<small>${r.viaggio?'Consegne in corso. ':''}${D.scortaSede(c,r.origine,r.p)===0?'In attesa di scorte in partenza.':!D.limiteRotta(s,c,{origine:r.origine,destinazione:r.dest,p:r.p},D.servizioRotta(c,r.regola),c.mandatoCda?.riserva||0)?'Spedizione in attesa di capacità, spazio, cassa o lotti validi.':'Prossimo rifornimento al passaggio del giorno.'}</small>`:''}
+            ${r.quantita>5000?`<small>Fabbisogno del lotto ${N(r.quantita)} u. · massimo per rifornimento 5.000 u.</small>`:''}
+            <div class="row">${azioni.join('')}</div></div>`);
+    }
+    U.changes['rete-passaggio']=id=>{impostazioniFiliera(U.own()).tratta=Number(id);U.render();};
+    U.actions['rete-attiva']=()=>{
+        const c=U.own(),p=selezioneFiliera(c).prodotto,v=impostazioniFiliera(c);
+        const dati={p,luogo:v.luogo,q:v.quantita,arrivo:v.arrivo==='magazzino'?'deposito':'negozio'};
+        const nuove=D.reteFiliera(U.s,c,p,dati.luogo,dati.q,dati.arrivo).filter(r=>r.stato==='proposta');
+        if(!nuove.length)return;
+        U.conferma('Attiva rifornimenti',nuove.map(r=>D.prodotti[r.p].nome+' · '+D.citta[r.origine.luogo].nome+' → '+D.citta[r.dest.luogo].nome+' · obiettivo '+N(r.target)+' u.').join(' / ')+'. I trasporti partono quando servono scorte e il nolo viene addebitato alla spedizione.',
+            ()=>U.comando('collegaFiliera',dati,e=>N(e.collegate)+' rifornimenti attivati'),'Attiva');
+    };
     U.views.filiere = () => {
         const s=U.s,c=U.own(),p=selezioneFiliera(c).prodotto,x=D.prodotti[p],v=impostazioniFiliera(c);
         const {luogo,quantita}=v;
@@ -730,6 +775,7 @@
                 ${U.prodotti(p,(_,i)=>!propri.has(i))}</select>`))+
             U.pannelli('Pannelli della filiera',[
                 ['schema','Schema',()=>mappaFiliera(c,p,piano,fasi,arrivo,luogo)],
+                ['rete','Collegamenti',()=>pannelloRete(s,c,p,v)],
                 ['impostazioni','Imposta filiera',()=>card('',`<div class="row controls filiera-controlli">
                 ${label('Comune di arrivo',`<select data-change="luogo-filiera">${U.luoghi(luogo)}</select>`)}
                 ${label('Quantità',`<select data-change="quantita-filiera">${[1,10,25,50,100].map(n=>option(n,n+' u.',quantita)).join('')}</select>`)}

@@ -141,3 +141,46 @@ console.log(`11 anni, 11 bilanci annuali, ${fasi.size} fasi macro, ${insolventi.
     assert.equal(D.validaSalvataggio(D.copia(partita)).societa.GRP.sedi[0].riservaScorta,5);
     console.log('Progetti di investimento, classifiche, cassa, scorta minima e vendite reali verificati.');
 }
+
+{
+    const s=D.nuovaPartita({...D.impostazioniIniziali,profilo:'pmi',seme:'RETE-84'});
+    const c=s.societa.GRP,{pane,farina,grano}=D.indice;
+    const apri=(tipo,p,i)=>{const x=D.apriSede(s,c,tipo,p,i,100);assert.ok(x.id,String(x));return x;};
+    const campo=apri('impianto',grano,0),mulino=apri('impianto',farina,0);
+    const forno=apri('impianto',pane,2),negozio=apri('negozio',pane,1);
+    const v={p:pane,luogo:1,q:25,arrivo:'negozio'};
+    const rete=()=>D.reteFiliera(s,c,pane,1,25,'negozio');
+    assert.deepEqual(rete().map(x=>x.stato),['locale','proposta','proposta']);
+    assert.deepEqual(rete().map(x=>x.target),[50,25,25]);
+    assert.equal(rete()[0].dest.id,mulino.id);
+    D.configuraInventario(c,mulino,true);
+    assert.equal(rete()[0].stato,'proposta');
+    assert.equal(D.configuraRotta(c,forno.id,negozio.id,12,pane,{servizio:'espresso',priorita:3}),'');
+    const prima=structuredClone(c.rotteFiliera);
+    assert.equal(D.eseguiComando(s,c.id,'collegaFiliera',v).esito.collegate,2);
+    assert.deepEqual(c.rotteFiliera[0],prima[0]);
+    assert.ok(rete().every(x=>x.stato==='automatica'));
+    assert.ok(D.eseguiComando(s,c.id,'collegaFiliera',v).errore);
+    const caricato=D.validaSalvataggio(D.copia(s));
+    assert.deepEqual(caricato.societa.GRP.rotteFiliera,c.rotteFiliera);
+    assert.equal(D.reteFiliera(s,c,pane,1,25,'deposito').at(-1).stato,'destinazione');
+    const mag=apri('deposito',pane,2);
+    assert.equal(D.reteFiliera(s,c,pane,2,25,'deposito').at(-1).dest.id,mag.id);
+    D.passaGiorni(s,5);
+    assert.ok(D.scortaSede(c,mulino,grano)>0 || mulino.ultimo.prodotte>0);
+    console.log('Filiera campo, mulino, forno e negozio: scorte locali e dedicate, sbocco magazzino, attivazione, trasporto e ripristino verificati.');
+}
+
+{
+    const s=D.nuovaPartita({...D.impostazioniIniziali,profilo:'pmi',seme:'RAMI-84'}),c=s.societa.GRP;
+    // Senza impianti il progetto deve comunque rappresentare tutti gli input della distinta.
+    for (const [p,bene] of D.prodotti.entries()) {
+        const distinta=D.pianoFiliera(s,c,p,0,25,true);
+        const rete=D.reteFiliera(s,c,p,0,25,'deposito');
+        assert.equal(rete.length,1+distinta.reduce((n,v)=>n+D.prodotti[v.p].input.length,0),bene.nome);
+        for (const nodo of distinta) for (const [i,dose] of D.prodotti[nodo.p].input) {
+            assert.equal(rete.find(r=>r.p===i && r.prodottoDest===nodo.p)?.quantita,nodo.completa*dose,bene.nome);
+        }
+    }
+    console.log('Collegamenti e quantità della distinta verificati per tutto il catalogo.');
+}

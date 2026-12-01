@@ -1,4 +1,6 @@
-# Distretto Industriale 8.3
+# Distretto Industriale 8.4
+
+Da **Filiere → Collegamenti** puoi verificare ogni consegna dalla materia prima al negozio o al magazzino, leggere le scorte presso il destinatario e attivare insieme i rifornimenti proposti. Le tratte automatiche esistenti conservano le impostazioni.
 
 In **Apri una sede** scegli il piano di avvio e apri **Confronta i comuni** per valutare fino a tre località finanziabili. Puoi confrontare produzione, vendite o spazio di magazzino e vedere la cassa residua prima di impegnarla.
 
