@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-    const {prodotti,citta,eventi,clamp,round} = DI;
+    const {prodotti,citta,eventi,clamp,round,sum} = DI;
     const parametri = [
         [2240,.91,.009,1.05],[2910,.94,.016,1.32],[2130,.89,.008,.92],[1590,.84,.004,.73],[1710,.86,.005,.67],
         [1920,.90,.007,.80],[1670,.85,.006,.70],[1620,.85,.004,.76],[1820,.89,.005,.81],[2580,.94,.012,1.19],
@@ -80,7 +80,7 @@
             stagione*reddito*mercatoLavoro*ciclo*sentimento*impulso*congiunturaSettore(s,bene.settoreId).domanda));
     }
 
-    function attrattiva(s,x,prezzoDiLista,qualita,marchio) {
+    function attrattivaFasce(s,x,prezzoDiLista,qualita,marchio) {
         const f = profilo(s,x.luogo);
         const elasticita = f.elasticita*(.80+(1-essenzialita(prodotti[x.p] || prodotti[0]))*.35);
         const prezzo = x.prezzo/Math.max(1,prezzoDiLista);
@@ -91,7 +91,21 @@
             clamp(prezzo**-elasticita*Math.exp(.72*attenzione*q+.38*marchio),.02,4),
             clamp(prezzo**-Math.max(.9,elasticita-.97)*Math.exp(1.28*attenzione*q+.65*marchio),.02,4)
         ];
-        return clamp(scorers.reduce((totale,v,n) => totale+v*f.fasce[n],0)*(x.visibilita || 1),.02,4);
+        return scorers.map(v=>clamp(v*(x.visibilita || 1),.02,4));
+    }
+
+    function attrattiva(s,x,prezzo,qualita,marchio) {
+        const fasce=profilo(s,x.luogo).fasce;
+        return sum(attrattivaFasce(s,x,prezzo,qualita,marchio).map((v,i)=>v*fasce[i]));
+    }
+
+    // Il termine esterno permette a ogni fascia di rimandare l’acquisto.
+    function sceltaClientela(fasce,offerte) {
+        const totali=fasce.map((_,i)=>sum(offerte.map(v=>v[i])));
+        return offerte.map(pesi=>{
+            const segmenti=pesi.map((v,i)=>fasce[i]*v/(.28+totali[i]));
+            return {segmenti,quota:sum(segmenti)};
+        });
     }
 
     function giorniRotta(s,a,b,c) {
@@ -150,5 +164,5 @@
         }
     }
 
-    Object.assign(DI,{congiunturaSettore,fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,attrattiva,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
+    Object.assign(DI,{congiunturaSettore,fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,attrattiva,attrattivaFasce,sceltaClientela,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
 })();

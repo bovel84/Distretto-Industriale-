@@ -39,15 +39,15 @@
         const lotti = D.datiLotti([...D.lotto(c,i,p,D.idInventario(x)),...D.movimento(c,i,p,D.idInventario(x)).flatMap(t=>t.lotti)]);
         const qualita = lotti.q ? lotti.qualita : D.qualitàImportata(s,i,p,grado);
         const marchio = clamp((c.marchio[p] || .03)+Math.min(.30,((c.campagne[p] || 0)+budget)/18000),0,1.1);
-        const attrattiva = D.attrattiva(s,{...x,prezzo},listino.prezzo,qualita,marchio);
+        const pesi = D.attrattivaFasce(s,{...x,prezzo},listino.prezzo,qualita,marchio);
         const attivi = Object.values(s.societa).flatMap(k => k.sedi.filter(r=>r.luogo===i && (k.id!==c.id || r.id!==x.id)).map(r=>D.vistaReferenza(k,r,p)).filter(r=>r?.capacitaReferenza>0).map(r =>
-            D.attrattiva(s,r,listino.prezzo,D.qualitàLocale(k,i,p) || 60,k.marchio[p] || .03)));
-        const forza = attrattiva+sum(attivi);
-        const concorrenti = attivi.length;
-        const esterno = Math.min(listino.esterno,listino.domanda*.65/(1+forza));
-        const fascia = clamp((listino.prezzo/prezzo)**(D.profilo(s,i).potere > 1.10 ? 1.03 : 1.55),.05,1.09);
-        const propensione = clamp(.78+Math.log(Math.max(attrattiva,...attivi))*.55+Math.min(.12,concorrenti*.06),.23,1);
-        const domanda = round(Math.min(listino.domanda*fascia,(listino.domanda-esterno)*propensione*attrattiva/forza));
+            D.attrattivaFasce(s,r,listino.prezzo,D.qualitàLocale(k,i,p,D.idInventario(r)) || 60,k.marchio[p] || .03)));
+        const fasce=D.profilo(s,i).fasce,offerte=[pesi,...attivi];
+        const forza=sum(offerte.map(v=>sum(v.map((w,j)=>w*fasce[j]))));
+        const esterno=Math.min(listino.esterno,listino.domanda*.65/(1+forza));
+        const scelta=D.sceltaClientela(fasce,offerte)[0];
+        const segmenti=scelta.segmenti.map(v=>v*(listino.domanda-esterno));
+        const domanda=round(sum(segmenti));
         const capacita = D.capacita(c,x);
         const acquisti = x.approvv === 'misto' && prezzo >= prezzoAcquisto*1.03
             ? Math.min(listino.disponibili,D.spazio(c,i),Math.floor(Math.max(0,D.cassa(c)-budget)/prezzoAcquisto)) : 0;
@@ -55,7 +55,7 @@
         const costoVenduto = Math.min(vendite,lotti.q)*lotti.unitario+Math.max(0,vendite-lotti.q)*prezzoAcquisto;
         const costi = D.costiMensiliSede(s,x);
         const margine = round(prezzo*vendite-costoVenduto-costi.stipendi-costi.fissi-costi.tasseLocali-costi.ammortamenti-budget);
-        return {domanda,vendite,margine,capacita,qualita,costoUnitario:vendite ? costoVenduto/vendite : prezzoAcquisto};
+        return {domanda,segmenti,vendite,margine,capacita,qualita,costoUnitario:vendite ? costoVenduto/vendite : prezzoAcquisto};
     }
 
     function stimaImpianto(s,c,x,obiettivo = x.obiettivo,turni = x.turni || 1,ritmo = x.ritmo) {
@@ -387,10 +387,38 @@
         const stima=stimaImpianto(s,c,x,q),costi=D.costiMensiliSede(s,x);
         const fissi=costi.stipendi+costi.fissi+costi.tasseLocali+costi.ammortamenti;
         const nolo=x.luogo===luogo?0:D.nolo(s,x.luogo,luogo,q,c);
-        const fattibile=stima.capacita>=q && stima.riserva>=q;
+        const fattibile=!v?.errore && stima.possibile>=q;
+        const monetari=fissi-costi.ammortamenti, investimento=esistente?0:v.totale;
+        const noloUnitario=x.luogo===luogo?0:D.noloUnitario(s,x.luogo,luogo,c);
+        const differenza=acquisto-stima.costo-noloUnitario;
+        const risparmio=acquisto*q-stima.costo*q-nolo-monetari;
+        const materiali=sum(stima.input.map(l=>Math.max(0,q*l.dose-l.scorte-l.inArrivo)*D.prezzoGrado(D.quotazione(s,x.luogo,l.p),x.qualitaAcquisti)));
+        const circolante=Math.ceil(materiali+q*stima.variabile+nolo);
+        const soglia=f=>differenza>0?Math.ceil(f/differenza):null;
         return {q,acquisto,disponibili:mercato.disponibili,totaleAcquisto:acquisto*q,produzione:{luogo:x.luogo,
             investimento:esistente?0:v.totale,variabile:stima.costo,fissi,nolo,totale:stima.costo*q+fissi+nolo,capacita:stima.capacita,
-            possibile:stima.possibile,fattibile,errore:v?.errore||'',esistente:!!esistente}};
+            idSede:esistente?.id||null,monetari,circolante,risparmio,pareggioCassa:soglia(monetari),pareggioEconomico:soglia(fissi),
+            cassaLibera:D.cassa(c)-investimento-circolante-D.riservaDirezione(c),
+            rientro:!esistente && fattibile && risparmio>0?(investimento+circolante)/risparmio:null,
+            collo:stima.collo,possibile:stima.possibile,fattibile,errore:v?.errore||'',esistente:!!esistente}};
+    }
+
+    function annotaPiano(s,c,{p,luogo,q}) {
+        if(!Number.isSafeInteger(p)||!Number.isSafeInteger(luogo)||!Number.isSafeInteger(q)||q<1||q>20000)return 'Piano non valido.';
+        const v=confrontoApprovvigionamento(s,c,p,luogo,q),z=v?.produzione;
+        if(!z)return 'Nessun progetto produttivo disponibile.';
+        const piani=c.previsioniFiliera||[];
+        if(piani.some(r=>r.p===p && r.luogo===luogo && s.mese<=r.mese+3))return 'Il confronto trimestrale è già in corso.';
+        const piano={p,luogo,q,mese:s.mese,origine:z.luogo,sede:z.idSede,prezzo:v.acquisto,
+            investimento:z.investimento,costoFabbrica:z.totale-z.nolo,consuntivi:[]};
+        const conservati=piani.filter(r=>r.p!==p||r.luogo!==luogo);
+        if(conservati.length>=32){
+            const i=conservati.findIndex(r=>s.mese>r.mese+3);
+            if(i<0)return 'Sono già attivi 32 confronti trimestrali.';
+            conservati.splice(i,1);
+        }
+        c.previsioniFiliera=[...conservati,piano];
+        return '';
     }
 
     function comuneFiliera(s,c,p,luogo) {
@@ -404,5 +432,5 @@
         return alternativa;
     }
 
-    Object.assign(D,{reteFiliera,collegaFiliera,valutaAvvio,confrontaComuni,confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
+    Object.assign(D,{annotaPiano,reteFiliera,collegaFiliera,valutaAvvio,confrontaComuni,confrontoApprovvigionamento,pianoFiliera,comuneFiliera,prossimoPasso,pianoProduzione,fornita,confrontoMercato,stimaNegozio,stimaImpianto,allarmi,centroStimato,indicatoriSede,classifica,stimaInvestimento});
 })();

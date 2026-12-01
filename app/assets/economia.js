@@ -156,6 +156,9 @@
         }
         registra(c,'Apertura sede · '+citta[luogo].nome,[['impianti',x.valore],['cassa',-x.valore]],'investimento');
         c.sedi.push(x);
+        if(tipo==='impianto')for(const piano of c.previsioniFiliera||[]){
+            if(!piano.sede && piano.p===p && piano.origine===luogo && s.mese<=piano.mese+3)piano.sede=x.id;
+        }
         return x;
     }
 
@@ -789,32 +792,41 @@
                 const qualita = DI.qualitàLocale(c,luogo,p,DI.idInventario(x)) || 60;
                 const accordo=licenzaSede(s,c,x,p);
                 const marchio=Math.max(c.marchio[p]||.03,accordo?(accordo.titolare.marchio[p]||.03)*.90:0);
-                const w = DI.attrattiva(s,x,d.prezzo,qualita,clamp(marchio+Math.min(.30,(c.campagne[p] || 0)/18000),0,1.1));
+                const pesi = DI.attrattivaFasce(s,x,d.prezzo,qualita,clamp(marchio+Math.min(.30,(c.campagne[p] || 0)/18000),0,1.1));
                 x.ultimo.cap = (x.ultimo.cap || 0)+cap;
                 x.ultimo.domanda = (x.ultimo.domanda || 0)+domanda;
-                return {c,x,cap,w,accordo};
+                return {c,x,cap,pesi,accordo};
             });
             if (!domanda) continue;
-            candidati.sort((a,b) => b.w-a.w || a.x.id.localeCompare(b.x.id));
-            const offerte = candidati.filter(z => DI.scortaSede(z.c,z.x,p) > 0);
-            const forza = sum(offerte.map(z => z.w));
-            const esterno = Math.min(modelloEsterno,round(domanda*.65/(1+forza)));
-            const migliore = offerte[0]?.w || .05;
-            const propensione = clamp(.78+Math.log(migliore)*.55+Math.min(.12,(offerte.length-1)*.06),.23,1);
-            const potenziale = (domanda-esterno)*propensione+(corrente.frazione || 0);
-            const locali = Math.min(domanda-esterno,Math.floor(potenziale));
-            corrente.frazione = potenziale-Math.floor(potenziale);
-            let restano = locali;
-            for (const turno of [1,2]) {
-                const blocco = restano;
-                for (const z of candidati) {
-                    if (!restano || !z.cap) continue;
-                    const {c,x} = z;
-                    const potere = DI.profilo(s,luogo).potere;
-                    const ratio = d.prezzo/x.prezzo;
-                    const fascia = clamp(ratio**(potere > 1.10 ? 1.03 : 1.55),.05,1.09);
-                    const massimo = Math.max(0,Math.round(domanda*fascia)-(z.venduto || 0));
-                    const q = Math.min(z.cap,restano,turno === 1 && forza ? Math.ceil(blocco*z.w/forza) : restano,massimo,DI.scortaSede(c,x,p));
+            const offerte=candidati.filter(z=>z.cap>0 && DI.scortaSede(z.c,z.x,p)>0);
+            const fasce=DI.profilo(s,luogo).fasce;
+            const scelte=DI.sceltaClientela(fasce,offerte.map(z=>z.pesi));
+            const forza=sum(offerte.map(z=>sum(z.pesi.map((v,i)=>v*fasce[i]))));
+            const esterno=Math.min(modelloEsterno,round(domanda*.65/(1+forza)));
+            const potenziale=(domanda-esterno)*sum(scelte.map(z=>z.quota))+(corrente.frazione || 0);
+            const locali=Math.min(domanda-esterno,Math.floor(potenziale));
+            corrente.frazione=potenziale-Math.floor(potenziale);
+            let restano=locali;
+            offerte.forEach((z,i)=>{
+                z.quota=scelte[i].quota;
+                z.ordine=(i+s.giorno)%offerte.length;
+            });
+            // Metodo dei più alti resti, con un secondo passaggio se un negozio esaurisce la merce.
+            for(let turno=0;turno<2 && restano;turno++) {
+                const attive=offerte.filter(z=>z.cap>0 && DI.scortaSede(z.c,z.x,p)>0);
+                const sommaQuote=sum(attive.map(z=>z.quota));
+                if(!sommaQuote)break;
+                let extra=restano;
+                for(const z of attive){
+                    const attese=restano*z.quota/sommaQuote;
+                    z.assegnate=Math.floor(attese);
+                    z.resto=attese-z.assegnate;
+                    extra-=z.assegnate;
+                }
+                attive.sort((a,b)=>b.resto-a.resto || a.ordine-b.ordine);
+                for(const [i,z] of attive.entries()) {
+                    const {c,x}=z;
+                    const q=Math.min(z.cap,restano,z.assegnate+Number(i<extra),DI.scortaSede(c,x,p));
                     if (!q) continue;
                     const a = registraVendita(c,p,luogo,q,x.prezzo,'vendite','Vendita · '+prodotti[p].nome,0,d.prezzo,DI.idInventario(x));
                     pagaRoyalty(c,z.accordo,a.ricavo);

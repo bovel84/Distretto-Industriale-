@@ -88,6 +88,14 @@
         return cause;
     }
 
+    function variazioneContribuzione(prima,ora) {
+        const a=prima.ricavi-prima.costoVenduto,b=ora.ricavi-ora.costoVenduto;
+        if(!prima.q||!ora.q)return {delta:b-a,volume:b-a,prezzo:0,costo:0};
+        const volume=(ora.q-prima.q)*a/prima.q;
+        const prezzo=ora.ricavi-ora.q*prima.ricavi/prima.q;
+        return {delta:b-a,volume:round(volume),prezzo:round(volume+prezzo)-round(volume),costo:b-a-round(volume+prezzo)};
+    }
+
     function chiudiAnalitica(s,c) {
         const sedi = [...c.sedi,...c.sediCedute].map(x => {
             const r = statoSede(x);
@@ -95,6 +103,12 @@
             r.cause = diagnosiSede(s,c,r,prima);
             return r;
         });
+        for(const piano of c.previsioniFiliera||[]){
+            if(s.mese<=piano.mese||s.mese>piano.mese+3||piano.consuntivi.some(v=>v.mese===s.mese))continue;
+            const x=sedi.find(v=>v.id===piano.sede);
+            const costo=x?x.costoMaterie+x.costoLavorazione+x.noloInput+sum(Object.values(x.centro)):0;
+            piano.consuntivi.push({mese:s.mese,volume:x?.prodotte||0,costo,presente:!!x});
+        }
         const linee = Object.fromEntries(Object.entries(c.analitica).map(([p,r]) => [p,{...r}]));
         for (const r of sedi) {
             if (r.tipo === 'deposito') continue;
@@ -158,5 +172,5 @@
         return r;
     }
 
-    Object.assign(DI,{centroCosti,costiPeriodo,registraAnalitica,statoSede,chiudiAnalitica,traSocieta,registraAnno});
+    Object.assign(DI,{variazioneContribuzione,centroCosti,costiPeriodo,registraAnalitica,statoSede,chiudiAnalitica,traSocieta,registraAnno});
 })();

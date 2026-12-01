@@ -149,7 +149,7 @@
         if (x.tipo === 'negozio') {
             const stima = D.stimaNegozio(s,c,D.vistaReferenza(c,sede,sede.p),Math.max(1,Number(f?.prezzo.value || x.prezzo)));
             return `<b>Proiezione mensile del negozio</b><p>Domanda ${N(stima.domanda)} u. · vendite da scorte e forniture ${N(stima.vendite)} u.
-                · risultato ${U.valore(stima.margine)} · ${M(Math.max(1,Number(f?.prezzo.value || x.prezzo))-stima.costoUnitario)}/u.</p>`;
+                · risultato ${U.valore(stima.margine)} · ${M(Math.max(1,Number(f?.prezzo.value || x.prezzo))-stima.costoUnitario)}/u.</p><small>Domanda stimata per clientela · Attenta al prezzo ${N(stima.segmenti[0])} u. · Abituale ${N(stima.segmenti[1])} u. · Esigente ${N(stima.segmenti[2])} u.</small>`;
         }
         const stima = D.stimaImpianto(s,c,sede,Number(f?.obiettivo.value ?? x.obiettivo),Number(f?.turni.value || x.turni || 1));
         return `<b>Proiezione mensile della linea</b><p>Capacità ${N(stima.capacita)} u. · producibili ${N(stima.possibile)} u. · ritiro grossisti ${N(stima.domanda)} u.

@@ -11,17 +11,24 @@ if [[ -z "$sdk" ]]; then
 fi
 build_tools="$sdk/build-tools/${DISTRETTO_BUILD_TOOLS:-36.0.0}"
 android_jar="$sdk/platforms/${DISTRETTO_ANDROID_PLATFORM:-android-36}/android.jar"
-key_dir=${DISTRETTO_KEY_DIR:-"${XDG_DATA_HOME:-$HOME/.local/share}/distretto-industriale/chiavi-edizione"}
+profilo=edizione
+if [[ ${DISTRETTO_ANTEPRIMA:-0} == 1 ]]; then profilo=anteprima; fi
+key_dir=${DISTRETTO_KEY_DIR:-"${XDG_DATA_HOME:-$HOME/.local/share}/distretto-industriale/chiavi-$profilo"}
 key_file="$key_dir/distretto-edizione.p12"
 password_file="$key_dir/password.txt"
 versione=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
 test -n "$versione"
 nome_apk="Distretto-Industriale-$versione.apk"
+if [[ $profilo == anteprima ]]; then nome_apk="Distretto-Industriale-$versione-anteprima.apk"; fi
 apk="$root/out/$nome_apk"
 
 mkdir -p "$key_dir" "$root/out" "$root/build"
 chmod 700 "$key_dir"
 if [[ ! -e "$key_file" && ! -e "$password_file" ]]; then
+    if [[ $profilo == edizione ]]; then
+        echo "Per aggiornare l'edizione installata, imposta DISTRETTO_KEY_DIR sulla chiave originale. Per un APK affiancabile usa DISTRETTO_ANTEPRIMA=1." >&2
+        exit 1
+    fi
     openssl rand -hex 24 > "$password_file"
     keytool -genkeypair -keystore "$key_file" -storepass:file "$password_file" -alias distretto         -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Distretto Industriale Edizione' -noprompt
 fi
@@ -32,7 +39,13 @@ tmp=$(mktemp -d "$root/build/compilazione.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/classes" "$tmp/dex"
 "$build_tools/aapt2" compile --dir app/res -o "$tmp/resources.zip"
-"$build_tools/aapt2" link -I "$android_jar" --manifest app/AndroidManifest.xml -A app/assets -o "$tmp/base.apk" "$tmp/resources.zip"
+manifest=app/AndroidManifest.xml
+if [[ $profilo == anteprima ]]; then
+    manifest="$tmp/AndroidManifest.xml"
+    sed -e 's/package="it.distrettoindustriale.edizione"/package="it.distrettoindustriale.anteprima"/' \
+        -e 's/android:label="Distretto Industriale"/android:label="Distretto Industriale Anteprima"/' app/AndroidManifest.xml > "$manifest"
+fi
+"$build_tools/aapt2" link -I "$android_jar" --manifest "$manifest" -A app/assets -o "$tmp/base.apk" "$tmp/resources.zip"
 source=app/java/it/distrettoindustriale/edizione/MainActivity.java
 if [[ -n "${DISTRETTO_ECJ:-}" ]]; then
     java -jar "$DISTRETTO_ECJ" -source 1.8 -target 1.8 -proc:none -nowarn -classpath "$android_jar" -d "$tmp/classes" "$source"

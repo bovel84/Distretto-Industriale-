@@ -204,14 +204,21 @@
         const serieUlt=c.storico.slice(-6);
         const margine=ult?.ricavi?ult.utile/ult.ricavi:null;
         const quotaDebiti=b.patrimonio>0?b.mutui/b.patrimonio:null;
-        const precedente=serieUlt.at(-2);
+        const precedente=serieUlt.at(-2),flussi=ult?.flussi;
+        const cassa=flussi?`<details><summary>Come è cambiata la cassa · ${U.valore(ult.cassa-ult.cassaInizio)}</summary>
+            <div class="stats">${stat('All’apertura',M(ult.cassaInizio))}${stat('Gestione operativa',U.valore(flussi.operativo))}
+            ${stat('Investimenti',U.valore(flussi.investimento))}${stat('Finanziamenti e capitale',U.valore(flussi.finanziario))}
+            ${stat('Alla chiusura',M(ult.cassa))}</div></details>`:'';
+        const piani=D.controllo(U.s,c.id)?c.previsioniFiliera||[]:[];
+        const previsioni=piani.length?`<details><summary>Previsioni industriali (${N(piani.length)})</summary>
+            ${piani.map(v=>btn(D.prodotti[v.p].nome+' · '+D.citta[v.luogo].nome,'previsione-societa',c.id+':'+v.luogo+':'+v.p+':'+v.q)).join('')}</details>`:'';
         return card('Conti della società',`<div class="stats">
             ${stat('Ricavi ultimo mese',ult?M(ult.ricavi):'—',ult&&precedente?.ricavi?'Variazione '+P(ult.ricavi/precedente.ricavi-1):'')}
             ${stat('Utile ultimo mese',ult?U.valore(ult.utile):'—',margine===null?'':'Margine netto '+P(margine))}
             ${stat('Cassa',M(b.cassa))}${stat('Patrimonio netto',M(b.patrimonio))}
             ${stat('Debiti finanziari',M(b.mutui),quotaDebiti===null?'':'Sul patrimonio '+P(quotaDebiti))}
             ${stat('Debiti scaduti',U.valore(-b.scaduti,()=>M(b.scaduti)))}${stat('Crediti da incassare',M(b.crediti))}
-            ${stat('Scorte e transito',M(b.scorte))}</div>`)+
+            ${stat('Scorte e transito',M(b.scorte))}</div>${cassa}${previsioni}`)+
             (serieUlt.length?card('Ultime chiusure',U.spark(serieUlt.map(m=>m.utile),'Utile mensile',M)+
                 table(['Periodo','Ricavi','Utile','Cassa'],serieUlt.slice().reverse().map(m=>[U.date(m.mese),M(m.ricavi),U.valore(m.utile),M(m.cassa)]))):
                 card('',no('Il primo consuntivo sarà disponibile alla chiusura del mese.')));
@@ -319,7 +326,7 @@
     function governoSocieta(s,c,controllata) {
         const norma=[0,10,25,40,60],q=D.quadroCda(s,c),piano=c.pianoIA;
         const alleanza=c.alleanzaIA;
-        const scelte=(c.scelteLocali||[]).map(v=>'<div><small>'+E(U.date(v.mese))+'</small><br><b>'+E(({rifornisce:'Nuova rotta interna',entra:'Ingresso nel mercato',apre:'Apertura di un negozio',riapre:'Riapertura per ripresa locale',sospende:'Sospensione per crisi locale'})[v.azione])+'</b> · '+E(D.prodotti[v.p].nome)+' · '+(v.azione==='rifornisce'?E(D.citta[v.da].nome)+' → ':'')+btn(D.citta[v.luogo].nome,'decisione-distretto',v.luogo+':'+D.prodotti[v.p].settoreId,'text-button')+'</div>');
+        const scelte=(c.scelteLocali||[]).map(v=>'<div><small>'+E(U.date(v.mese))+'</small><br><b>'+E(({rifornisce:'Nuova rotta interna',entra:'Ingresso nel mercato',apre:'Apertura di un negozio',riapre:'Riapertura per ripresa locale',sospende:'Sospensione per crisi locale'})[v.azione])+'</b> · '+E(D.prodotti[v.p].nome)+' · '+(v.azione==='rifornisce'?E(D.citta[v.da].nome)+' → ':'')+btn(D.citta[v.luogo].nome,'decisione-distretto',v.luogo+':'+D.prodotti[v.p].settoreId,'text-button')+(v.servizio?'<small>Servizio '+E(v.servizio)+' · '+N(v.quantita)+' u. in '+N(v.giorni)+' giorni · risparmio previsto sul primo carico '+M(v.risparmio)+'</small>':'')+'</div>');
         return (scelte.length?card('Ultime decisioni sul territorio',scelte.join('')):'')+card('Direzione e investimenti',`<b>${E(D.esitiCda[c.revisioniCda?.[0]?.esito??q.esito])}</b>
             ${piano?`<small>Piano di ${E(piano.tipo)} · ${N(q.sedi)} su ${N(piano.obiettivoSedi)} sedi previste
                 · fino a ${U.date(piano.fine)}.</small>`:''}
@@ -352,6 +359,11 @@
             <div class="pannello-corrente">${aperta[2]()}</div>`,'cassetto');
     }
 
+    U.actions['previsione-societa']=id=>{
+        const [azienda,...piano]=id.split(':');
+        if(U.own().id!==azienda)U.actions['gestisci-societa'](azienda);
+        U.actions['filiera-confronto'](piano.join(':'));
+    };
     U.actions['societa-scheda-tab']=id=>{
         const [societa,tab]=id.split(':');
         const c=lookup(societa);

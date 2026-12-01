@@ -22,8 +22,17 @@
             !campi(c,['magazzini','movimenti','ricerca','marchio','campagne','progetti','analitica','investimenti'],oggetto) ||
             !Object.entries(c.conti).every(([k,v]) => Object.hasOwn(D.conti,k) && Number.isSafeInteger(v)) ||
             D.sum(Object.values(c.conti)) !== 0 || D.cassa(c) < 0) throw Error('Dati societari non validi.');
+        if(c.previsioniFiliera!==undefined && (!lista(c.previsioniFiliera)||c.previsioniFiliera.length>32||
+            c.previsioniFiliera.some(v=>!oggetto(v)||!intero(v.p,0,D.prodotti.length-1)||!intero(v.luogo,0,D.citta.length-1)||
+                !intero(v.origine,0,D.citta.length-1)||!intero(v.mese,1,s.mese)||!intero(v.q,1,20000)||
+                !(v.sede===null||typeof v.sede==='string'&&v.sede.length<=80)||
+                !['prezzo','costoFabbrica','investimento'].every(k=>Number.isFinite(v[k])&&v[k]>=0&&v[k]<=1e14)||
+                !lista(v.consuntivi)||v.consuntivi.length>3||v.consuntivi.some((r,i)=>!oggetto(r)||r.mese!==v.mese+i+1||
+                    r.mese>s.mese||!intero(r.volume,0,1e8)||!intero(r.costo,0,1e14)||typeof r.presente!=='boolean'))))
+            throw Error('Previsione industriale non valida.');
         if(c.scelteLocali!==undefined && (!lista(c.scelteLocali)||c.scelteLocali.length>6||c.scelteLocali.some(v=>
             !oggetto(v)||!intero(v.mese,1,s.mese)||!intero(v.luogo,0,D.citta.length-1)||!intero(v.p,0,D.prodotti.length-1)||
+            (v.servizio!==undefined&&(!D.servizioValido(v.servizio)||!intero(v.quantita,1,5000)||!intero(v.giorni,1,1000)||!intero(v.risparmio,0,1e14)))||
             (v.azione==='rifornisce'&&!intero(v.da,0,D.citta.length-1))||!['sospende','riapre','apre','entra','rifornisce'].includes(v.azione)))) throw Error('Decisioni territoriali non valide.');
         if(c.mandatoCda!==undefined&&(!oggetto(c.mandatoCda)||!Object.hasOwn(D.mandatiCda,c.mandatoCda.tipo)||
             !intero(c.mandatoCda.riserva,0,1e12)))throw Error('Mandato del CDA non valido.');

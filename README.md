@@ -1,4 +1,10 @@
-# Distretto Industriale 8.5
+# Distretto Industriale 8.6
+
+In **Filiere → Acquisto o produzione?** cambia il volume mensile e confronta il pareggio operativo e contabile, il nolo, la cassa necessaria e il recupero dell’investimento. Registra una previsione prima di aprire il sito o di cambiare il piano. **Società → Risultati → Previsioni industriali** conserva il confronto con i tre mesi interi successivi.
+
+Le tre fasce di clientela scelgono fra le offerte locali e possono rinviare l’acquisto. La proiezione del negozio mostra i segmenti. In **Analitica → Margini per prodotto** la variazione di contribuzione si divide fra volume, prezzo e costo del venduto. In **Società → Risultati** la variazione della cassa si riconcilia con gestione, investimenti e finanziamenti. Le società rivali confrontano tempi e tariffe dei tre trasporti e motivano la scelta nella scheda Direzione.
+
+L’APK di anteprima ha un identificativo Android separato e si installa accanto alla 8.5. Usa **Partita → Esporta partita** nella 8.5 e **Partita → Importa partita** nell’anteprima. Per la build affiancabile imposta `DISTRETTO_ANTEPRIMA=1`. La build dell’edizione principale usa la chiave storica indicata da `DISTRETTO_KEY_DIR`.
 
 In Territorio il livello **Settori** confronta la congiuntura dei comuni. In **Dati del comune → Settori** trovi produzione, vendite, addetti e merci ricevute. Domanda e migrazione reagiscono ai consuntivi. Nella scheda **Direzione** delle società trovi le ultime decisioni locali.
 

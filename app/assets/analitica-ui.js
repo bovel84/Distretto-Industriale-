@@ -65,7 +65,7 @@
         const critici=(r?.centri?.sedi || []).filter(x=>x.cause.length);
         return heading('','Analitica',r?'Ultimo consuntivo · '+U.date(r.mese):'')+U.pannelli('Pannelli di analitica',[
             ['diagnostica','Diagnostica ('+N(critici.length)+')',()=>card('Diagnostica',diagnostica(critici))],
-            ['margini','Margini per prodotto',()=>margini(r)],
+            ['margini','Margini per prodotto',()=>margini(r,c.storico.at(-2))],
             ['centri','Centri di costo',()=>centriCosto(r)],
             ['classifica','Classifica',()=>card('Classifica',`<div class="segment">${Object.entries(metriche).map(([id,nome]) => btn(nome,'classifica',id,metrica===id?'active':'')).join('')}</div>
                 ${table(['Società','Patrimonio','Utile','Quota¹'],classifica.map(x=>[
@@ -105,13 +105,20 @@
                 ...(selezionata.tipo === 'negozio' ? [['Contribuzione',U.valore(selezionata.margine)]] : [])]))+aSede;
     }
 
-    function margini(r) {
+    function margini(r,prima) {
         if (!r?.centri) return card('Margini per prodotto',no('I margini sono disponibili dopo la prima chiusura mensile.'));
-        const linee = Object.entries(r.centri.linee).sort((a,b) => b[1].ricavi-a[1].ricavi);
+        const vuota={q:0,ricavi:0,costoVenduto:0,risultato:0,margine:0,stipendi:0,fissi:0,ammortamenti:0};
+        const voci={...Object.fromEntries(Object.keys(prima?.centri?.linee||{}).map(k=>[k,vuota])),...r.centri.linee};
+        const linee=Object.entries(voci).sort((a,b)=>b[1].ricavi-a[1].ricavi);
         const selezione = linee.find(([id])=>id===F.margineProdotto) || linee[0];
         if (!selezione) return card('Margini per prodotto',no('Nessun movimento registrato.'));
         const [p,x] = selezione;
         const prodotto = D.prodotti[p];
+        const ponte=prima?.centri?.linee && D.variazioneContribuzione(prima.centri.linee[p]||vuota,x);
+        const cause=ponte?`<details><summary>Perché è cambiata la contribuzione? · ${U.valore(ponte.delta)}</summary>
+            <small>Rispetto a ${E(U.date(prima.mese))}, ai prezzi e ai costi medi delle unità vendute.</small>
+            ${indicatori([['Volume venduto',U.valore(ponte.volume)],['Prezzo medio',U.valore(ponte.prezzo)],['Costo unitario',U.valore(ponte.costo)]])}
+            </details>`:'<small>Il confronto si apre dopo due chiusure mensili.</small>';
         return card('Margini per prodotto',label('Prodotto',`<select data-change="margine-prodotto">${linee.map(([id])=>
             option(id,D.prodotti[id].nome,p)).join('')}</select>`)+`<article class="analisi-scheda">
                 <div class="analisi-intestazione">${miniatura(prodotto)}
@@ -119,7 +126,7 @@
                 ${indicatori([['Ricavi',M(x.ricavi)],['Risultato di linea',U.valore(x.risultato),true],
                     ['Costo del venduto',M(x.costoVenduto)],['Contribuzione',U.valore(x.margine)],
                     ['Costi sede',M(x.stipendi+x.fissi+x.ammortamenti)]])}
-                </article>
+                ${cause}</article>
             <small>Il risultato di linea include i costi delle sedi associate. Anche le consegne interne possono generare costi senza ricavi.</small>`);
     }
 

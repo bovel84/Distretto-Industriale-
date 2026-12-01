@@ -697,13 +697,28 @@
                     nodi.map(nodo).join('')).join(separatore)}
                 ${lineare?`<div class="mappa-freccia" aria-hidden="true">→</div><div class="mappa-sbocco"><span class="arte-distretto arte-${arrivo==='Magazzino'?'deposito':'negozio'}" aria-hidden="true"></span><b>${E(arrivo)} · ${E(D.prodotti[p].nome)}</b><button data-action="filiera-sbocco-focus">Gestisci destinazione</button></div>`:''}</div>`);
     }
+    function verificaTrimestre(piano) {
+        const voci=piano.consuntivi.map(r=>`<div class="line"><b>${E(U.date(r.mese))} · ${N(r.volume)} u. prodotte</b>
+            <small>${r.presente?'Costo in stabilimento '+M(r.costo)+(r.volume?' · '+U.decimi.format(r.costo/r.volume)+' €/u.':''):'Impianto assente nel consuntivo.'}</small>
+            <small>Scarto sul volume programmato · ${N(r.volume-piano.q)} u.</small></div>`);
+        return card('Verifica del piano',`<b>${N(piano.q)} u./mese · previsione del mese ${E(U.date(piano.mese))}</b>
+            <small>${E(D.citta[piano.origine].nome)} · costo previsto in stabilimento ${M(piano.costoFabbrica)} al mese.
+            Acquisto alternativo iniziale ${U.decimi.format(piano.prezzo)} €/u.</small>
+            ${voci.join('')||'<small>In attesa del primo dei tre mesi interi successivi.</small>'}`);
+    }
+    U.forms['volume-confronto']=(form,el)=>U.actions['filiera-confronto'](el.dataset.id+':'+Number(form.get('q')));
+    U.actions['annota-piano']=id=>{
+        const [luogo,p,q]=id.split(':').map(Number);
+        U.comando('annotaPiano',{luogo,p,q},'Previsione registrata',()=>U.actions['filiera-confronto'](id));
+    };
     U.actions['filiera-confronto']=id=>{
         const [luogo,p,q]=id.split(':').map(Number),s=U.s,c=U.own();
         const v=D.confrontoApprovvigionamento(s,c,p,luogo,q);
         if(!v)return;
         const z=v.produzione,contratto=D.preventivoContrattoAcquisto(s,p,luogo,q,6);
-        const bene=D.prodotti[p].nome;
-        U.apri('Come rifornire · '+bene,`<p>${N(q)} unità al mese a ${E(D.citta[luogo].nome)}.</p>`+
+        const bene=D.prodotti[p].nome,piano=c.previsioniFiliera?.find(r=>r.p===p&&r.luogo===luogo);
+        const soglia=n=>n===null?'Nessun pareggio':N(n)+' u./mese'+(n>z.capacita?' · oltre capacità':'');
+        U.apri('Come rifornire · '+bene,`<p>${N(q)} unità al mese a ${E(D.citta[luogo].nome)}.</p><form data-form="volume-confronto" data-id="${luogo}:${p}" class="row controls">${label('Volume mensile',U.inputNum('q',Math.min(q,20000),1,20000))}${U.send('Ricalcola')}</form>`+
             `<div class="scelte-approvvigionamento">
                 ${card('Compra sul mercato',`<b>${M(v.totaleAcquisto)}</b><small>${M(v.acquisto)}/u. · ${N(v.disponibili)} disponibili ora</small>
                     ${btn('Apri forniture','piano-mercato',luogo+':'+p)}`,'azzurro')}
@@ -715,9 +730,18 @@
                 ${card('Produci in proprio',z?`<b>${M(z.totale)}/mese · stima</b>
                     <small>${E(D.citta[z.luogo].nome)} · investimento ${M(z.investimento)} · capacità ${N(z.capacita)} u./mese.
                     ${z.fattibile?'': 'Verifica capacità e disponibilità degli input.'} ${E(z.errore)}</small>
-                    ${z.esistente?btn('Piano produzione','go','produzione'):
+                    ${z.esistente?btn('Gestisci impianto','sede',z.idSede):
                     btn('Preventivo impianto','build-filiera','impianto:'+z.luogo+':'+p)}`:no('Sito produttivo da individuare.'),'salvia')}
-            </div><small>Il costo di produzione include le spese fisse stimate della sede. Per il contratto valgono quantità e penali mostrate nel preventivo.</small>`,'cassetto');
+            </div>${z?card('Soglie e liquidità',`<b>Risparmio operativo teorico ${U.valore(z.risparmio)}/mese</b>
+                <small>Al volume scelto, prima di ammortamenti, interessi e imposte. ${z.fattibile?'':E(z.errore||z.collo||'Volume oltre la capacità.')+' Producibili ora: '+N(z.possibile)+' u.'}</small>
+                <details><summary>Pareggi e capitale necessario</summary>
+                <p>Pareggio operativo · ${soglia(z.pareggioCassa)}<br>Pareggio con ammortamento · ${soglia(z.pareggioEconomico)}</p>
+                <small>Soglie ai costi unitari del volume scelto. Nolo incluso e costi fissi dell’intera sede.</small>
+                <p>Investimento ${M(z.investimento)} · materiali, lavorazione e trasporto da finanziare nel primo mese ${M(z.circolante)}.
+                Cassa residua dopo la riserva direzionale ${U.valore(z.cassaLibera)}.</p>
+                <small>${z.esistente?'Impianto già di proprietà.':z.rientro===null?'Rientro non stimabile al volume richiesto.':'Recupero semplice stimato in '+N(Math.ceil(z.rientro))+' mesi a prezzi e volumi costanti.'}</small></details>
+                ${(!piano||s.mese>piano.mese+3)&&q<=20000?btn('Registra previsione trimestrale','annota-piano',id):''}`):''}
+                ${piano?verificaTrimestre(piano):''}<small>Il costo di produzione include le spese fisse stimate della sede. Per il contratto valgono quantità e penali mostrate nel preventivo.</small>`,'cassetto');
     };
     U.actions['filiera-fase-focus']=id=>{
         const s=U.s,c=U.own(),prodotto=selezioneFiliera(c).prodotto,{luogo,quantita,modo}=impostazioniFiliera(c);

@@ -324,8 +324,8 @@
         }
         return Math.round(s.pop[i]*D.clamp(spinta*.000045,-.003,.003))||0;
     }
-    function registraSceltaLocale(s,c,azione,luogo,p,da){
-        c.scelteLocali=[{mese:s.mese,azione,luogo,p,...(da===undefined?{}:{da})},...(c.scelteLocali||[])].slice(0,6);
+    function registraSceltaLocale(s,c,azione,luogo,p,da,dati={}){
+        c.scelteLocali=[{mese:s.mese,azione,luogo,p,...dati,...(da===undefined?{}:{da})},...(c.scelteLocali||[])].slice(0,6);
     }
     function valutaRottaLocale(s,c,riserva){
         let migliore;
@@ -338,11 +338,20 @@
                 if(manca<=0||(c.rotteFiliera||[]).some(r=>r.a===dest.id&&(r.p??c.sedi.find(x=>x.id===r.da)?.p)===p))continue;
                 for(const origine of D.sorgentiRotta(c,p)){
                     if(!origine.aperta||!origine.personale||origine.luogo===dest.luogo)continue;
-                    const q=Math.min(manca,D.limiteRotta(s,c,{origine,destinazione:dest,p},'economico',riserva));
-                    if(!q)continue;
                     const costo=D.datiLotti(D.lotto(c,origine.luogo,p,D.idInventario(origine))).unitario;
-                    const beneficio=q*(D.quotazione(s,dest.luogo,p).acquisto-costo)-D.nolo(s,origine.luogo,dest.luogo,q,c,'economico');
-                    if(beneficio>0&&(!migliore||beneficio>migliore.beneficio))migliore={origine,dest,p,target,beneficio};
+                    const acquisto=D.quotazione(s,dest.luogo,p).acquisto;
+                    const consumo=D.capacita(c,dest)*dose/30;
+                    const giorniCoperti=D.scortaSede(c,dest,p)/Math.max(.01,consumo);
+                    for(const servizio of ['economico','standard','espresso']){
+                        const q=Math.min(manca,D.limiteRotta(s,c,{origine,destinazione:dest,p},servizio,riserva));
+                        if(!q)continue;
+                        const giorni=D.giorniServizio(s,origine.luogo,dest.luogo,c,servizio);
+                        const risparmio=q*(acquisto-costo)-D.nolo(s,origine.luogo,dest.luogo,q,c,servizio);
+                        if(risparmio<=0)continue;
+                        const mancanti=Math.min(q,Math.max(0,giorni-giorniCoperti)*consumo);
+                        const beneficio=risparmio-mancanti*acquisto*.15;
+                        if(beneficio>0&&(!migliore||beneficio>migliore.beneficio))migliore={origine,dest,p,target,beneficio,servizio,q,giorni,risparmio};
+                    }
                 }
             }
         }
@@ -372,8 +381,8 @@
         }
         if(debole||D.cassa(c)<=riserva)return;
         const r=valutaRottaLocale(s,c,riserva);
-        if(r&&!D.configuraRotta(c,r.origine.id,r.dest.id,r.target,r.p,{servizio:'economico'})){
-            registraSceltaLocale(s,c,'rifornisce',r.dest.luogo,r.p,r.origine.luogo);
+        if(r&&!D.configuraRotta(c,r.origine.id,r.dest.id,r.target,r.p,{servizio:r.servizio})){
+            registraSceltaLocale(s,c,'rifornisce',r.dest.luogo,r.p,r.origine.luogo,{servizio:r.servizio,quantita:r.q,giorni:r.giorni,risparmio:Math.round(r.risparmio)});
         }
     }
     Object.assign(D,{registraArrivoLocale,chiudiSettori,impulsoUrbano,registraSceltaLocale,adattaSedeLocale});
