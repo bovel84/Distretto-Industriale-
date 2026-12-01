@@ -158,6 +158,22 @@
                 v.bisogni.some(b=>!oggetto(b)||!campi(b,['copertura','locale'],percentuale))))) {
             throw Error('Dati demografici non validi.');
         }
+        for(const m of Object.values(s.mercati)){
+            for(const v of [m,m?.corrente]){
+                if(v && (v.budget!==undefined||v.speso!==undefined) &&
+                    (!intero(v.budget,0,1e14)||!intero(v.speso,0,v.budget)))throw Error('Budget dei consumatori non valido.');
+            }
+        }
+        if(s.migrazioniInterne!==undefined){
+            const saldo=D.citta.map(()=>0);
+            if(!lista(s.migrazioniInterne)||s.migrazioniInterne.length>D.citta.length||s.migrazioniInterne.some(r=>
+                !oggetto(r)||!intero(r.da,0,saldo.length-1)||!intero(r.a,0,saldo.length-1)||r.da===r.a||!intero(r.q,1,1e9)))
+                throw Error('Spostamenti demografici non validi.');
+            for(const r of s.migrazioniInterne){saldo[r.da]-=r.q;saldo[r.a]+=r.q;}
+            if(s.vitaComuni.some((v,i)=>!v||!Number.isSafeInteger(v.migrazioneEsterna)||
+                saldo[i]+v.migrazioneEsterna!==v.migrazione||v.saldoNaturale+v.migrazione!==v.variazione))
+                throw Error('Saldi demografici non riconciliati.');
+        }
         if (!lista(s.offerteRami) || s.offerteRami.length>32 || s.offerteRami.some(o=>!oggetto(o) ||
             typeof o.id!=='string' || !/^\d+-ramo$/.test(o.id) || !campi(o,['venditore','acquirente'],v=>typeof v==='string'&&/^[A-Z0-9]{2,12}$/.test(v)) ||
             o.venditore===o.acquirente || !intero(o.luogo,0,D.citta.length-1) || !intero(o.prezzo,1,1e12) ||

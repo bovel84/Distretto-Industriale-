@@ -52,6 +52,38 @@
         s.vitaComuni[i] = {mese:s.mese,bisogni,media,lavoro,industria,variazione:s.pop[i]-abitanti,saldoNaturale,migrazione,storico};
     }
 
+    function bilanciaMigrazioni(s,inizio) {
+        const residui=s.vitaComuni.map((v,i)=>{
+            const limite=round(D.comune(s,i).abitanti*2.50);
+            v.saldoNaturale=Math.min(v.saldoNaturale,Math.max(0,limite-inizio[i]));
+            return s.pop[i]-inizio[i]-v.saldoNaturale;
+        });
+        const interni=inizio.map(()=>0),collegamenti=[];
+        for(const [da,d] of residui.entries())if(d<0){
+            for(const [a,n] of residui.entries())if(n>0){
+                const km=D.distanza(s,da,a);
+                if(Number.isFinite(km))collegamenti.push({da,a,km});
+            }
+        }
+        collegamenti.sort((x,y)=>x.km-y.km||x.da-y.da||x.a-y.a);
+        s.migrazioniInterne=[];
+        for(const {da,a} of collegamenti){
+            const q=Math.min(-residui[da],residui[a]);
+            if(q<=0)continue;
+            residui[da]+=q;residui[a]-=q;
+            interni[da]-=q;interni[a]+=q;
+            s.migrazioniInterne.push({da,a,q});
+        }
+        for(const [i,v] of s.vitaComuni.entries()){
+            // Parte della pressione residua si traduce in spostamenti fuori dallo scenario.
+            v.migrazioneEsterna=Math.sign(residui[i])*round(Math.abs(residui[i])*.25);
+            v.migrazione=interni[i]+v.migrazioneEsterna;
+            v.variazione=v.saldoNaturale+v.migrazione;
+            s.pop[i]=inizio[i]+v.variazione;
+            v.storico[v.storico.length-1]=s.pop[i];
+        }
+    }
+
     function cronaca(s,tipo,testo,id='',luogo=null) {
         s.cronacaEconomica.unshift({mese:s.mese,tipo,testo,id,luogo});
         s.cronacaEconomica = s.cronacaEconomica.slice(0,48);
@@ -271,7 +303,7 @@
         proponiRami(s,indipendenti(s));
     }
 
-    Object.assign(D,{panieri,inizializzaVita,demografiaComune,aggiornaSocietaVive,sediVendibili,valutaRamo,trattaRamo});
+    Object.assign(D,{panieri,inizializzaVita,demografiaComune,bilanciaMigrazioni,aggiornaSocietaVive,sediVendibili,valutaRamo,trattaRamo});
 })();
 
 // Consuntivi territoriali e risposta degli operatori indipendenti.

@@ -82,6 +82,7 @@
     }
 
     const azioni = {
+        riservaLocale:(s,c,d)=>D.riservaLocale(s,c,d),
         annotaPiano:(s,c,d)=>D.annotaPiano(s,c,d),
         reparto:(s,c,d)=>{const x=lookupSede(c,d.id);return x?D.potenziaReparto(c,x,d.reparto):'Sede assente.';},
         formatoNegozio:(s,c,d)=>{const x=lookupSede(c,d.id);return x?D.cambiaFormato(c,x,d.formato):'Sede assente.';},

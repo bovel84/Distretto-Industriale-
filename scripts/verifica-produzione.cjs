@@ -464,3 +464,64 @@ assert.equal(D.cassa(cOtto),riservaOtto);
 assert.ok(D.eseguiComando(sOtto,cOtto.id,'factoring',{indice:0}).errore);
 D.validaSalvataggio(D.copia(sOtto));
 console.log('RC2: riserva comune, validazione comandi e preventivi non aggiornati: OK');
+
+// Controlli trasversali del ciclo acquista/produci, dalla decisione al consuntivo.
+{
+    const s=D.nuovaPartita({...D.impostazioniIniziali,profilo:'conglomerato',seme:'CONTI-86'});
+    const c=s.societa[D.CAPOGRUPPO],farina=D.indice.farina,pane=D.indice.pane;
+    const comando=(nome,d)=>D.eseguiComando(s,c.id,nome,d);
+    const delta=D.variazioneContribuzione({q:100,ricavi:400,costoVenduto:200},{q:80,ricavi:360,costoVenduto:176});
+    assert.deepEqual(delta,{delta:-16,volume:-40,prezzo:40,costo:-16});
+    assert.deepEqual(D.variazioneContribuzione({q:0,ricavi:0,costoVenduto:0},{q:2,ricavi:8,costoVenduto:3}),
+        {delta:5,volume:5,prezzo:0,costo:0});
+    const fasce=D.sceltaClientela([.50,.35,.15],[[3,1,.5],[.5,1,3]]);
+    assert.ok(fasce[0].segmenti[0]>fasce[1].segmenti[0] && fasce[0].segmenti[2]<fasce[1].segmenti[2]);
+    assert.ok(D.sum(fasce.map(v=>v.quota))<1);
+    const v=D.confrontoApprovvigionamento(s,c,farina,0,25),z=v.produzione;
+    const margine=v.acquisto-z.variabile-(z.luogo===0?0:D.noloUnitario(s,z.luogo,0,c));
+    if(margine>0){
+        assert.equal(z.pareggioCassa,Math.ceil(z.monetari/margine));
+        assert.equal(z.pareggioEconomico,Math.ceil(z.fissi/margine));
+    }else assert.equal(z.pareggioCassa,null);
+    assert.equal(comando('annotaPiano',{p:farina,luogo:0,q:25}).errore,undefined);
+    assert.ok(comando('annotaPiano',{p:farina,luogo:0,q:40}).errore);
+    const luogo=z.luogo;
+    const frozen=D.snapshot(s);
+    assert.ok(!D.valutaAvvio(frozen,frozen.societa[c.id],'impianto',farina,luogo,75,'misto').errore);
+    assert.equal(c.previsioniFiliera[0].sede,null);
+    const mulino=D.apriSede(s,c,'impianto',farina,luogo,75,undefined,'misto');
+    const forno=D.apriSede(s,c,'impianto',pane,luogo,75);
+    assert.equal(mulino.id,c.previsioniFiliera[0].sede);
+    assert.equal(D.importa(s,c,luogo,farina,20),'');
+    const richiesta={da:mulino.id,a:forno.id,p:farina,q:12},valore=D.bilancio(c).scorte,cassa=D.cassa(c);
+    assert.ok(comando('riservaLocale',{...richiesta,q:5001}).errore);assert.ok(!forno.inventarioDedicato);
+    assert.ok(!comando('riservaLocale',richiesta).errore);
+    assert.equal(D.scortaSede(c,forno,farina),12);assert.equal(D.scorta(c,luogo,farina),8);
+    assert.equal(D.bilancio(c).scorte,valore);assert.equal(D.cassa(c),cassa);assert.ok(comando('riservaLocale',richiesta).errore);
+    const venditore=D.apriSede(s,c,'negozio',pane,luogo,95,undefined,'misto');
+    assert.ok(venditore.id);
+    for(let m=0;m<4;m++){
+        D.chiudiMese(s);D.validaSalvataggio(D.copia(s));
+        const mercato=s.mercati[luogo+':'+pane];
+        assert.ok(mercato.speso>=0&&mercato.speso<=mercato.budget);
+        assert.equal(D.sum(s.vitaComuni.map(v=>v.migrazione-v.migrazioneEsterna)),0);
+    }
+    const r=c.previsioniFiliera[0];
+    assert.deepEqual(r.consuntivi.map(v=>v.mese),[2,3,4]);
+    for(const v of r.consuntivi){
+        const sito=c.storico.find(m=>m.mese===v.mese).centri.sedi.find(x=>x.id===mulino.id);
+        assert.equal(v.volume,sito.prodotte);
+        assert.equal(v.costo,sito.costoMaterie+sito.costoLavorazione+sito.noloInput+D.sum(Object.values(sito.centro)));
+    }
+    const alterato=D.copia(s);alterato.societa[c.id].previsioniFiliera[0].consuntivi[1].mese=2;
+    assert.throws(()=>D.validaSalvataggio(alterato));
+    const prima=D.copia(s),dopo=D.copia(s),pasta=D.indice.pasta;
+    for(const [p,vol] of [[pane,95],[pasta,10]]){
+        dopo.mercati[luogo+':'+p]={mese:dopo.mese-1,domanda:100,quotato:50,esterno:0,societa:{GRP:{q:vol,totale:vol*50}}};
+        delete prima.mercati[luogo+':'+p];
+    }
+    const domanda=(st,p)=>D.domandaBase(st,luogo,p);
+    assert.ok(domanda(dopo,pane)>domanda(prima,pane));
+    assert.equal(domanda(dopo,pane)+domanda(dopo,pasta),domanda(prima,pane)+domanda(prima,pasta));
+}
+console.log('Decisioni industriali 8.6: previsione trimestrale, scorte riservate, budget, sostituzione, migrazione e ponte dei margini OK.');

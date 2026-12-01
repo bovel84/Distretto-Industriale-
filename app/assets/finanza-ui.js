@@ -362,7 +362,7 @@
     U.actions['previsione-societa']=id=>{
         const [azienda,...piano]=id.split(':');
         if(U.own().id!==azienda)U.actions['gestisci-societa'](azienda);
-        U.actions['filiera-confronto'](piano.join(':'));
+        U.actions['confronto-scheda'](piano.join(':')+':verifica');
     };
     U.actions['societa-scheda-tab']=id=>{
         const [societa,tab]=id.split(':');

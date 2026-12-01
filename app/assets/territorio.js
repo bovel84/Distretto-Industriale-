@@ -62,7 +62,7 @@
         const costi=clamp(1+(m.energia-1)*({met:.25,chim:.22,energia:.18,edif:.16,mac:.13}[id]||.06),.90,1.15);
         return {domanda,costi};
     }
-    function domandaBase(s,i,p) {
+    function domandaAutonoma(s,i,p) {
         const bene = prodotti[p];
         const luogo = DI.comune(s,i);
         const local = profilo(s,i);
@@ -78,6 +78,34 @@
         const localeSettore=s.settoriLocali?.[i+':'+bene.settoreId]?.indice??100;
         return Math.max(2,round((1+(localeSettore-100)/250)*bene.base*luogo.domanda*(s.pop[i]/luogo.abitanti)*scalaPrezzo*
             stagione*reddito*mercatoLavoro*ciclo*sentimento*impulso*congiunturaSettore(s,bene.settoreId).domanda));
+    }
+
+    // Pane e pasta condividono una parte delle occasioni alimentari. Il trasferimento è a somma zero.
+    function spostamentoAlimentare(s,i) {
+        const {pane,pasta}=DI.indice;
+        const indici=[pane,pasta].map(p=>{
+            const v=s.mercati[i+':'+p];
+            if(!v||v.mese!==s.mese-1||!v.domanda||!v.quotato)return null;
+            const venditori=Object.values(v.societa),locali=sum(venditori.map(z=>z.q));
+            const totale=locali+(v.esterno||0);
+            const costo=totale?(sum(venditori.map(z=>z.totale))+(v.esterno||0)*v.quotato)/(totale*v.quotato):1;
+            return clamp(totale/v.domanda,0,1)-clamp(costo-1,-.5,.8);
+        });
+        if(indici.every(v=>v===null))return 0;
+        const differenza=(indici[0]??.3)-(indici[1]??.3);
+        const base=Math.max(0,Math.min(domandaAutonoma(s,i,pane),domandaAutonoma(s,i,pasta))-2);
+        return round(base*clamp(differenza*.2,-.18,.18));
+    }
+
+    function domandaBase(s,i,p) {
+        const q=domandaAutonoma(s,i,p);
+        if(p===DI.indice.pane)return q+spostamentoAlimentare(s,i);
+        if(p===DI.indice.pasta)return q-spostamentoAlimentare(s,i);
+        return q;
+    }
+
+    function budgetConsumo(s,i,listino) {
+        return round(listino.domanda*listino.prezzo*clamp(.9*Math.sqrt(profilo(s,i).potere),.65,1.2));
     }
 
     function attrattivaFasce(s,x,prezzoDiLista,qualita,marchio) {
@@ -148,6 +176,7 @@
         m.salario *= 1+(m.inflazione*.55+f.posti*.28)/12;
         m.storia.push({mese:s.mese+1,energia:m.energia,tasso:m.tasso,fiducia:m.fiducia,inflazione:m.inflazione,fase:m.fase});
         m.storia = m.storia.slice(-48);
+        const popolazioneIniziale=s.pop.slice();
         for (const [i] of citta.entries()) {
             const loc = DI.comune(s,i);
             const v = s.territori[i];
@@ -162,7 +191,8 @@
             v.reddito *= 1+(m.inflazione*.72+f.posti*.67+pressione*.33)/12;
             DI.demografiaComune(s,i,base,addetti,(DI.casuale(s)-.5)*2.2);
         }
+        DI.bilanciaMigrazioni(s,popolazioneIniziale);
     }
 
-    Object.assign(DI,{congiunturaSettore,fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,attrattiva,attrattivaFasce,sceltaClientela,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
+    Object.assign(DI,{congiunturaSettore,fasi,oggi,quotaGiorno,meseDi,fase,baseTerritorio,profilo,domandaBase,spostamentoAlimentare,budgetConsumo,attrattiva,attrattivaFasce,sceltaClientela,giorniRotta,costoLocale,variazioneSpot,prossimoScenario});
 })();

@@ -599,3 +599,8 @@ body[data-vista=home] #main{display:block}
 .district-80 {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}.district-80 button{display:flex;flex-direction:column;text-align:left;gap:5px;min-height:100px;overflow:hidden}.district-80 img{width:100%;height:70px;object-fit:cover;border-radius:6px}.district-80 small{white-space:normal}.district-80 button:focus-visible{outline:3px solid #496e65;outline-offset:2px}@media(max-width:600px){.district-80{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-form input,.grid-form select{min-width:0;max-width:100%}}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.opzioni-industriali {display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:.4rem;margin:.65rem 0}
+.opzioni-industriali button {display:grid;gap:.12rem;min-width:0;align-content:center}
+.opzioni-industriali button[aria-pressed="true"] {background:#e1ebd1;border-color:#798b68}
+.opzioni-industriali small {font-variant-numeric:tabular-nums}

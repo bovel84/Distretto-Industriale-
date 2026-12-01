@@ -156,8 +156,9 @@
         }
         registra(c,'Apertura sede · '+citta[luogo].nome,[['impianti',x.valore],['cassa',-x.valore]],'investimento');
         c.sedi.push(x);
-        if(tipo==='impianto')for(const piano of c.previsioniFiliera||[]){
-            if(!piano.sede && piano.p===p && piano.origine===luogo && s.mese<=piano.mese+3)piano.sede=x.id;
+        if(tipo==='impianto' && c.previsioniFiliera){
+            c.previsioniFiliera=c.previsioniFiliera.map(v=>!v.sede && v.p===p && v.origine===luogo && s.mese<=v.mese+3 ?
+                {...v,sede:x.id}:v);
         }
         return x;
     }
@@ -781,6 +782,14 @@
             const m = scriviMercato(s,luogo,p);
             if (gruppo.length) m.ultimoAttivo = s.mese;
             const corrente = m.corrente ||= {domanda:0,esterno:0,societa:{},riferimento:0,giorni:0};
+            const consumo=prodotti[p].consumo;
+            if(consumo && corrente.budget===undefined){
+                // Una partita storica può entrare a mese iniziato. Recuperiamo la spesa già osservata.
+                corrente.speso=sum(Object.values(corrente.societa).map(v=>v.totale))+
+                    round(corrente.esterno*(corrente.giorni?corrente.riferimento/corrente.giorni:d.prezzo));
+                corrente.budget=Math.max(corrente.speso,DI.budgetConsumo(s,luogo,d));
+            }
+            let portafoglio=consumo?corrente.budget-corrente.speso:Infinity;
             corrente.domanda += domanda;
             corrente.riferimento += d.prezzo;
             corrente.giorni++;
@@ -802,7 +811,8 @@
             const fasce=DI.profilo(s,luogo).fasce;
             const scelte=DI.sceltaClientela(fasce,offerte.map(z=>z.pesi));
             const forza=sum(offerte.map(z=>sum(z.pesi.map((v,i)=>v*fasce[i]))));
-            const esterno=Math.min(modelloEsterno,round(domanda*.65/(1+forza)));
+            const esterno=Math.min(modelloEsterno,round(domanda*.65/(1+forza)),Math.floor(portafoglio/d.prezzo));
+            portafoglio-=esterno*d.prezzo;
             const potenziale=(domanda-esterno)*sum(scelte.map(z=>z.quota))+(corrente.frazione || 0);
             const locali=Math.min(domanda-esterno,Math.floor(potenziale));
             corrente.frazione=potenziale-Math.floor(potenziale);
@@ -826,10 +836,11 @@
                 attive.sort((a,b)=>b.resto-a.resto || a.ordine-b.ordine);
                 for(const [i,z] of attive.entries()) {
                     const {c,x}=z;
-                    const q=Math.min(z.cap,restano,z.assegnate+Number(i<extra),DI.scortaSede(c,x,p));
+                    const q=Math.min(z.cap,restano,z.assegnate+Number(i<extra),Math.floor(portafoglio/x.prezzo),DI.scortaSede(c,x,p));
                     if (!q) continue;
                     const a = registraVendita(c,p,luogo,q,x.prezzo,'vendite','Vendita · '+prodotti[p].nome,0,d.prezzo,DI.idInventario(x));
                     pagaRoyalty(c,z.accordo,a.ricavo);
+                    portafoglio-=a.ricavo;
                     const r = x.ultimo;
                     r.vendute = (r.vendute || 0)+q;
                     r.ricavi = (r.ricavi || 0)+a.ricavo;
@@ -850,12 +861,14 @@
                 }
             }
             for (const z of candidati) {
-                if (!z.cap || z.venduto || restano < 1) continue;
+                if (!z.cap || z.venduto || domanda<=esterno) continue;
                 if (!DI.scortaSede(z.c,z.x,p)) segnaOstacolo(z.x,DI.arriviSede(z.c,z.x,p) ? 'Scorte in viaggio' : 'Scorte locali esaurite');
                 else if (z.x.prezzo > d.prezzo*1.12) segnaOstacolo(z.x,'Prezzo oltre il riferimento del comune');
             }
             const vendite = locali-restano;
-            const provenienzaEsterna = esterno+Math.min(domanda-esterno-vendite,modelloEsterno-esterno);
+            const ulteriori=Math.min(domanda-esterno-vendite,modelloEsterno-esterno,Math.floor(portafoglio/d.prezzo));
+            const provenienzaEsterna=esterno+ulteriori;
+            if(consumo)corrente.speso=corrente.budget-(portafoglio-ulteriori*d.prezzo);
             corrente.esterno += provenienzaEsterna;
             const soddisfatta = (vendite+provenienzaEsterna)/domanda;
             m.spot = clamp((m.spot || 1)*.95+.05+(.73-soddisfatta)*.005,.93,1.13);
@@ -872,6 +885,7 @@
                 m.mese = s.mese;
                 m.esterno = r.esterno;
                 m.societa = r.societa;
+                if(r.budget!==undefined){m.budget=r.budget;m.speso=r.speso;}
                 m.quotato = round(r.riferimento/r.giorni);
                 const servita = r.esterno+sum(Object.values(r.societa).map(o => o.q));
                 const pressione = (.71-servita/Math.max(1,r.domanda))*.074;

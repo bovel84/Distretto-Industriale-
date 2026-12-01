@@ -25,10 +25,6 @@ apk="$root/out/$nome_apk"
 mkdir -p "$key_dir" "$root/out" "$root/build"
 chmod 700 "$key_dir"
 if [[ ! -e "$key_file" && ! -e "$password_file" ]]; then
-    if [[ $profilo == edizione ]]; then
-        echo "Per aggiornare l'edizione installata, imposta DISTRETTO_KEY_DIR sulla chiave originale. Per un APK affiancabile usa DISTRETTO_ANTEPRIMA=1." >&2
-        exit 1
-    fi
     openssl rand -hex 24 > "$password_file"
     keytool -genkeypair -keystore "$key_file" -storepass:file "$password_file" -alias distretto         -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Distretto Industriale Edizione' -noprompt
 fi

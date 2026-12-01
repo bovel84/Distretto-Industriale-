@@ -2,7 +2,9 @@
 
 In **Filiere → Acquisto o produzione?** cambia il volume mensile e confronta il pareggio operativo e contabile, il nolo, la cassa necessaria e il recupero dell’investimento. Registra una previsione prima di aprire il sito o di cambiare il piano. **Società → Risultati → Previsioni industriali** conserva il confronto con i tre mesi interi successivi.
 
-Le tre fasce di clientela scelgono fra le offerte locali e possono rinviare l’acquisto. La proiezione del negozio mostra i segmenti. In **Analitica → Margini per prodotto** la variazione di contribuzione si divide fra volume, prezzo e costo del venduto. In **Società → Risultati** la variazione della cassa si riconcilia con gestione, investimenti e finanziamenti. Le società rivali confrontano tempi e tariffe dei tre trasporti e motivano la scelta nella scheda Direzione.
+Le tre fasce di clientela scelgono fra le offerte locali e possono rinviare l’acquisto. Ogni bene di consumo ha un budget locale mensile che limita la spesa di tutti i negozi e degli operatori esterni. Pane e pasta possono sostituirsi in una parte delle occasioni di acquisto. La proiezione del negozio mostra i segmenti. In **Analitica → Margini per prodotto** la variazione di contribuzione si divide fra volume, prezzo e costo del venduto. In **Società → Risultati** la variazione della cassa si riconcilia con gestione, investimenti e finanziamenti. Le società rivali confrontano tempi e tariffe dei tre trasporti e motivano la scelta nella scheda Direzione.
+
+Nelle spedizioni in uno stesso comune, **Assegna alla sede** separa l’inventario del destinatario e gli assegna subito la quantità richiesta. In **Dati del comune → Vita locale** ogni trasferimento interno ha un comune di partenza e di arrivo. Il saldo con i territori esterni è visibile separatamente.
 
 L’APK di anteprima ha un identificativo Android separato e si installa accanto alla 8.5. Usa **Partita → Esporta partita** nella 8.5 e **Partita → Importa partita** nell’anteprima. Per la build affiancabile imposta `DISTRETTO_ANTEPRIMA=1`. La build dell’edizione principale usa la chiave storica indicata da `DISTRETTO_KEY_DIR`.
 

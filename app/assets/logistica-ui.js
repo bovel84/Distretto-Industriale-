@@ -40,10 +40,12 @@
         form.querySelector('.opzioni-trasporto').hidden=locale;
         const scorte=D.scortaSede(c,origine,p);
         if (locale && D.idInventario(origine)===D.idInventario(destinazione)) {
-            anteprima.innerHTML=`<b>Scorte condivise · ${N(scorte)} u.</b>
-                <p>La sede di arrivo può già usare queste scorte. Per riservarle della merce, attiva il suo inventario dedicato.</p>
-                <small>L’inventario dedicato vale per tutti i prodotti della sede e parte vuoto. Le scorte attuali restano disponibili nel comune.</small>
-                <div class="row">${btn('Attiva inventario a destinazione','rotta-attiva-inventario',destinazione.id,'primary')}</div>`;
+            const disponibili=Number.isSafeInteger(unità)&&unità>=1&&unità<=Math.min(5000,scorte);
+            anteprima.innerHTML=`<b>Deposito comune · ${N(scorte)} u. disponibili</b>
+                <p>Le due sedi attingono alle stesse scorte. Puoi assegnare subito la quantità indicata alla sede di arrivo con nolo gratuito.</p>
+                <small>L’assegnazione attiva l’inventario dedicato per tutti i prodotti della sede. Gli altri beni restano nel deposito comune.</small>
+                <div class="row">${btn('Assegna alla sede','rotta-riserva-locale',destinazione.id,'primary',!disponibili)}
+                ${btn('Separa solo l’inventario','rotta-attiva-inventario',destinazione.id,'text-button')}</div>`;
             return;
         }
         const pronto=Number.isSafeInteger(unità) && unità>=1 && unità<=5000;
@@ -140,6 +142,11 @@
     U.actions['rotta-rimuovi']=id=>{
         const [da,a,p]=id.split(':');
         U.comando('rottaFiliera',{da,a,q:0,p:p===undefined?undefined:Number(p)},'Rifornimento automatico rimosso');
+    };
+    U.actions['rotta-riserva-locale']=(id,el)=>{
+        const form=el.closest('[data-form=rotta-materiale]');
+        const dati={da:form.elements.da.value,a:id,p:Number(form.dataset.prodotto),q:form.elements.q.valueAsNumber};
+        U.comando('riservaLocale',dati,'Merce assegnata alla sede',()=>U.chiudi());
     };
     U.actions['rotta-attiva-inventario']=(id,el)=>{
         const form=el.closest('[data-form=rotta-materiale]');

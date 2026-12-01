@@ -209,6 +209,17 @@
         if(verso&&!riceveProdotto(x,p)&&!(x.tipo==='impianto'&&x.p===p))return 'Prodotto non compatibile con la sede.';
         return trasferisci(s,c,p,x.luogo,x.luogo,q,verso?undefined:x.id,verso?x.id:undefined);
     }
+    function riservaLocale(s,c,d) {
+        const v=sediRotta(c,d.da,d.a,d.p);
+        if(!v||v.origine.luogo!==v.destinazione.luogo||idInventario(v.origine)||idInventario(v.destinazione))
+            return 'Le sedi devono condividere il deposito comunale.';
+        if(!Number.isSafeInteger(d.q)||d.q<1||d.q>5000||d.q>scortaSede(c,v.origine,v.p))
+            return 'Quantità superiore alle scorte comuni disponibili.';
+        // Tutti i vincoli sono verificati prima di separare la destinazione.
+        configuraInventario(c,v.destinazione,true);
+        return assegnaInventario(s,c,v.destinazione,v.p,d.q,true);
+    }
+
     function contenutoInventario(c,x){
         return prodotti.map((_,p)=>({p,q:scortaSede(c,x,p),arrivi:arriviSede(c,x,p)})).filter(v=>v.q||v.arrivi);
     }
@@ -317,7 +328,7 @@
         }
     }
 
-    Object.assign(DI,{idInventario,scortaSede,arriviSede,limiteRotta,spedisciSedi,liberaInventario,configuraInventario,assegnaInventario,contenutoInventario,COSTI_LOTTO,lotto,quantitaLotti,valoreLotti,scorta,valoreScorta,scortaTotale,movimento,inArrivo,
+    Object.assign(DI,{idInventario,scortaSede,arriviSede,limiteRotta,spedisciSedi,liberaInventario,configuraInventario,assegnaInventario,contenutoInventario,riservaLocale,COSTI_LOTTO,lotto,quantitaLotti,valoreLotti,scorta,valoreScorta,scortaTotale,movimento,inArrivo,
         pesoStoccato,spazioTotale,spazio,valoreInViaggio,datiLotti,qualitàLocale,efficienzaHub,creaLotto,aggiungi,preleva,
         deperimento,noloUnitario,nolo,spedizione,residuoCorriere,trasferisci,limiteTrasferimento,sorgentiRotta,destinazioniRotta,sediRotta,configuraRotta,eseguiRotteFiliera,prelevaDaRete,arrivi,normalizzaLotti,
         serviziTrasporto,servizioValido,giorniServizio,servizioRotta,capacitàCorriere});

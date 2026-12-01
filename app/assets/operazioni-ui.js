@@ -42,7 +42,7 @@
         const tipo = form.elements.tipo.value;
         const p = Number(form.elements.prodotto.value);
         const luogo = Number(form.elements.luogo.value);
-        const piani=form.elements.piano, scelto=piani.value || 'interno';
+        const piani=form.elements.piano, scelto=piani.value || form.dataset.pianoIniziale || 'interno';
         piani.innerHTML=option('interno',tipo==='negozio'?'Vendi le scorte proprie':'Usa le scorte proprie',scelto)+
             (tipo==='deposito'?'':option('misto',tipo==='negozio'?'Acquista e rivendi':'Acquista gli input mancanti',scelto))+
             (tipo==='impianto'?option('ingrosso','Vendi le eccedenze al grossista',scelto):'');
@@ -85,7 +85,7 @@
         form.elements.ritmo.disabled = tipo === 'deposito';
     }
 
-    function apriBuild(p = F.prodotto,luogo = F.luogo,lotto,distretto = false,tipoScelto,guidato = false) {
+    function apriBuild(p = F.prodotto,luogo = F.luogo,lotto,distretto = false,tipoScelto,guidato = false,pianoIniziale) {
         const s = U.s;
         const c = U.own();
         const tipo = tipoScelto || (lotto ? D.zoneLotti[lotto.zona].tipo : distretto && !D.prodotti[p].risorsa ? 'negozio' : 'impianto');
@@ -97,7 +97,7 @@
         }
         U.apri('Apri una sede',`
             <p>${E(c.nome)} finanzia l’investimento e assume l’organico iniziale.</p>
-            <form class="grid-form" data-form="build" data-ritorno="${guidato === true ? 'impresa' : guidato || 'sedi'}">
+            <form class="grid-form" data-form="build" data-piano-iniziale="${pianoIniziale==='misto'?'misto':'interno'}" data-ritorno="${guidato === true ? 'impresa' : guidato || 'sedi'}">
                 ${label('Tipo di attività',`<select name="tipo" data-change="build">${Object.entries(D.TIPI).map(([id,x]) => option(id,x,tipo)).join('')}</select>`)}
                 ${label('Prodotto',`<select name="prodotto" data-change="build">${U.prodotti(p)}</select>`)}
                 ${label('Località',`<select name="luogo" data-change="build">${U.luoghi(luogo)}</select>`)}
@@ -433,6 +433,12 @@
         const vendite = Object.entries(quot.societa).sort((a,b) => b[1].q-a[1].q);
         const domanda = quot.domanda || 0;
         const used = D.sum(vendite.map(([,r]) => r.q))+(quot.esterno || 0);
+        let sostituti='';
+        if(p===D.indice.pane||p===D.indice.pasta){
+            const delta=D.spostamentoAlimentare(s,loc)*(p===D.indice.pane?1:-1);
+            sostituti=`<small>Scelta fra pane e pasta · ${delta>0?'+':''}${N(delta)} occasioni di acquisto nel mese per ${E(D.prodotti[p].nome)}, in base a prezzo e disponibilità osservati.</small>`;
+        }
+        const budget=quot.budget===undefined?'':`<small>Budget locale per questo prodotto · spesi ${M(quot.speso)} su ${M(quot.budget)} nel mese.</small>`;
         const tabella = vendite.map(([id,r]) => [s.societa[id] ? btn(s.societa[id].nome,'societa-dettaglio',id,'text-button')
             : E(s.archivioSocieta[id] || id),N(r.q),M(r.totale/r.q),r.qualita ? N(r.qualita/r.q)+'/100' : '—',P(r.q/Math.max(1,used))]);
         if (quot.esterno) tabella.push(['Dettaglio esterno',N(quot.esterno),M(prezzo),'—',P(quot.esterno/Math.max(1,used))]);
@@ -448,7 +454,7 @@
         <div class="grid">
             ${card('Clienti del comune',`<p>Reddito medio ${M(v.reddito)}/mese · occupazione ${P(v.occupazione)}.</p>
                 <div class="row">${v.fasce.map((q,i) => pill(['Economica','Media','Alta'][i]+' '+P(q))).join('')}</div>
-                <small>Sensibilità al prezzo ${U.decimi.format(v.elasticita)}. La fascia alta dà più peso a qualità e marchio.</small>`)}
+                <small>Sensibilità al prezzo ${U.decimi.format(v.elasticita)}. La fascia alta dà più peso a qualità e marchio.</small>${budget}${sostituti}`)}
             ${card('Promozione commerciale',`<form class="grid-form" data-form="marketing">
                 ${cursore('Budget (€)','importo',1500,300,25000)}${passi('importo')}
                 <div class="projection full" aria-live="polite">${proiezionePromo()}</div><div class="row">${send('Lancia campagna')}</div></form>`)}
@@ -524,7 +530,7 @@
         build:() => apriBuild(),
         'build-tipo':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo);},
         'build-guidato':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo,true);},
-        'build-filiera':id=>{const [tipo,luogo,p]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo,'filiere');},
+        'build-filiera':id=>{const [tipo,luogo,p,piano]=id.split(':');apriBuild(Number(p),Number(luogo),undefined,true,tipo,'filiere',piano);},
         'build-local':i => {
             const luogo = Number(i);
             apriBuild(F.prodotto,luogo,undefined,true);
