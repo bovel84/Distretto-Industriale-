@@ -75,7 +75,8 @@
         const mercatoLavoro = clamp(local.occupazione/.91,.68,1.13)**(.5+(1-ess)*.55);
         const ciclo = (s.macro.spesa || 1)**(.35+(1-ess)*2.4);
         const sentimento = evento.domanda**(.45+(1-ess)*1.3);
-        return Math.max(2,round(bene.base*luogo.domanda*(s.pop[i]/luogo.abitanti)*scalaPrezzo*
+        const localeSettore=s.settoriLocali?.[i+':'+bene.settoreId]?.indice??100;
+        return Math.max(2,round((1+(localeSettore-100)/250)*bene.base*luogo.domanda*(s.pop[i]/luogo.abitanti)*scalaPrezzo*
             stagione*reddito*mercatoLavoro*ciclo*sentimento*impulso*congiunturaSettore(s,bene.settoreId).domanda));
     }
 

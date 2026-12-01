@@ -1,4 +1,6 @@
-# Distretto Industriale 8.4
+# Distretto Industriale 8.5
+
+In Territorio il livello **Settori** confronta la congiuntura dei comuni. In **Dati del comune → Settori** trovi produzione, vendite, addetti e merci ricevute. Domanda e migrazione reagiscono ai consuntivi. Nella scheda **Direzione** delle società trovi le ultime decisioni locali.
 
 Da **Filiere → Collegamenti** puoi verificare ogni consegna dalla materia prima al negozio o al magazzino, leggere le scorte presso il destinatario e attivare insieme i rifornimenti proposti. Le tratte automatiche esistenti conservano le impostazioni.
 

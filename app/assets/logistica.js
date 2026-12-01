@@ -295,6 +295,7 @@
             }
             const lotti = rimuoviScaduti(s,c,t.lotti);
             if (lotti.length) aggiungi(c,t.b,t.p,lotti,t.sedeDest && c.sedi.some(x=>x.id===t.sedeDest&&x.inventarioDedicato)?t.sedeDest:undefined);
+            if(t.a!==t.b)DI.registraArrivoLocale(s,t.b,t.p,quantitaLotti(lotti));
             (c.consegne ||= []).unshift({p:t.p,a:t.a,b:t.b,costo:t.costo,giorno:oggiNumero,
                 unita:quantitaLotti(t.lotti),ricevute:quantitaLotti(lotti),servizio:t.servizio||'standard'});
             if(c.consegne.length>36)c.consegne.length=36;

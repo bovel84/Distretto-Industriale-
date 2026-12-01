@@ -22,6 +22,9 @@
             !campi(c,['magazzini','movimenti','ricerca','marchio','campagne','progetti','analitica','investimenti'],oggetto) ||
             !Object.entries(c.conti).every(([k,v]) => Object.hasOwn(D.conti,k) && Number.isSafeInteger(v)) ||
             D.sum(Object.values(c.conti)) !== 0 || D.cassa(c) < 0) throw Error('Dati societari non validi.');
+        if(c.scelteLocali!==undefined && (!lista(c.scelteLocali)||c.scelteLocali.length>6||c.scelteLocali.some(v=>
+            !oggetto(v)||!intero(v.mese,1,s.mese)||!intero(v.luogo,0,D.citta.length-1)||!intero(v.p,0,D.prodotti.length-1)||
+            (v.azione==='rifornisce'&&!intero(v.da,0,D.citta.length-1))||!['sospende','riapre','apre','entra','rifornisce'].includes(v.azione)))) throw Error('Decisioni territoriali non valide.');
         if(c.mandatoCda!==undefined&&(!oggetto(c.mandatoCda)||!Object.hasOwn(D.mandatiCda,c.mandatoCda.tipo)||
             !intero(c.mandatoCda.riserva,0,1e12)))throw Error('Mandato del CDA non valido.');
         if(c.revisioniCda!==undefined&&(!lista(c.revisioniCda)||c.revisioniCda.length>8||c.revisioniCda.some(v=>
@@ -126,10 +129,22 @@
     function validaVita(s) {
         D.inizializzaVita(s);
         const percentuale = v=>Number.isFinite(v) && v>=0 && v<=1;
+        const chiaveSettore=k=>{const [i,id]=k.split(':');return k===Number(i)+':'+id&&intero(Number(i),0,D.citta.length-1)&&Object.hasOwn(D.settori,id);};
+        if(s.ricevuteLocali!==undefined && (!oggetto(s.ricevuteLocali)||Object.entries(s.ricevuteLocali).some(([k,q])=>
+            !chiaveSettore(k)||!intero(q,0,1e12)))) throw Error('Consegne territoriali non valide.');
+        if(s.settoriLocali!==undefined || s.meseSettori!==undefined){
+            const indice=v=>Number.isFinite(v)&&v>=65&&v<=145;
+            if(!oggetto(s.settoriLocali)||!intero(s.meseSettori,1,s.mese)||
+                Object.entries(s.settoriLocali).some(([k,v])=>!chiaveSettore(k)||!oggetto(v)||
+                    !campi(v,['prodotte','vendute','addetti','ricevute','capacita'],n=>intero(n,0,1e12))||
+                    !indice(v.indice)||!Number.isFinite(v.delta)||Math.abs(v.delta)>80||!lista(v.storico)||
+                    !intero(v.storico.length,1,12)||!v.storico.every(indice)||v.storico.at(-1)!==v.indice))
+                throw Error('Settori territoriali non validi.');
+        }
         if (!lista(s.vitaComuni) || s.vitaComuni.length!==D.citta.length || s.vitaComuni.some(v=>v!==null &&
             (!oggetto(v) || !intero(v.mese,1,s.mese) || !campi(v,['media','lavoro'],percentuale) ||
                 !campi(v,['variazione','saldoNaturale','migrazione'],Number.isSafeInteger) ||
-                !lista(v.storico) || !v.storico.length || v.storico.length>18 || !v.storico.every(q=>intero(q,1,1e9)) ||
+                (v.industria!==undefined&&!Number.isSafeInteger(v.industria)) || !lista(v.storico) || !v.storico.length || v.storico.length>18 || !v.storico.every(q=>intero(q,1,1e9)) ||
                 !lista(v.bisogni) || v.bisogni.length!==D.panieri.length ||
                 v.bisogni.some(b=>!oggetto(b)||!campi(b,['copertura','locale'],percentuale))))) {
             throw Error('Dati demografici non validi.');

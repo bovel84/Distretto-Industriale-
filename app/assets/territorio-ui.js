@@ -87,6 +87,7 @@
         domanda:{nome:'Domanda',colore:'#527c9a',legenda:'Domanda stimata del prodotto e potere d’acquisto locale'},
         costi:{nome:'Costi',colore:'#a96042',legenda:'Terreno industriale e salario base mensile'},
         quote:{nome:'Quote',colore:'#87649f',legenda:'Quota del primo operatore locale sul volume venduto'},
+        settori:{nome:'Settori',colore:'#55778e',legenda:'Variazione mensile del settore del prodotto selezionato. Verde in crescita, rosso in calo.'},
         abitanti:{nome:'Abitanti',colore:'#538568',legenda:'Popolazione attuale e variazione del mese. Tocca un comune per vedere i bisogni.'},
         logistica:{nome:'Logistica',colore:'#59805b',legenda:'Nolo per spedire 50 unità al nodo più vicino'}
     };
@@ -97,6 +98,11 @@
     const classeSede = (x,allarmi) => !x.aperta ? 'sospesa' : allarmi.has(x.id) ? 'ferma' : 'owned';
 
     function misureMappa(s,c,i,p,visuale,occupati) {
+        if(visuale==='settori'){
+            const id=D.prodotti[p].settoreId,v=s.settoriLocali?.[i+':'+id],delta=v?.delta||0;
+            return {intensita:v?Math.min(1,.2+Math.abs(delta)/10):0,colore:v?(delta>0?'#428955':delta<0?'#b45847':'#727f89'):'#9da3a3',
+                nota:D.settori[id]+' · '+(v?(delta>0?'▲ +':delta<0?'▼ ':'= ')+U.decimi.format(delta)+' punti':'nessun dato')};
+        }
         if (visuale==='abitanti') {
             const v=s.vitaComuni[i];
             const delta=v ? ' · '+(v.variazione>0?'+':'')+N(v.variazione)+' nel mese' : '';
@@ -346,6 +352,21 @@
         }).join('');
     }
 
+    function quadroSettori(s,luogo){
+        if(!s.meseSettori)return no('Chiudi un mese per vedere come evolve l’economia locale.');
+        const righe=Object.entries(D.settori).map(([id,nome])=>({id,nome,v:s.settoriLocali[luogo+':'+id]}))
+            .filter(x=>x.v).sort((a,b)=>b.v.addetti-a.v.addetti||b.v.indice-a.v.indice);
+        if(!righe.length)return no('In questo comune non si sono ancora registrate attività di settore.');
+        const voce=righe.find(x=>x.id===F.settoreLocale)||righe[0],v=voce.v;
+        return card('Economia locale · '+U.date(s.meseSettori),label('Settore',`<select data-change="settore-locale" data-luogo="${luogo}">${righe.map(x=>option(x.id,x.nome,voce.id)).join('')}</select>`)+
+            `<div class="stats">${stat('Indice di attività',U.decimi.format(v.indice),(v.delta>0?'+':'')+U.decimi.format(v.delta)+' punti nel mese')}
+            ${stat('Addetti',N(v.addetti))}${stat('Produzione',N(v.prodotte)+' u.')}${stat('Vendite locali',N(v.vendute)+' u.')}
+            ${stat('Merci ricevute',N(v.ricevute)+' u.','Consegne da altri comuni')}</div>
+            ${U.spark(v.storico,'Indice di attività · base 100',n=>U.decimi.format(n))}
+            <small>L’indice segue produzione, vendite e utilizzo delle sedi. Le forniture arrivate pesano di più dove impianti e negozi lavorano.</small>`);
+    }
+    U.changes['settore-locale']=(id,el)=>{F.settoreLocale=id;apriDistretto(Number(el.dataset.luogo),'settori');};
+
     function vitaLocale(s,luogo) {
         const v=s.vitaComuni[luogo];
         if (!v) return no('I dati sui bisogni e sulla popolazione arrivano dopo la prima chiusura mensile.');
@@ -357,7 +378,7 @@
             <small>${P(b.locale)} della domanda servita da negozi locali</small></div>`).join('')}
             <small>La copertura considera disponibilità, forniture esterne e prezzi. Lavoro e bisogni influenzano chi arriva e chi parte.</small>`)+
             card('Popolazione',`<div class="row">${pill('Saldo naturale '+N(v.saldoNaturale))}
-                ${pill('Saldo migratorio '+(v.migrazione>0?'+':'')+N(v.migrazione))}</div>`+
+                ${pill('Saldo migratorio '+(v.migrazione>0?'+':'')+N(v.migrazione))}${v.industria!==undefined?pill('Di cui attività dei settori '+(v.industria>0?'+':'')+N(v.industria)):''}</div>`+
                 U.spark(v.storico,'Abitanti',N));
     }
 
@@ -384,10 +405,11 @@
         U.apri(l.nome,`<div class="stats">${stat('Abitanti',N(s.pop[luogo]))}${stat('Reddito',M(t.reddito))}
             ${stat('Salario',M(D.round(l.paga*s.macro.salario)))}${stat('Oneri',P(t.tassa))}</div>
             <div class="segment">${btn('Vita locale','distretto-tab',luogo+':vita',tab==='vita'?'active':'')}
+                ${btn('Settori','distretto-tab',luogo+':settori',tab==='settori'?'active':'')}
                 ${btn('Mercato','distretto-tab',luogo+':mercato',tab==='mercato'?'active':'')}
                 ${btn('Apri mappa lotti','mappa-distretto',luogo)}
                 ${btn('Costruisci','distretto-tab',luogo+':costruisci',tab==='costruisci'?'active':'')}${btn('Servizi','distretto-tab',luogo+':servizi',tab==='servizi'?'active':'')}</div>
-            ${tab==='vita'?vitaLocale(s,luogo):tab==='mercato'? `<div class="gapped">${label('Prodotto',`<select data-change="prodotto-distretto" data-luogo="${luogo}">${U.prodotti(p)}</select>`)}
+            ${tab==='vita'?vitaLocale(s,luogo):tab==='settori'?quadroSettori(s,luogo):tab==='mercato'? `<div class="gapped">${label('Prodotto',`<select data-change="prodotto-distretto" data-luogo="${luogo}">${U.prodotti(p)}</select>`)}
                 ${table(['Bene','Domanda','Offerta','Prezzo'],righe)}
                 <details><summary>?</summary><small>Offerta come venduto nei mercati rilevati, altrimenti capacità stimata. Prezzo medio delle vendite locali o listino.</small></details>
                 ${btn('Scambi','mercato-luogo',luogo)}</div>`:
@@ -533,14 +555,14 @@
             const classi = sedi.map(t => classeSede(t,allarmi));
             const stato = ['ferma','owned','sospesa'].find(k=>classi.includes(k)) || '';
             const misura = misureMappa(s,c,i,p,vista,occupati);
-            if (vista!=='base') indicatori.push(`<circle class="map-halo" style="--halo:${layer.colore}" cx="${x.x}" cy="${x.y}" r="${(2+misura.intensita*7.2).toFixed(1)}"/>`);
+            if (vista!=='base') indicatori.push(`<circle class="map-halo" style="--halo:${misura.colore||layer.colore}" cx="${x.x}" cy="${x.y}" r="${(2+misura.intensita*7.2).toFixed(1)}"/>`);
             righe.push([btn(x.nome,'luogo-mappa',i,'text-button'),E(misura.nota),sedi.length ? N(sedi.length) : '—',D.portuale(s,i) ? 'Scalo' : E(x.tipo)]);
             return `<button type="button" class="map-point ${x.tipo === 'Città' ? 'urban' : ''} ${stato}"
-                style="--x:${x.x}%;--y:${x.y}%" data-action="luogo-mappa" data-id="${i}" aria-pressed="${F.luogo === i}"
+                style="--x:${x.x}%;--y:${x.y}%;--scala-abitato:${D.clamp(Math.sqrt(s.pop[i]/D.comune(s,i).abitanti),.7,1.5)}" data-action="luogo-mappa" data-id="${i}" aria-pressed="${F.luogo === i}"
                 aria-label="${E(x.nome)} · ${E(misura.nota)}${sedi.length ? ' · '+sedi.length+' sedi' : ''}" title="${E(misura.nota)}">
                 <span class="map-edificio arte-distretto arte-${D.portuale(s,i)?'deposito':sedi.some(z=>z.tipo==='impianto')?'pane':x.tipo==='Città'?'ufficio':'negozio'}" aria-hidden="true"></span>
                 <span class="dot" aria-hidden="true"></span>${sedi.length ? `<span class="map-site" aria-hidden="true">${sedi.length}</span>` : ''}
-                <span class="map-label" aria-hidden="true">${E(x.nome)}</span></button>`;
+                <span class="map-label" aria-hidden="true">${E(x.nome)}${vista==='settori'?' · '+E(misura.nota.split(' · ').pop()):vista==='abitanti'?' · '+N(s.pop[i]):''}</span></button>`;
         }).join('');
         const locale=comune(punti);
         return U.pannelli('Pannelli del territorio',[
@@ -924,6 +946,7 @@
             const chiave={strade:'mappaStrade',flussi:'mappaFlussi',collegamenti:'mappaCollegamenti',mezzi:'mappaMezzi',zone:'distrettoZone',rotte:'distrettoRotte'}[id];
             if(chiave){F[chiave]=F[chiave]===false;U.render();}
         },
+        'decisione-distretto':id=>{const [luogo,settore]=id.split(':');F.settoreLocale=settore;apriDistretto(Number(luogo),'settori');},
         'distretto-tab':id=>{const [luogo,tab]=id.split(':');apriDistretto(Number(luogo),tab);},
         'layer-mappa':id => { F.mappaLayer = id; U.render(); },
         'mappa-zoom':id => {

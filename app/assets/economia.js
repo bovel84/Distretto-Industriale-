@@ -1077,12 +1077,13 @@
             : strategia === 'premium' ? {grado:'scelta',prezzo:1.10,ritmo:75,mesi:7}
             : strategia === 'verticale' ? {grado:'standard',prezzo:1.00,ritmo:86,mesi:4}
             : {grado:'standard',prezzo:1.02,ritmo:82,mesi:4};
+        DI.adattaSedeLocale(s,c,debole);
         for (const x of [...c.sedi]) {
             if (x.tipo === 'deposito') continue;
             const bene = prodotti[x.p];
             const d = quotazione(s,x.luogo,x.p);
             if (x.tipo === 'impianto') {
-                x.ritmo = debole ? 32 : clamp(round(politica.ritmo-scortaTotale(c,x.p)/bene.cap*22),25,97);
+                x.ritmo = debole ? 32 : clamp(round(politica.ritmo+((s.settoriLocali?.[x.luogo+':'+bene.settoreId]?.indice??100)-100)*.45-scortaTotale(c,x.p)/bene.cap*22),25,97);
                 if (bene.risorsa && !s.riserve[x.luogo][x.p]) x.aperta = false;
             } else {
                 const vendute = x.ultimo.vendute || 0;
@@ -1196,6 +1197,7 @@
             x.approvv = 'misto';
             x.qualitaAcquisti = politica.grado;
             x.prezzo = round(offerta.q.prezzo*politica.prezzo);
+            DI.registraSceltaLocale(s,c,'apre',offerta.luogo,offerta.p);
             notizia(s,c.nome+' apre a '+citta[offerta.luogo].nome+' per servire la domanda di '+prodotti[offerta.p].nome.toLowerCase()+
                 ' con un rientro stimato in '+Math.max(1,round(offerta.rientro))+' mesi.',c.id);
         }
@@ -1263,6 +1265,7 @@
     function terminaMese(s,aziende) {
         venditeEccedenze(s);
         consuntivoMercati(s);
+        DI.chiudiSettori(s);
         const parent = s.societa[DI.CAPOGRUPPO];
         for (const c of aziende) {
             costiStruttura(s,c);

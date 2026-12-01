@@ -43,12 +43,13 @@
         const media = prima ? prima.media*.64+copertura*.36 : copertura;
         const lavoro = s.territori[i].occupazione;
         const saldoNaturale = Math.max(1,round(abitanti*.00045));
-        const migrazione = round(abitanti*clamp((media-.415)*.018+(lavoro-base)*.030+
+        const industria=D.impulsoUrbano(s,i);
+        const migrazione = industria + round(abitanti*clamp((media-.415)*.018+(lavoro-base)*.030+
             Math.min(.0018,occupati/Math.max(900,abitanti)*.085),-.010,.010)+rumore);
         const riferimento = D.comune(s,i).abitanti;
         s.pop[i] = clamp(abitanti+saldoNaturale+migrazione,round(riferimento*.38),round(riferimento*2.50));
         const storico = [...(prima?.storico||[]),s.pop[i]].slice(-18);
-        s.vitaComuni[i] = {mese:s.mese,bisogni,media,lavoro,variazione:s.pop[i]-abitanti,saldoNaturale,migrazione,storico};
+        s.vitaComuni[i] = {mese:s.mese,bisogni,media,lavoro,industria,variazione:s.pop[i]-abitanti,saldoNaturale,migrazione,storico};
     }
 
     function cronaca(s,tipo,testo,id='',luogo=null) {
@@ -120,6 +121,7 @@
             const q = Math.min(16,D.quotazione(s,i,p).disponibili,Math.floor(cassa(c)/sede.prezzo));
             if (q) D.importa(s,c,i,p,q);
             s.societa[id] = c;
+            D.registraSceltaLocale(s,c,'entra',i,p);
             cronaca(s,'ingresso',c.nome+' apre a '+luogo+' per servire la domanda di '+bene.nome.toLowerCase()+'.',id,i);
             return;
         }
@@ -270,4 +272,109 @@
     }
 
     Object.assign(D,{panieri,inizializzaVita,demografiaComune,aggiornaSocietaVive,sediVendibili,valutaRamo,trattaRamo});
+})();
+
+// Consuntivi territoriali e risposta degli operatori indipendenti.
+(() => {
+    const D=DI;
+    function registraArrivoLocale(s,luogo,p,q){
+        if(!q)return;
+        const k=luogo+':'+D.prodotti[p].settoreId;
+        const arrivi=s.ricevuteLocali ||= {};
+        arrivi[k]=(arrivi[k]||0)+q;
+    }
+    function chiudiSettori(s){
+        if(s.meseSettori===s.mese)return;
+        const prima=s.settoriLocali||{}, valori={};
+        function riga(k){return valori[k] ||= {prodotte:0,vendute:0,capacita:0,addetti:0,ricevute:0};}
+        for(const c of D.societaAttive(s))for(const x of [...c.sedi,...c.sediCedute]){
+            if(x.tipo==='deposito')continue;
+            const articoli=x.tipo==='negozio'?D.articoliNegozio(x,true):[x];
+            for(const [i,a] of articoli.entries()){
+                const v=riga(x.luogo+':'+D.prodotti[a.p].settoreId);
+                if(i===0&&c.sedi.includes(x)&&x.aperta)v.addetti+=x.personale;
+                v.prodotte+=a.ultimo.prodotte||0;
+                v.vendute+=a.ultimo.vendute||0;
+                v.capacita+=a.ultimo.cap||0;
+            }
+        }
+        for(const [k,q] of Object.entries(s.ricevuteLocali||{}))riga(k).ricevute=q;
+        for(const k of Object.keys(prima))riga(k);
+        for(const [k,v] of Object.entries(valori)){
+            const prec=prima[k], volume=v.prodotte+v.vendute;
+            const precedente=prec?prec.prodotte+prec.vendute:volume;
+            const utilizzo=D.clamp(volume/Math.max(1,v.capacita),0,1);
+            const crescita=D.clamp((volume-precedente)/Math.max(30,precedente),-1,1);
+            const trasporto=Math.min(1,v.ricevute/Math.max(30,volume));
+            const target=v.addetti||volume?85+30*utilizzo+12*trasporto*utilizzo+15*crescita:precedente?75:100;
+            const base=prec?.indice??100;
+            v.indice=Math.round((base*.7+target*.3)*10)/10;
+            v.delta=Math.round((v.indice-base)*10)/10||0;
+            v.storico=[...(prec?.storico||[]),v.indice].slice(-12);
+        }
+        s.settoriLocali=valori;
+        s.ricevuteLocali={};
+        s.meseSettori=s.mese;
+    }
+    function impulsoUrbano(s,i){
+        let spinta=0;
+        for(const settore of Object.keys(D.settori)){
+            const v=s.settoriLocali?.[i+':'+settore];
+            if(v)spinta+=(v.indice-100)*Math.min(1,(v.addetti+1)/5);
+        }
+        return Math.round(s.pop[i]*D.clamp(spinta*.000045,-.003,.003))||0;
+    }
+    function registraSceltaLocale(s,c,azione,luogo,p,da){
+        c.scelteLocali=[{mese:s.mese,azione,luogo,p,...(da===undefined?{}:{da})},...(c.scelteLocali||[])].slice(0,6);
+    }
+    function valutaRottaLocale(s,c,riserva){
+        let migliore;
+        for(const dest of c.sedi){
+            if(!dest.aperta||!dest.personale||!dest.ritmo||dest.tipo==='deposito')continue;
+            const beni=dest.tipo==='negozio'?D.articoliNegozio(dest).map(a=>[a.p,1]):D.prodotti[dest.p].input;
+            for(const [p,dose] of beni){
+                const target=D.clamp(Math.ceil(D.capacita(c,dest)*dose/4),1,5000);
+                const manca=target-D.scortaSede(c,dest,p)-D.arriviSede(c,dest,p);
+                if(manca<=0||(c.rotteFiliera||[]).some(r=>r.a===dest.id&&(r.p??c.sedi.find(x=>x.id===r.da)?.p)===p))continue;
+                for(const origine of D.sorgentiRotta(c,p)){
+                    if(!origine.aperta||!origine.personale||origine.luogo===dest.luogo)continue;
+                    const q=Math.min(manca,D.limiteRotta(s,c,{origine,destinazione:dest,p},'economico',riserva));
+                    if(!q)continue;
+                    const costo=D.datiLotti(D.lotto(c,origine.luogo,p,D.idInventario(origine))).unitario;
+                    const beneficio=q*(D.quotazione(s,dest.luogo,p).acquisto-costo)-D.nolo(s,origine.luogo,dest.luogo,q,c,'economico');
+                    if(beneficio>0&&(!migliore||beneficio>migliore.beneficio))migliore={origine,dest,p,target,beneficio};
+                }
+            }
+        }
+        return migliore;
+    }
+    function adattaSedeLocale(s,c,debole){
+        if(D.controllo(s,c.id)||!s.meseSettori||s.mese<4||s.mese-(c.scelteLocali?.[0]?.mese??0)<3)return;
+        const riserva=D.riservaRivale(s,c);
+        for(const x of c.sedi){
+            if(x.tipo==='deposito')continue;
+            const v=s.settoriLocali?.[x.luogo+':'+D.prodotti[x.p].settoreId];
+            if(!v||v.storico.length<3)continue;
+            const volumi=x.tipo==='negozio'?D.risultatiNegozio(x).vendute:x.ultimo.prodotte;
+            if(x.aperta&&debole&&v.indice<96&&!(volumi>0)&&x.eta>=3){
+                x.aperta=false;
+                registraSceltaLocale(s,c,'sospende',x.luogo,x.p);
+                return;
+            }
+            if(!x.aperta&&!debole&&x.personale&&x.stato>=50&&v.indice>103&&v.delta>0){
+                const attiva={...x,aperta:true},costi=D.costiMensiliSede(s,attiva);
+                const stima=x.tipo==='negozio'?D.stimaNegozio(s,c,attiva):D.stimaImpianto(s,c,attiva);
+                if(stima.margine<=0||D.cassa(c)<riserva+3*(costi.fissi+costi.stipendi+costi.tasseLocali))continue;
+                x.aperta=true;
+                registraSceltaLocale(s,c,'riapre',x.luogo,x.p);
+                return;
+            }
+        }
+        if(debole||D.cassa(c)<=riserva)return;
+        const r=valutaRottaLocale(s,c,riserva);
+        if(r&&!D.configuraRotta(c,r.origine.id,r.dest.id,r.target,r.p,{servizio:'economico'})){
+            registraSceltaLocale(s,c,'rifornisce',r.dest.luogo,r.p,r.origine.luogo);
+        }
+    }
+    Object.assign(D,{registraArrivoLocale,chiudiSettori,impulsoUrbano,registraSceltaLocale,adattaSedeLocale});
 })();

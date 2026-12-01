@@ -319,7 +319,8 @@
     function governoSocieta(s,c,controllata) {
         const norma=[0,10,25,40,60],q=D.quadroCda(s,c),piano=c.pianoIA;
         const alleanza=c.alleanzaIA;
-        return card('Direzione e investimenti',`<b>${E(D.esitiCda[c.revisioniCda?.[0]?.esito??q.esito])}</b>
+        const scelte=(c.scelteLocali||[]).map(v=>'<div><small>'+E(U.date(v.mese))+'</small><br><b>'+E(({rifornisce:'Nuova rotta interna',entra:'Ingresso nel mercato',apre:'Apertura di un negozio',riapre:'Riapertura per ripresa locale',sospende:'Sospensione per crisi locale'})[v.azione])+'</b> · '+E(D.prodotti[v.p].nome)+' · '+(v.azione==='rifornisce'?E(D.citta[v.da].nome)+' → ':'')+btn(D.citta[v.luogo].nome,'decisione-distretto',v.luogo+':'+D.prodotti[v.p].settoreId,'text-button')+'</div>');
+        return (scelte.length?card('Ultime decisioni sul territorio',scelte.join('')):'')+card('Direzione e investimenti',`<b>${E(D.esitiCda[c.revisioniCda?.[0]?.esito??q.esito])}</b>
             ${piano?`<small>Piano di ${E(piano.tipo)} · ${N(q.sedi)} su ${N(piano.obiettivoSedi)} sedi previste
                 · fino a ${U.date(piano.fine)}.</small>`:''}
             ${alleanza&&D.alleanzaAttiva(s,c,alleanza.p,alleanza.partner)?
